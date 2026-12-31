@@ -92,7 +92,7 @@ function NotificationsScreenBody({
   return (
     <div className="space-y-4">
       <ScreenHeader />
-      <div role="group" aria-label="알림 필터" className="grid grid-cols-2 gap-2">
+      <div role="group" aria-label="알림 필터" className="grid grid-cols-2 gap-1 rounded-[18px] bg-[#e6ebf3] p-1 min-[960px]:w-[440px]">
         <ActivityFilterButton
           active={filter === "unread"}
           count={unreadNotificationIds.length}
@@ -108,7 +108,7 @@ function NotificationsScreenBody({
       </div>
 
       {readError ? (
-        <p role="alert" className="rounded-2xl bg-[#fbe9df] px-4 py-3 text-sm text-[#823628]">
+        <p role="alert" className="rounded-[14px] bg-[#fff0ef] px-4 py-3 text-sm text-[#a32d26]">
           읽음 상태를 저장하지 못했어요. 다시 시도해 주세요.
         </p>
       ) : null}
@@ -137,7 +137,7 @@ function NotificationsScreenBody({
         <EmptyActivity
           icon={Bell}
           title="아직 알림이 없어요"
-          hint="참가 신청과 모집에 새 소식이 생기면 여기에 표시돼요."
+          hint="신청 결과와 새 모집 요청을 여기서 확인할 수 있어요."
         >
           <Button asChild><Link href="/home">경기 찾기</Link></Button>
         </EmptyActivity>

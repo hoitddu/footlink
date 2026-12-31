@@ -5,10 +5,12 @@ import { unwrapAction } from "@/lib/errors";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, MapPin, MessageCircleMore, Phone, UserRound } from "lucide-react";
+import { CalendarDays, Check, MapPin, MessageCircleMore, Phone, UserRound } from "lucide-react";
 
 import { getEnrollmentAction } from "@/app/actions/account";
 import { EnrollmentGate } from "@/components/profile/enrollment-gate";
+import { PitchArt } from "@/components/match/pitch-art";
+import styles from "@/components/match/match-layout.module.css";
 import { VenueTerms } from "@/components/match/venue-terms";
 import { trackBeta } from "@/lib/beta-events";
 import { submitParticipationAction } from "@/app/actions/requests";
@@ -99,8 +101,8 @@ function MissingMatch({ href }: { href: string }) {
     <div className="space-y-4">
       <ScreenHeader href={href} />
       <section className="surface-card rounded-[20px] p-5">
-        <h2 className="text-lg font-bold text-[#092e27]">경기를 찾을 수 없어요.</h2>
-        <p className="mt-1 text-sm text-[#50635d]">모집이 끝났거나 삭제된 경기일 수 있어요.</p>
+        <h2 className="text-lg font-bold text-[#101828]">경기를 찾을 수 없어요.</h2>
+        <p className="mt-1 text-sm text-[#556277]">모집이 끝났거나 삭제된 경기일 수 있어요.</p>
         <Button asChild className="mt-4 w-full">
           <Link href={href}>다른 공석 보기</Link>
         </Button>
@@ -292,148 +294,168 @@ function MatchDetailBody({
   const actionCount = contactActions.length + 1;
   const compactActionButtons = actionCount === 3;
 
+  const feeLabel = match.fee === 0 ? "무료" : formatFee(match.fee);
+  const position = match.position_targets.map(getMatchPositionLabel).join(" · ") || "포지션 무관";
+  const summary = [formatSportType(match.sport_type ?? "futsal"), formatLabel, getSkillLevelLabel(match.skill_level)].filter(Boolean).join(" · ");
   return (
-    <div className="space-y-3 pb-24 text-[#092e27]">
+    <div className="space-y-3 text-[#101828] min-[960px]:space-y-5">
       <ScreenHeader href={backHref} ariaLabel="홈으로 돌아가기" />
       {(direct || !profileCompletionEnabled || isClosed) && (
-        <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-[#50635d]">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-[#556277]">
           <p className="min-w-0 leading-5">
             {unsupported ? "현재는 개인 용병 모집만 지원해요." :
               hasStarted ? "이미 시작된 경기예요." :
                 isClosed ? "이 경기는 모집이 끝났어요." :
-                  !profileCompletionEnabled ? "미리보기용 예시 경기입니다." : "풋링크 · 수원 개인 용병 모집"}
+                  !profileCompletionEnabled ? "미리보기용 예시 경기입니다." : "수원 · 개인 용병 모집"}
           </p>
-          {direct && <Link className="inline-flex min-h-11 items-center font-bold text-[#092e27] underline underline-offset-4" href="/home">경기 목록 보기</Link>}
+          {direct && <Link className="inline-flex min-h-11 items-center font-bold text-[#244ff1]" href="/home">경기 목록 보기</Link>}
         </div>
       )}
-      <section className="shell-card rounded-[20px] p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm font-semibold text-[#dcebe6]">
-            {[formatSportType(match.sport_type ?? "futsal"), formatLabel, getSkillLevelLabel(match.skill_level)].filter(Boolean).join(" · ")}
-          </span>
-          <span className={cn(
-            "rounded-lg px-2.5 py-1 text-sm font-bold text-[#092e27]",
-            isClosed ? "bg-[#e6ede9]" : "bg-[#c5fb5c]",
-          )}>
-            {spotLabel}
-          </span>
-        </div>
-        <h2 className="mt-4 text-[25px] font-extrabold leading-tight tracking-tight">{match.title}</h2>
-        <div className="mt-5 flex items-start gap-2.5 border-t border-white/20 pt-4">
-          <CalendarDays aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-[#c5fb5c]" />
-          <div>
-            <p className="text-[15px] font-semibold">{successDateLabel}</p>
-            <time dateTime={match.start_at} className="mt-0.5 block text-xl font-bold tabular-nums">
-              {schedule}
-            </time>
-            <p className="mt-1 flex flex-wrap gap-x-2 text-sm text-[#dcebe6]">
-              <span>{formatDurationMinutes(match.duration_minutes)} 경기</span>
-              {!isClosed && match.minutesUntilStart <= 120 && (
-                <span className="font-semibold text-[#c5fb5c]">{formatRelativeStart(match.minutesUntilStart)} 시작</span>
-              )}
-            </p>
-          </div>
-        </div>
-      </section>
+      <div className={cn(styles.layout, actionCount > 1 && "max-[959px]:!pb-56")}>
+        <div className="min-w-0 space-y-4">
+          <section className={styles.ticket} aria-labelledby="match-title">
+            <div className={cn(styles.ink, "p-5 sm:p-7")}>
+              <PitchArt />
+              <div className="relative">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={cn("rounded-lg px-2.5 py-1 text-[13px] font-extrabold",
+                    isClosed ? "bg-[#e6ebf3] text-[#344361]" : "bg-[#c4fa35] text-[#101828]")}>
+                    {spotLabel}
+                  </span>
+                  <span className="text-sm font-semibold text-[#e4ebff]">{summary}</span>
+                </div>
+                <h2 id="match-title" className="mt-4 text-[27px] leading-tight font-extrabold tracking-[-0.04em] wrap-anywhere sm:text-[36px]">
+                  {match.title}
+                </h2>
+                <div className="mt-7 flex flex-wrap items-center gap-2 text-sm font-semibold text-[#ecf1ff]">
+                  <CalendarDays aria-hidden className="size-4" />
+                  {successDateLabel}
+                  {!isClosed && match.minutesUntilStart <= 120 && (
+                    <span className="ml-1 text-[#c4fa35]">{formatRelativeStart(match.minutesUntilStart)} 시작</span>
+                  )}
+                </div>
+                <time dateTime={match.start_at}
+                  className="mt-1 block text-[clamp(1.5rem,7vw,2.375rem)] leading-tight font-extrabold tracking-tight tabular-nums">
+                  {schedule}
+                </time>
+              </div>
+            </div>
+            <dl className={cn(styles.tear, "grid grid-cols-3 divide-x divide-[#e4e8f0] py-4 text-center sm:py-5")}>
+              {[
+                ["경기 시간", formatDurationMinutes(match.duration_minutes)],
+                ["모집 포지션", position],
+                ["연락 방식", getContactBadgeLabel(match.contact_type)],
+              ].map(([label, value]) => (
+                <div key={label} className="space-y-1 px-1.5">
+                  <dt className="text-xs font-medium text-[#556277] sm:text-sm">{label}</dt>
+                  <dd className="text-sm font-bold tracking-tight sm:text-base">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
 
-      <section className="surface-card rounded-[20px] p-4">
-        <dl className="space-y-4">
-          <div className="flex items-baseline justify-between gap-2">
-            <dt className="text-sm font-medium text-[#50635d]">1인 참가비</dt>
-            <dd className="text-xl font-extrabold tabular-nums">{match.fee === 0 ? "무료" : formatFee(match.fee)}</dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-2">
-            <dt className="shrink-0 text-sm font-medium text-[#50635d]">모집 포지션</dt>
-            <dd className="text-right text-[15px] font-bold">
-              {match.position_targets.map(getMatchPositionLabel).join(" · ") || "포지션 무관"}
-            </dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-2">
-            <dt className="text-sm font-medium text-[#50635d]">연락 방식</dt>
-            <dd className="text-[15px] font-bold">{getContactBadgeLabel(match.contact_type)}</dd>
-          </div>
-        </dl>
-        <div className="mt-4 flex items-start gap-2.5 border-t border-[#e1e9e4] pt-4">
-          <MapPin aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />
-          <div>
-            <p className="text-[15px] font-semibold leading-6">{match.address || match.region_label}</p>
-            {match.distanceKm > 0 && (
-              <p className="mt-1 text-sm text-[#50635d]">수원시청에서 직선 {formatDistanceValue(match.distanceKm)}</p>
+          <section className="surface-card space-y-4 rounded-[18px] p-5 sm:p-6">
+            <div className="flex gap-3">
+              <MapPin className="mt-0.5 size-5 shrink-0 text-[#244ff1]" aria-hidden />
+              <div className="min-w-0">
+                <h3 className="text-lg font-extrabold tracking-tight">경기장 안내</h3>
+                <p className="mt-1 text-[15px] leading-6 font-medium">{match.address || match.region_label}</p>
+                {match.distanceKm > 0 && (
+                  <p className="mt-1 text-sm text-[#556277]">수원시청에서 직선 {formatDistanceValue(match.distanceKm)}</p>
+                )}
+              </div>
+            </div>
+            <VenueTerms match={match} />
+            {!isClosed && (
+              <div className="border-t border-[#e4e8f0] pt-2 empty:hidden [&_button]:text-[#244ff1]">
+                <ShareMatch matchId={match.id} title={match.title} />
+              </div>
             )}
-          </div>
-        </div>
-        {match.venue_confirmed && <div className="mt-3"><VenueTerms match={match} /></div>}
-        {!isClosed && (
-          <div className="mt-3 border-t border-[#e1e9e4] pt-2 empty:hidden">
-            <ShareMatch matchId={match.id} title={match.title} />
-          </div>
-        )}
-      </section>
+          </section>
 
-      <section className="surface-card rounded-[20px] p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <UserRound aria-hidden="true" className="h-5 w-5 shrink-0" />
-          <h3 className="text-base font-bold">모집자 {match.organizer?.nickname ?? ""}</h3>
-          {requestLabel && <span className="rounded-lg bg-[#e3f7c2] px-2 py-1 text-sm font-bold">{requestLabel}</span>}
+          <section className="surface-card rounded-[18px] p-5 sm:p-6">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="grid size-10 shrink-0 place-items-center rounded-full bg-[#edf1ff] text-[#244ff1]">
+                <UserRound aria-hidden className="size-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-lg font-bold tracking-tight wrap-anywhere">모집자 {match.organizer?.nickname ?? ""}</h3>
+                {requestLabel && <p className="text-sm font-bold text-[#244ff1]">{requestLabel}</p>}
+              </div>
+              {!isHost && <Link href={`/safety?match=${match.id}&target=${match.creator_profile_id}`}
+                className="inline-flex min-h-11 items-center text-sm font-medium text-[#556277] underline underline-offset-4">신고·차단</Link>}
+            </div>
+            {match.note && (
+              <p className="mt-4 rounded-xl bg-[#f4f6fa] p-4 text-[15px] leading-6 whitespace-pre-wrap wrap-anywhere">{match.note}</p>
+            )}
+            <p className="mt-3 text-sm leading-6 text-[#556277]">
+              {isHost ? "내가 올린 경기예요. 내 활동에서 참여 요청을 확인하세요."
+                : isClosed && !activeRequest ? "다른 경기의 모집 정보를 확인해 주세요." : contactDescription}
+            </p>
+          </section>
         </div>
-        <p className="mt-2 text-sm leading-6 text-[#50635d]">
-          {isHost ? "내가 올린 경기예요. 내 활동에서 참여 요청을 확인하세요."
-            : isClosed && !activeRequest ? "다른 경기의 모집 정보를 확인해 주세요." : contactDescription}
-        </p>
-        {!isHost && <Link href={`/safety?match=${match.id}&target=${match.creator_profile_id}`}
-          className="inline-flex min-h-11 items-center text-sm font-semibold text-[#52635e] underline underline-offset-4">신고·차단</Link>}
-        {match.note && (
-          <div className="mt-4 border-t border-[#e1e9e4] pt-4">
-            <h3 className="text-sm font-bold">모집자 메모</h3>
-            <p className="mt-1 whitespace-pre-wrap text-[15px] leading-6 text-[#405b51]">{match.note}</p>
-          </div>
-        )}
-      </section>
 
-      <div className="action-dock safe-bottom fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-[var(--app-width)] rounded-t-[20px] px-4 pt-3">
-        {error || access.error ? (
-          <p role="alert" className="mb-2 rounded-xl bg-[#fff0e9] px-3 py-2 text-sm font-semibold text-[#923415]">
-            {error || access.error}
-          </p>
-        ) : null}
-        <div className={cn(
-          "grid gap-2",
-          actionCount === 3 ? "grid-cols-2 min-[380px]:grid-cols-3" : actionCount === 2 ? "grid-cols-2" : "grid-cols-1",
-        )}>
-          {contactActions.map((action) => (
-            <ContactButton key={action.kind} access={access} action={action} variant="secondary" size="lg"
-              className={cn("gap-1.5 px-1.5", compactActionButtons ? "text-sm" : "text-[15px]")}>
-              {action.kind === "call" ? (
-                <Phone aria-hidden="true" className="h-4 w-4" />
+        <aside aria-label="경기 참여" className={styles.dock}>
+          <div className="mb-5 hidden space-y-3 border-b border-[#e4e8f0] pb-5 min-[960px]:block">
+            <p className="text-sm font-semibold text-[#244ff1]">{isHost ? "내 모집" : requestLabel ?? "참여 정보"}</p>
+            <p className="text-xl font-extrabold tracking-tight wrap-anywhere">{match.title}</p>
+            <p className="text-sm leading-6 font-medium text-[#556277] tabular-nums">{successDateLabel} · {schedule}</p>
+          </div>
+          {error || access.error ? (
+            <p role="alert" className="mb-2 rounded-xl bg-[#fff0e9] px-3 py-2 text-sm font-semibold text-[#923415]">
+              {error || access.error}
+            </p>
+          ) : null}
+          <div className={cn("grid items-center gap-3 min-[960px]:gap-5", actionCount === 1 && styles.singleAction)}>
+            <div className="flex flex-wrap items-center justify-between">
+              <p className="text-[13px] font-medium text-[#556277] min-[960px]:text-[15px]">1인 참가비</p>
+              <strong className="text-xl font-extrabold tracking-tight tabular-nums min-[960px]:text-2xl">{feeLabel}</strong>
+            </div>
+            <div className={cn(
+              "grid min-w-0 gap-2",
+              actionCount === 3 ? "grid-cols-2 min-[400px]:grid-cols-3 min-[960px]:grid-cols-2" : actionCount === 2 ? "grid-cols-2" : "grid-cols-1",
+            )}>
+              {contactActions.map((action) => (
+                <ContactButton key={action.kind} access={access} action={action} variant="secondary" size="lg"
+                  className={cn("gap-1.5 px-1.5", compactActionButtons ? "text-sm" : "text-[15px]")}>
+                  {action.kind === "call" ? (
+                    <Phone aria-hidden="true" className="h-4 w-4" />
+                  ) : (
+                    <MessageCircleMore aria-hidden="true" className="h-4 w-4" />
+                  )}
+                </ContactButton>
+              ))}
+              {isHost ? (
+                <Button asChild size="lg">
+                  <Link href={`/activity?tab=listings&highlight=${match.id}`}>내 모집 보기</Link>
+                </Button>
+              ) : activeRequest ? (
+                <Button asChild size="lg" className={cn("px-1.5", compactActionButtons && "col-span-2 text-sm min-[400px]:col-span-1 min-[960px]:col-span-2")}>
+                  <Link href={`/activity?highlight=${activeRequest.id}`}>내 참여 보기</Link>
+                </Button>
+              ) : isClosed ? (
+                <Button asChild size="lg">
+                  <Link href={backHref}>다른 공석 보기</Link>
+                </Button>
               ) : (
-                <MessageCircleMore aria-hidden="true" className="h-4 w-4" />
+                <Button
+                  size="lg"
+                  type="button"
+                  disabled={checking || joinSubmitPending || !personalizationReady}
+                  aria-haspopup="dialog"
+                  onClick={checkEnrollment}
+                >
+                  {joinSubmitPending ? "요청 중..." : "참여 요청"}
+                </Button>
               )}
-            </ContactButton>
-          ))}
-          {isHost ? (
-            <Button asChild size="lg">
-              <Link href={`/activity?tab=listings&highlight=${match.id}`}>내 모집 보기</Link>
-            </Button>
-          ) : activeRequest ? (
-            <Button asChild size="lg" className={cn("px-1.5", compactActionButtons && "col-span-2 text-sm min-[380px]:col-span-1")}>
-              <Link href={`/activity?highlight=${activeRequest.id}`}>내 참여 보기</Link>
-            </Button>
-          ) : isClosed ? (
-            <Button asChild size="lg">
-              <Link href={backHref}>다른 공석 보기</Link>
-            </Button>
-          ) : (
-            <Button
-              size="lg"
-              type="button"
-              disabled={checking || joinSubmitPending || !personalizationReady}
-              aria-haspopup="dialog"
-              onClick={checkEnrollment}
-            >
-              {joinSubmitPending ? "요청 중..." : "참여 요청"}
-            </Button>
+            </div>
+          </div>
+          {!isHost && !isClosed && !activeRequest && (
+            <p className="mt-3 hidden text-center text-[13px] font-medium text-[#556277] min-[960px]:block">
+              모집자가 자리를 확정하면 참가할 수 있어요.
+            </p>
           )}
-        </div>
+        </aside>
       </div>
 
       {inviteOpen && (
@@ -463,17 +485,20 @@ function MatchDetailBody({
         <SheetContent>
           <div className="space-y-5">
             <div>
-              <SheetTitle className="text-[1.35rem] font-bold tracking-[-0.04em] text-[#092e27]">
+              <div className="mb-4 grid size-12 place-items-center rounded-full bg-[#c4fa35] text-[#101828]">
+                <Check aria-hidden className="size-6" strokeWidth={3} />
+              </div>
+              <SheetTitle className="text-[1.35rem] font-bold tracking-[-0.04em] text-[#101828]">
                 참여 요청을 전송했어요
               </SheetTitle>
-              <SheetDescription className="mt-2 text-sm leading-6 text-[#50635d]">
+              <SheetDescription className="mt-2 text-sm leading-6 text-[#556277]">
                 모집자가 요청을 수락하면 연락처를 확인할 수 있어요. 연락한 뒤 내 활동에서 자리 확정을 확인하세요.
               </SheetDescription>
             </div>
 
-            <div className="surface-subcard rounded-[1.25rem] px-4 py-4">
-              <p className="text-sm font-bold text-[#092e27]">{match.title}</p>
-              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#50635d]">
+            <div className="rounded-xl bg-[#f4f6fa] p-4">
+              <p className="text-sm font-bold text-[#101828]">{match.title}</p>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#556277]">
                 <span>{successDateLabel}</span>
                 <span aria-hidden="true">·</span>
                 <span>

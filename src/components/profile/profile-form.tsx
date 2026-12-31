@@ -3,12 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { MessageCircle, UserRound } from "lucide-react";
+import { MessageCircle, Shirt } from "lucide-react";
 
 import { PlayerFields } from "@/components/profile/player-fields";
 import { saveProfile } from "@/components/profile/profile-save";
 import { FlashBanner } from "@/components/app/flash-banner";
-import { DemoIdentitySwitcher } from "@/components/app/demo-identity-switcher";
 import { Button, ChoiceButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AppDataSource } from "@/lib/app-config";
@@ -160,12 +159,10 @@ function ProfileEditor({
   }
 
   return (
-    <div className="space-y-4 pb-4 text-[#092e27]" onChange={() => setError("")}>
-      {onReset ? <DemoIdentitySwitcher /> : null}
-
-      <section className="surface-card space-y-5 rounded-[20px] p-4">
-        <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight">
-          <UserRound aria-hidden="true" className="h-5 w-5" />
+    <div className="min-w-0 space-y-4 pb-4 text-[#101828]" onChange={() => setError("")}>
+      <section className="surface-card min-w-0 space-y-5 p-4 sm:p-6">
+        <h2 className="flex flex-wrap items-center gap-2 text-[19px] font-extrabold tracking-tight">
+          <Shirt aria-hidden="true" className="size-5 text-[#244ff1]" />
           선수 정보
         </h2>
         <PlayerFields
@@ -176,7 +173,7 @@ function ProfileEditor({
           skillLevel={skillLevel}
           setSkillLevel={setSkillLevel}
         />
-        <fieldset>
+        <fieldset className="min-w-0">
           <legend className="mb-2 text-sm font-bold">선호 종목</legend>
           <div className="grid grid-cols-2 gap-2">
             {SPORT_OPTIONS.map((sport) => (
@@ -192,18 +189,18 @@ function ProfileEditor({
         </fieldset>
       </section>
 
-      <section className="surface-card space-y-5 rounded-[20px] p-4">
+      <section className="surface-card min-w-0 space-y-5 p-4 sm:p-6">
         <div>
-          <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight">
-            <MessageCircle aria-hidden="true" className="h-5 w-5" />
+          <h2 className="flex flex-wrap items-center gap-2 text-[19px] font-extrabold tracking-tight">
+            <MessageCircle aria-hidden="true" className="size-5 text-[#244ff1]" />
             모집용 연락처
-            <span className="text-sm font-medium text-[#50635d]">선택</span>
+            <span className="rounded-md bg-[#f1f4f9] px-2 py-0.5 text-[13px] font-semibold text-[#556277]">선택</span>
           </h2>
-          <p className="mt-1.5 break-keep text-sm leading-5 text-[#50635d]">
-            {onReset ? "미리보기에는 실제 연락처를 입력하지 마세요." : "자주 쓰는 연락처를 저장하면 모집할 때 자동으로 채워져요."}
+          <p className="mt-1.5 break-keep text-sm leading-5 text-[#556277]">
+            {onReset ? "미리보기에는 실제 연락처를 입력하지 마세요." : "저장한 연락처는 모집 글을 쓸 때 자동으로 입력돼요."}
           </p>
         </div>
-        <fieldset>
+        <fieldset className="min-w-0">
           <legend className="mb-2 text-sm font-bold">기본 연락 방식</legend>
           <div className="grid grid-cols-2 gap-2">
             {DIRECT_CONTACT_OPTIONS.map((option) => (
@@ -252,11 +249,11 @@ function ProfileEditor({
         durationMs={2800}
       />
       <div className="flex gap-2">
-        <Button size="lg" className="flex-1" type="button" onClick={handleSave} disabled={isSaving}>
+        <Button size="lg" className="min-w-0 flex-[2] whitespace-normal" type="button" onClick={handleSave} disabled={isSaving}>
           {isSaving ? "저장 중..." : "저장하기"}
         </Button>
         {onReset ? (
-          <Button className="flex-1" type="button" variant="secondary" onClick={onReset}>
+          <Button className="min-w-0 flex-1 whitespace-normal" type="button" variant="secondary" onClick={onReset}>
             데모 초기화
           </Button>
         ) : null}
@@ -306,7 +303,7 @@ export function ProfileForm({
     if (profile === undefined && !ready) {
       return (
         <div className="space-y-4">
-          <p role="status" className="surface-card rounded-2xl p-4 text-sm text-[#50635d]">프로필을 불러오고 있어요.</p>
+          <p role="status" className="surface-card p-4 text-sm text-[#556277]">프로필을 불러오고 있어요.</p>
         </div>
       );
     }

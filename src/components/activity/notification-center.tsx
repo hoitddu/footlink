@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { BellRing, CheckCheck, ChevronRight, CircleX, ShieldCheck, UserPlus } from "lucide-react";
-
+import { AlarmClock, Bell, CalendarMinus, CheckCheck, ChevronRight, CircleX, MessageCircle, ShieldCheck, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { kstDateId } from "@/lib/kst";
 import type { DemoNotification } from "@/lib/types";
-import { cn, formatStartAt } from "@/lib/utils";
+import { cn, formatTimeOnly } from "@/lib/utils";
 
 function activityHref(notification: DemoNotification) {
   const forHost = ["host_request_received", "contact_reminder", "cancellation_requested"].includes(notification.kind);
@@ -15,18 +15,19 @@ function activityHref(notification: DemoNotification) {
   return `/activity?${params}`;
 }
 
-function getNotificationIcon(notification: DemoNotification) {
-  switch (notification.kind) {
-    case "host_request_received":
-      return UserPlus;
-    case "request_rejected":
-      return CircleX;
-    case "request_confirmed":
-      return ShieldCheck;
-    default:
-      return BellRing;
-  }
-}
+const icons = {
+  host_request_received: UserPlus,
+  request_accepted: MessageCircle,
+  request_confirmed: ShieldCheck,
+  cancellation_requested: CalendarMinus,
+  cancellation_approved: CheckCheck,
+  contact_reminder: AlarmClock,
+  request_expired: AlarmClock,
+  request_rejected: CircleX,
+};
+const date = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "long",
+});
 
 export function NotificationCenter({
   notifications,
@@ -41,71 +42,73 @@ export function NotificationCenter({
   onMarkRead?: (notificationId: string) => void | Promise<void>;
   title: string;
 }) {
+  const groups = new Map<string, DemoNotification[]>();
+  for (const notification of notifications) {
+    const timestamp = Date.parse(notification.created_at);
+    const id = Number.isFinite(timestamp) ? kstDateId(timestamp) : "";
+    const entries = groups.get(id);
+    if (entries) entries.push(notification);
+    else groups.set(id, [notification]);
+  }
+
   return (
-    <section className="surface-card rounded-[20px] px-4 py-2">
-      <div className="flex min-h-12 items-center justify-between gap-2">
-        <h2 className="text-base font-bold tracking-tight text-[#092e27]">{title}</h2>
-        {unreadCount > 0 && onMarkAllRead ? (
-          <Button
-            className="min-h-11 px-2 text-sm"
-            size="sm"
-            type="button"
-            variant="ghost"
-            onClick={onMarkAllRead}
-          >
-            <CheckCheck className="mr-1 size-4" aria-hidden="true" />
+    <section className="space-y-3">
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3">
+        <h2 className="text-[18px] font-extrabold tracking-tight text-[#101828]">{title}</h2>
+        {unreadCount > 0 && onMarkAllRead && (
+          <Button className="min-h-11 gap-1.5 px-1 text-[14px] text-[#2145c7]" size="sm"
+            type="button" variant="ghost" onClick={onMarkAllRead}>
+            <CheckCheck className="size-[17px]" aria-hidden="true" />
             모두 읽음
           </Button>
-        ) : null}
+        )}
       </div>
-
-      <ul>
-        {notifications.map((notification) => {
-          const Icon = getNotificationIcon(notification);
-          const read = Boolean(notification.read_at);
-
-          return (
-            <li key={notification.id} className="border-t border-[#e4ebe8]">
-              <Link
-                href={activityHref(notification)}
-                className="-mx-2 flex items-start gap-3 rounded-xl px-2 py-4 hover:bg-[#f5f7f6]"
-                onClick={() => {
-                  if (!read) void onMarkRead?.(notification.id);
-                }}
-              >
-                <span
-                  className={cn(
-                    "grid size-10 shrink-0 place-items-center rounded-full",
-                    read ? "bg-[#eff3f1] text-[#50635d]" : "bg-[#092e27] text-[#c5fb5c]",
-                  )}
-                >
-                  <Icon className="size-5" aria-hidden="true" />
-                </span>
-                <div className="min-w-0 flex-1 wrap-anywhere">
-                  <p className="font-bold leading-6 text-[#092e27]">
-                    {notification.kind === "request_accepted" ? "모집자가 연락처를 공유했어요" : notification.title}
-                  </p>
-                  <p className="mt-1 text-sm leading-5 text-[#42574f]">
-                    {notification.body}
-                    {notification.kind === "request_accepted" && " 참가 확정 여부는 내 활동에서 확인하세요."}
-                  </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#50635d]">
-                    {read ? (
-                      <span>읽음</span>
-                    ) : (
-                      <span className="rounded-full bg-[#e7f7cf] px-2 py-1 font-bold text-[#254621]">
-                        새 알림
-                      </span>
-                    )}
-                    <time dateTime={notification.created_at}>{formatStartAt(notification.created_at)}</time>
-                  </div>
-                </div>
-                <ChevronRight className="size-4 shrink-0 self-center text-[#50635d]" aria-hidden="true" />
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+      {[...groups].map(([id, entries]) => (
+        <div key={id} className="grid min-w-0 items-start gap-2 min-[960px]:grid-cols-[176px_1fr]">
+          <h3 className="text-[13px] font-bold tabular-nums text-[#556277] min-[960px]:pt-5">
+            {id ? <time dateTime={id}>{date.format(new Date(entries[0].created_at))}</time> : "이전 알림"}
+          </h3>
+          <ul className="surface-card min-w-0 divide-y divide-[#e4e9f2] rounded-[18px]">
+            {entries.map((notification) => {
+              const Icon = Object.hasOwn(icons, notification.kind) ? icons[notification.kind] : Bell;
+              const read = Boolean(notification.read_at);
+              return (
+                <li key={notification.id}>
+                  <Link href={activityHref(notification)}
+                    className="group flex items-start gap-3 rounded-[18px] p-4 transition hover:bg-[#f8faff] sm:p-5"
+                    onClick={() => { if (!read) void onMarkRead?.(notification.id); }}>
+                    <span aria-hidden="true" className={cn(
+                      "grid size-[40px] shrink-0 place-items-center rounded-[13px]",
+                      read ? "bg-[#edf1f7] text-[#556277]" :
+                        notification.kind === "request_confirmed" ? "bg-[#c4fa35] text-[#101828]" : "bg-[#e9eeff] text-[#244ff1]",
+                    )}>
+                      <Icon size={20} />
+                    </span>
+                    <div className="min-w-0 flex-1 wrap-anywhere">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-medium text-[#556277]">
+                        {read ? <span>읽음</span> : (
+                          <span className="inline-flex items-center gap-1 font-bold text-[#244ff1]">
+                            <span className="size-[6px] rounded-full bg-current" />새 알림
+                          </span>
+                        )}
+                        {id && <time dateTime={notification.created_at} className="tabular-nums">{formatTimeOnly(notification.created_at)}</time>}
+                      </div>
+                      <p className={cn("mt-1 text-[16px] leading-6 tracking-tight", read ? "font-semibold text-[#45536a]" : "font-extrabold text-[#101828]")}>
+                        {notification.kind === "request_accepted" ? "모집자가 연락처를 공유했어요" : notification.title}
+                      </p>
+                      <p className="mt-1 text-[14px] leading-[1.55] text-[#556277]">
+                        {notification.body}
+                        {notification.kind === "request_accepted" && " 참가 확정 여부는 내 활동에서 확인하세요."}
+                      </p>
+                    </div>
+                    <ChevronRight className="size-[17px] shrink-0 self-center text-[#66758d] group-hover:text-[#244ff1]" aria-hidden="true" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
     </section>
   );
 }

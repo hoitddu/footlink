@@ -1,0 +1,118 @@
+.entry {
+  position: relative;
+  isolation: isolate;
+  background: #040e20;
+  color: white;
+  overflow: hidden;
+  --volt: #c4fa35;
+}
+.photograph {position: absolute; inset: 0; z-index: -2; overflow: hidden}
+.photograph img {object-fit: cover; object-position: 65% 54%}
+.entry::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(90deg, #030c1fe8 0%, #030c1f60 38%, transparent 66%),
+    linear-gradient(180deg,#02091566,transparent 24% 73%, #040d1e9c);
+}
+.container {
+  margin: 0 auto; display: flex; flex-direction: column; max-width: 1580px; min-height: 100svh;
+  padding: max(24px,env(safe-area-inset-top)) clamp(36px,7vw,128px) max(18px,env(safe-area-inset-bottom));
+}
+.head, .actions, .entry a, .location {display: flex; align-items: center}
+.head {justify-content: space-between; padding-bottom: clamp(12px,2.8vh,26px); border-bottom: 1px solid #fff3}
+.head a {
+  gap: 8px; border-radius: 50px; border: 1px solid #ffffff56; min-height: 44px; padding: 6px 17px;
+  font-size: 15px; font-weight: 700; background: #05132b40;
+}
+.entry a {transition: background-color .18s, transform .18s}
+.entry a:focus-visible {outline-color: white}
+.head a:hover {background: #ffffff20}
+.intro {margin: auto 0 0; padding-top: 56px}
+.location {gap: 7px; font-weight: 700; font-size: clamp(15px,1.22vw,20px); color: white}
+.location svg {color: var(--volt)}
+.location span {height: 13px; width: 1px; background: #ffffff75; margin: 0 6px}
+.intro h1 {
+  margin: 24px 0 0 -.048em; font-size: clamp(54px,6.65vw,110px); font-weight: 920;
+  line-height: 1.1; letter-spacing: -.065em;
+}
+.intro em {
+  display: inline-block; color: var(--volt); font-style: normal; transform: skew(-8deg);
+  padding: 0 .07em;
+}
+.intro p {color: #ecf1fa; margin-top: 22px; font-size: clamp(16px,1.44vw,23px); letter-spacing: -.032em; font-weight: 500}
+.actions {gap: 12px; margin-top: clamp(30px,5vh,54px); margin-bottom: auto; flex-wrap: wrap}
+.actions a {
+  border-radius: 14px; min-height: 62px; padding: 12px 24px; justify-content: center;
+  gap: 8px; letter-spacing: -.025em; font-size: 18px; font-weight: 750;
+}
+.actions a:first-child {background: var(--volt); color: #0b1324; min-width: clamp(190px,16vw,248px); justify-content: space-between; font-weight: 850}
+.actions a:first-child:hover {background: #d4ff6a}
+.actions a:nth-child(2) {border: 1px solid #ffffff66; background: #07132573; backdrop-filter: blur(14px)}
+.actions a:nth-child(2):hover {background: #ffffff22}
+.actions a:active {transform: scale(.98)}
+.actions a svg {transition: transform .25s ease}
+.actions a:first-child:hover svg {transform: translateX(4px)}
+.actions a:nth-child(2):hover svg {transform: rotate(90deg)}
+.entry footer {padding-top: 60px}
+.entry footer a {width: fit-content; min-height: 44px; font-size: 13px; font-weight: 550; color: #d1daea; gap: 3px}
+.entry footer a:hover {color: white; text-decoration: underline}
+@media(min-aspect-ratio: 17/10) {
+  .photograph {left: auto; width: min(100%, 161svh); mask-image: linear-gradient(90deg, transparent,black 36%)}
+}
+@media (max-aspect-ratio: 11/10), (max-width: 760px) {
+  .container {padding: max(18px,env(safe-area-inset-top)) clamp(20px,6vw,48px) max(6px,env(safe-area-inset-bottom))}
+  .head {border: 0; padding: 0}
+  .head a {font-size: 14px; padding: 5px 14px}
+  .intro {margin-top: clamp(22px,4svh,60px); padding: 0}
+  .intro h1 {margin-top: 12px; font-size: clamp(2.5rem, min(12.75vw, 6.5svh), 5.4rem); line-height: 1.06}
+  .intro p {font-size: clamp(14px,3.8vw,19px); margin-top: 12px}
+  .location {font-size: 14px}
+  .photograph {
+    inset: 26% 0 11% 0; mask-image: linear-gradient(180deg, transparent, black 20% 78%, transparent);
+  }
+  .photograph img {object-position: 93% 58%}
+  .entry::before {
+    background: linear-gradient(140deg, #040e20 4%,#040e2000 43%),linear-gradient(0deg, #040e20 0 9%, transparent 27% 74%, #040e2099 95%);
+  }
+  .actions {display: grid; grid-template-columns: 1.22fr 1fr; margin: auto 0 0; padding-top: clamp(210px,42svh,550px); gap: 10px}
+  .actions a {min-height: 56px; font-size: clamp(15px,3.95vw,18px); padding-inline: 8px; gap: 4px}
+  .actions a:first-child {min-width: 0; padding-inline: 18px; font-size: clamp(17px,4.2vw,21px)}
+  .actions svg {flex-shrink: 0}
+  .entry footer {padding-top: 6px}
+  .entry footer a {font-size: 12px; margin: 0 auto; color: #bac5d8}
+}
+@media(max-width: 359px) {
+  .photograph {inset: 31% 0 11%}
+  .intro p {text-shadow: 0 1px 5px #030b21}
+  .actions {gap: 7px; grid-template-columns: 1.05fr 1fr}
+  .actions a:first-child {padding-inline: 13px}
+}
+@media(max-height: 540px) and (orientation: landscape) {
+  .container {padding: 10px 6vw}
+  .head {padding: 0; border: 0}
+  .intro {padding-top: 14px; margin-top: 0}
+  .intro h1 {font-size: 40px; margin-top: 6px}
+  .intro p {margin-top: 6px; font-size: 14px}
+  .actions {margin: 14px 0 0; display: flex; padding: 0}
+  .actions a {min-height: 48px; padding: 8px 14px; font-size:16px}
+  .actions a:first-child {min-width: 150px}
+  .entry footer {padding-top: 0}
+  .photograph {inset:0 0 0 auto; width: min(100%, 154svh); mask-image: linear-gradient(90deg,transparent,black 50%)}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .intro,.actions {animation: emerge .48s cubic-bezier(.2,.8,.2,1) both}
+  .actions {animation-delay: .08s}
+  @keyframes emerge {from {opacity: .1; transform: translateY(10px)} to {opacity: 1; transform: none}}
+}
+
+@media(max-height:735px) and (orientation:portrait) {
+  .photograph {inset: 30% 0 12%}
+  .intro {margin-top: 15px}
+  .intro p {margin-top: 8px}
+  .actions {padding-top: max(175px,37svh)}
+}
+@media(max-aspect-ratio: 1/2) and (min-height: 736px) {
+  .photograph {inset: 28% 0 14%}
+}
+@media(max-height: 540px) and (orientation:landscape) {
+  .entry footer a {margin: 0; text-shadow: 0 1px 4px #030c1f}
+}

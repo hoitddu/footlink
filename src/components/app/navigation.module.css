@@ -1,0 +1,42 @@
+.frame {
+  position: fixed; z-index: 50; bottom: 0; left: 0; right: 0; border-top: 1px solid #dde3ed;
+  background: #fffffffa; box-shadow: 0 -3px 22px #111c3407; backdrop-filter: blur(16px);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.nav {
+  margin: auto; display:flex; align-items: stretch; min-height: var(--app-bottom-nav-visual-height);
+  max-width: var(--app-width); padding-inline: 6px; letter-spacing: -.025em;
+}
+.item,.post {
+  position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap: 3px; flex:1; color:#606d82; font-size:clamp(12px, .82rem, 16px); font-weight:620;
+  transition:color .18s, background-color .18s;
+}
+.item span,.post span {display:grid; place-items:center; height:30px; width:42px; border-radius:11px}
+.post span {background:#101828; color:#c4fa35}
+.item[aria-current], .item:hover {color:#244ff1; font-weight:800}
+.item[aria-current]::after {
+  content:"";position:absolute; top:-1px; height:3px; width:30%; border-radius:0 0 4px 4px; background:currentColor;
+}
+.bell,.city,.brand {display:none}
+@media (max-width:959px) {
+  .frame[data-focused="true"] {display:none}
+}
+@media(min-width:960px) {
+  .frame {top:0; bottom:auto; background:#0d162a; color:white; padding:0; border:0; box-shadow:none}
+  .nav {padding-inline:24px; height:72px; align-items:center; gap:clamp(10px,2vw,32px)}
+  .nav a:focus-visible {outline-color: #c4fa35}
+  .brand,.bell,.city,.post {display:flex;align-items:center;justify-content:center;min-height:44px}
+  .brand {margin-right:16px}
+  .city {gap:6px;font-size:15px;margin-left:auto;color:#f4f7fe;font-weight:650}
+  .city svg {color:#c4fa35}
+  .bell {width:44px; border-radius:100%; margin-inline:-10px; color:white}
+  .bell:hover,.bell[aria-current] {background:#ffffff1c}
+  .item,.post {flex:none; flex-direction:row; padding-inline:5px; font-size:16px; height:72px; color:#c3cbdb}
+  .item span {display:none}
+  .item[aria-current],.item:hover {color:white}
+  .item[aria-current]::after {top:auto;bottom:0; border-radius:3px 3px 0 0; width:100%;background:#c4fa35}
+  .post {order:1; background:#c4fa35;color:#0d162a; border-radius:11px;padding-inline:18px; gap:5px; height:44px; font-weight:800}
+  .post:hover {background:#d5ff78}
+  .post span {width:20px;color:inherit;background:none}
+}

@@ -1,6 +1,7 @@
 export type AppDataSource = "demo" | "supabase";
 
 function readConfiguredSource() {
+  if (process.env.NEXT_PUBLIC_FOOTLINK_PREVIEW === "demo") return "demo";
   const configured = process.env.NEXT_PUBLIC_APP_DATA_SOURCE ?? process.env.APP_DATA_SOURCE;
   return configured === "supabase" ? "supabase" : "demo";
 }

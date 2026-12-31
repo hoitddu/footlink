@@ -66,6 +66,11 @@ function isMatchVisible(
     return false;
   }
 
+  if (context.onlyLastSpot && match.remaining_slots !== 1) return false;
+  if (context.skillLevel && match.skill_level !== context.skillLevel) return false;
+  if (context.setting && match.setting !== context.setting) return false;
+  if (context.maxFee !== undefined && match.fee > context.maxFee) return false;
+
   const startAt = Date.parse(match.start_at);
   if (!Number.isFinite(startAt) || startAt >= kstStartOfDay(referenceNow) + 7 * KST_DAY_MS) return false;
   if (context.evening && startAt - kstStartOfDay(startAt) < 18 * 3_600_000) return false;

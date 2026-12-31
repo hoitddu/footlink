@@ -1,12 +1,15 @@
 "use client";
 
+import { LockKeyhole, UserRound } from "lucide-react";
+import { PitchArt } from "@/components/match/pitch-art";
+import styles from "@/components/match/match-layout.module.css";
 import { VenueTerms } from "@/components/match/venue-terms";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { getAgeBandLabel, getMatchPositionLabel, getSkillLevelLabel, getSportLabel } from "@/lib/constants";
 import { formatPhoneNumber } from "@/lib/contact";
 import type { CreateMatchInput, Match, Profile } from "@/lib/types";
-import { formatFee, formatTimeRange } from "@/lib/utils";
+import { cn, formatFee, formatTimeRange } from "@/lib/utils";
 
 const day = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",
@@ -38,12 +41,12 @@ export function MatchReviewSheet(props: Review) {
 
   return (
     <Sheet open onOpenChange={(next) => { if (!next && !pending) onCancel(); }}>
-      <SheetContent className="space-y-4">
+      <SheetContent className="space-y-5">
         <header>
-          <SheetTitle className="text-xl font-extrabold tracking-tight">
+          <SheetTitle className="text-[23px] font-extrabold tracking-tight">
             {creating ? "모집 내용 확인" : "참여 내용 확인"}
           </SheetTitle>
-          <SheetDescription className="mt-1 text-sm leading-5 text-[#50635d]">
+          <SheetDescription className="mt-1 text-sm leading-5 text-[#556277]">
             {demo
               ? "미리보기에서는 이 브라우저에만 기록돼요."
               : creating
@@ -52,28 +55,33 @@ export function MatchReviewSheet(props: Review) {
           </SheetDescription>
         </header>
 
-        <section className="space-y-3 rounded-2xl bg-[#eff5f1] p-4">
-          <div>
-            <p className="text-sm font-semibold text-[#366152]">{details.join(" · ")}</p>
-            <h3 className="mt-1 text-lg font-bold">{match.title}</h3>
-            {match.address && <p className="text-sm leading-5 text-[#50635d]">{match.address}</p>}
+        <section className={styles.ticket}>
+          <div className={cn(styles.ink, "p-4 sm:p-5")}>
+            <PitchArt />
+            <div className="relative space-y-1.5">
+              <p className="text-[13px] font-bold text-[#c4fa35]">{details.join(" · ")}</p>
+              <h3 className="text-xl font-extrabold tracking-tight wrap-anywhere">{match.title}</h3>
+              <time dateTime={match.start_at} className="flex flex-wrap gap-x-2 text-sm font-semibold tabular-nums sm:text-[15px]">
+                <span>{day.format(new Date(match.start_at))}</span>
+                <span>{formatTimeRange(match.start_at, match.duration_minutes)}</span>
+              </time>
+            </div>
           </div>
-          <time dateTime={match.start_at} className="flex flex-wrap gap-x-2 text-[15px] font-bold tabular-nums">
-            <span>{day.format(new Date(match.start_at))}</span>
-            <span>{formatTimeRange(match.start_at, match.duration_minutes)}</span>
-          </time>
-          <div className="flex items-center justify-between gap-2 border-t border-[#d5e3da] pt-2">
-            <span className="text-sm text-[#456055]">1인 참가비</span>
-            <strong className="text-lg">{match.fee === 0 ? "무료" : formatFee(match.fee)}</strong>
+          <div className="space-y-3 p-4 sm:px-5">
+            {match.address && <p className="text-sm leading-5 text-[#556277]">{match.address}</p>}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-[#556277]">1인 참가비</span>
+              <strong className="text-xl font-extrabold">{match.fee === 0 ? "무료" : formatFee(match.fee)}</strong>
+            </div>
+            <VenueTerms match={match} />
           </div>
-          <VenueTerms match={match} />
         </section>
 
         {attendee ? (
           <div className="space-y-1.5 text-sm leading-5">
-            <p className="font-bold">모집자에게 보이는 내 정보</p>
+            <p className="flex items-center gap-1.5 font-bold"><UserRound aria-hidden className="size-4 text-[#244ff1]" />모집자에게 보이는 내 정보</p>
             <p>{attendee.nickname} · {getAgeBandLabel(attendee.age)} · {getSkillLevelLabel(attendee.skill_level)}</p>
-            <p className="text-[#50635d]">
+            <p className="text-[#556277]">
               요청을 보내도 자리는 바로 확정되지 않아요.
               {match.fee > 0 && " 참가비는 모집자와 직접 정산해 주세요."}
             </p>
@@ -83,9 +91,9 @@ export function MatchReviewSheet(props: Review) {
             <p className="font-semibold">
               모집자 {profile?.nickname} · {match.position_targets.map(getMatchPositionLabel).join(" · ") || "포지션 무관"}
             </p>
-            {match.note && <p className="whitespace-pre-wrap text-[#50635d]">{match.note}</p>}
-            <div className="border-t border-[#e1e9e4] pt-3">
-              <p className="font-bold">참여 요청을 수락하면 신청자에게 공유할 연락처</p>
+            {match.note && <p className="whitespace-pre-wrap text-[#556277]">{match.note}</p>}
+            <div className="border-t border-[#e4e8f0] pt-3">
+              <p className="flex items-center gap-1.5 font-bold"><LockKeyhole aria-hidden className="size-4 shrink-0 text-[#244ff1]" />수락한 신청자에게만 보이는 연락처</p>
               <p className="mt-1 text-[15px] font-medium [overflow-wrap:anywhere]">
                 {match.contact_type === "phone" ? formatPhoneNumber(match.contact_link) : match.contact_link}
               </p>
@@ -93,7 +101,7 @@ export function MatchReviewSheet(props: Review) {
           </div>
         )}
 
-        <div className="grid grid-cols-[1fr_1.65fr] gap-2">
+        <div className="sticky bottom-0 grid grid-cols-[1fr_1.65fr] gap-2 border-t border-[#e4e8f0] bg-white pt-3">
           <Button type="button" size="lg" variant="secondary" className="px-1" disabled={pending} onClick={onCancel}>
             {creating ? "수정하기" : "취소"}
           </Button>

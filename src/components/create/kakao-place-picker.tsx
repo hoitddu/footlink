@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { LoaderCircle, Search } from "lucide-react";
+import { ArrowRight, Info, LoaderCircle, MapPin, Search } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { Button, ChoiceButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { isSuwonPlace } from "@/lib/listing-validation";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -267,9 +267,10 @@ export function KakaoPlacePicker({
       });
 
       kakao.maps.event.addListener(marker, "mouseover", () => {
-        infoWindowRef.current?.setContent(
-          `<div style="padding:6px 10px;font-size:12px;">${result.name}</div>`,
-        );
+        const label = document.createElement("div");
+        label.style.cssText = "padding:8px 12px;font-size:13px;color:#101828;font-weight:600;";
+        label.textContent = result.name;
+        infoWindowRef.current?.setContent(label.outerHTML);
         infoWindowRef.current?.open(map, marker);
       });
 
@@ -344,18 +345,28 @@ export function KakaoPlacePicker({
   return (
     <Sheet open onOpenChange={onOpenChange}>
       <SheetContent>
-        <SheetTitle className="text-xl font-bold tracking-tight">장소 찾기</SheetTitle>
-        <SheetDescription className="mt-1 break-keep text-sm leading-6 text-[#50635d]">
+        <SheetTitle className="flex items-center gap-2 text-[23px] font-extrabold tracking-tight">
+          <MapPin aria-hidden className="size-5 text-[#244ff1]" />장소 찾기
+        </SheetTitle>
+        <SheetDescription className="mt-1 text-sm leading-6 text-[#556277]">
           {manualEntryEnabled
             ? "경기장 이름과 수원시 주소를 입력해 주세요."
             : "수원 지역 경기장 이름이나 주소로 검색하세요."}
         </SheetDescription>
+        {KAKAO_MAP_KEY && (isMapReady || !manualEntryEnabled) && (
+          <div role="group" aria-label="경기장 입력 방법" className="mt-4 grid grid-cols-2 gap-2">
+            <ChoiceButton onClick={() => { if (manualEntryEnabled) switchMode(false); }} selected={!manualEntryEnabled} disabled={!isMapReady}>
+              지도로 찾기
+            </ChoiceButton>
+            <ChoiceButton onClick={() => { if (!manualEntryEnabled) switchMode(true); }} selected={manualEntryEnabled}>직접 입력</ChoiceButton>
+          </div>
+        )}
 
         {!manualEntryEnabled ? (
           <>
             <div className="mt-4 flex gap-2">
               <div className="relative min-w-0 flex-1">
-                <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#50635d]" />
+                <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#556277]" />
                 <Input
                   value={placeQuery}
                   onChange={(event) => {
@@ -385,34 +396,29 @@ export function KakaoPlacePicker({
                 ) : "검색"}
               </Button>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-sm text-[#50635d]" role="status">
-                {isMapReady ? "경기장이 안 보이나요?" : "지도를 불러오는 중이에요."}
-              </p>
-              <button
-                type="button"
-                onClick={() => switchMode(true)}
-                className="min-h-11 shrink-0 text-sm font-bold underline underline-offset-4"
-              >
-                직접 입력
-              </button>
-            </div>
+            <p className="my-2.5 text-[13px] text-[#556277]" role="status">
+              {isMapReady ? "검색어가 카카오맵에 전달돼요." : "지도를 불러오는 중이에요."}
+            </p>
             {placeSearchError ? (
-              <p role="alert" className="mb-2 text-sm font-semibold text-[#923415]">{placeSearchError}</p>
+              <p role="alert" className="mb-3 rounded-xl bg-[#fff1ec] px-3 py-2 text-sm font-semibold text-[#923415]">{placeSearchError}</p>
             ) : null}
-            <div ref={mapContainerRef} className="h-[min(30dvh,240px)] rounded-2xl bg-[#e5efeb]" />
+            <div ref={mapContainerRef} className="isolate h-[min(30dvh,240px)] overflow-hidden rounded-xl border border-[#e1e6ef] bg-[#f4f6fa]" />
             {placeResults.length > 0 ? (
-              <div className="mt-3 divide-y divide-[#e2ebe6]">
+              <div className="mt-3 divide-y divide-[#e4e8f0]">
                 <p role="status" className="py-2 text-sm font-bold">{placeResults.length}곳을 찾았어요</p>
                 {placeResults.map((place) => (
                   <button
                     key={place.id}
                     type="button"
                     onClick={() => handleSelectPlace(place)}
-                    className="flex w-full flex-col rounded-xl px-2 py-3 text-left hover:bg-[#eff6f3]"
+                    className="flex w-full items-center gap-3 rounded-xl px-2 py-3.5 text-left hover:bg-[#f4f6fa]"
                   >
-                    <span className="font-bold">{place.name}</span>
-                    <span className="mt-1 text-sm leading-5 text-[#50635d]">{place.address}</span>
+                    <MapPin className="size-4 shrink-0 text-[#244ff1]" aria-hidden />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-bold wrap-anywhere">{place.name}</span>
+                      <span className="mt-1 block text-sm leading-5 text-[#556277]">{place.address}</span>
+                    </span>
+                    <ArrowRight aria-hidden className="size-4 shrink-0 text-[#556277]" />
                   </button>
                 ))}
               </div>
@@ -439,20 +445,19 @@ export function KakaoPlacePicker({
                   setManualAddress(event.target.value);
                   setPlaceSearchError("");
                 }}
-                placeholder="수원시 영통구..."
+                placeholder="수원시 영통구 도로명과 건물번호"
               />
             </label>
             {placeSearchError ? (
-              <p role="alert" className="break-keep text-sm font-semibold text-[#923415]">{placeSearchError}</p>
+              <p role="alert" className="rounded-xl bg-[#fff1ec] px-3 py-2 text-sm font-semibold text-[#923415]">{placeSearchError}</p>
             ) : null}
+            <p className="flex items-start gap-2 rounded-xl bg-[#f4f6fa] px-3 py-2.5 text-[13px] leading-5 text-[#556277]">
+              <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+              경기장 주소는 공개돼요. 직접 입력하면 정확한 거리는 표시되지 않아요.
+            </p>
             <Button type="button" className="w-full" size="lg" onClick={handleManualPlaceSubmit}>
               직접 입력한 장소 선택
             </Button>
-            {isMapReady ? (
-              <Button type="button" className="w-full" variant="ghost" onClick={() => switchMode(false)}>
-                지도로 찾기
-              </Button>
-            ) : null}
           </div>
         )}
       </SheetContent>

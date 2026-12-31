@@ -2,77 +2,46 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ClipboardList, House, Plus, UserRound } from "lucide-react";
-
+import { Bell, CalendarCheck2, MapPin, Plus, Search, UserRound } from "lucide-react";
+import { Wordmark } from "@/components/app/wordmark";
 import { warmActivitySnapshot } from "@/lib/activity-snapshot-client";
 import { warmCurrentProfile } from "@/lib/current-profile-client";
-import { cn } from "@/lib/utils";
+import styles from "./navigation.module.css";
 
 const items = [
-  { href: "/home", label: "경기 찾기", icon: House },
-  { href: "/activity", label: "내 활동", icon: ClipboardList },
+  { href: "/home", label: "경기 찾기", icon: Search },
+  { href: "/activity", label: "내 활동", icon: CalendarCheck2 },
   { href: "/create", label: "용병 모집", icon: Plus },
   { href: "/profile", label: "프로필", icon: UserRound },
 ];
 
-function BottomNavFrame() {
-  const pathname = usePathname();
-  const hideOnFocusedFlow = pathname.startsWith("/match/") || pathname.startsWith("/create");
-
-  function prefetchLinkedState(href: string) {
-    if (href === "/activity" || href === "/create" || href === "/profile") {
-      void warmCurrentProfile();
-    }
-
-    if (href !== "/activity") {
-      return;
-    }
-
-    void warmActivitySnapshot().catch(() => {
-      // Best-effort prefetch only.
-    });
-  }
-
-  if (hideOnFocusedFlow) {
-    return null;
-  }
-
-  return (
-    <div className="fixed inset-x-0 bottom-0 z-50 mx-auto max-w-[var(--app-width)] border-t border-[#dde6e1] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
-      <nav aria-label="주 메뉴" className="grid h-[var(--app-bottom-nav-visual-height)] grid-cols-4 items-stretch px-1">
-        {items.map((item) => {
-          const Icon = item.icon;
-          const active = pathname === item.href || (item.href === "/home" && pathname.startsWith("/match/"));
-
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onMouseEnter={() => prefetchLinkedState(item.href)}
-              onFocus={() => prefetchLinkedState(item.href)}
-              onTouchStart={() => prefetchLinkedState(item.href)}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex flex-col items-center justify-center gap-1 text-[13px] leading-5 font-semibold tracking-tight transition hover:text-[#092e27]",
-                active ? "font-extrabold text-[#092e27]" : "text-[#52655f]",
-              )}
-            >
-              <span className={cn(
-                "grid h-7 w-12 place-items-center rounded-full",
-                active && "bg-[#c5fb5c]",
-                item.href === "/create" && "bg-[#092e27] text-white",
-              )}>
-                <Icon size={21} strokeWidth={active ? 2.5 : 2} />
-              </span>
-              {item.label}
-            </Link>
-          );
-        })}
-      </nav>
-    </div>
-  );
+function warm(href: string) {
+  if (href !== "/home") void warmCurrentProfile();
+  if (href === "/activity") void warmActivitySnapshot().catch(() => {});
 }
 
 export function BottomNav() {
-  return <BottomNavFrame />;
+  const pathname = usePathname();
+  const isMatch = pathname.startsWith("/match/");
+  const focused = isMatch || pathname === "/create";
+  const current = isMatch ? "/home" : ["/privacy", "/safety", "/account", "/ops"].includes(pathname) ? "/profile"
+    : pathname === "/attendance" ? "/activity" : pathname;
+  return (
+    <div className={styles.frame} data-focused={focused}>
+      <nav aria-label="주 메뉴" className={styles.nav}>
+        <Link className={styles.brand} href="/" aria-label="풋링크 첫 화면"><Wordmark inverse /></Link>
+        {items.map(({ href, label, icon: Icon }) => (
+          <Link key={href} href={href}
+            onMouseEnter={() => warm(href)} onFocus={() => warm(href)} onTouchStart={() => warm(href)}
+            aria-current={current === href ? (pathname === href ? "page" : "location") : undefined}
+            className={href === "/create" ? styles.post : styles.item}>
+            <span><Icon size={22} strokeWidth={current === href ? 2.55 : 2} /></span>{label}
+          </Link>
+        ))}
+        <span className={styles.city}><MapPin size={17} />수원</span>
+        <Link href="/notifications" className={styles.bell} aria-label="알림 보기"
+          aria-current={pathname === "/notifications" ? "page" : undefined}><Bell size={21} /></Link>
+      </nav>
+    </div>
+  );
 }

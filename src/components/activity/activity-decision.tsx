@@ -1,3 +1,4 @@
+import { CalendarDays } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import type { DemoAppState } from "@/lib/types";
@@ -152,27 +153,31 @@ export function ActivityDecision({
   return (
     <Sheet open onOpenChange={(open) => { if (!open && !pending) onCancel(); }}>
       <SheetContent className={pending ? "[&>button]:hidden" : undefined}>
-        <SheetTitle className="text-xl font-bold tracking-tight break-keep wrap-anywhere">
+        <SheetTitle className="text-[21px] font-extrabold tracking-tight text-[#101828] break-keep wrap-anywhere">
           {pending ? "처리 중이에요" : blocked ? "현재 상태를 확인해 주세요" : decision.title}
         </SheetTitle>
         {decision ? (
-          <p className="mt-2 text-sm text-[#50635d] wrap-anywhere">
-            {decision.name} · {formatStartAt(decision.startAt)}
-          </p>
+          <div className="mt-4 flex items-center gap-3 rounded-[14px] bg-[#f4f6fa] p-3">
+            <CalendarDays aria-hidden="true" className="size-5 shrink-0 text-[#244ff1]" />
+            <div className="min-w-0 text-[14px] leading-5">
+              <p className="font-bold text-[#101828] wrap-anywhere">{decision.name}</p>
+              <time className="font-medium tabular-nums text-[#556277]" dateTime={decision.startAt}>{formatStartAt(decision.startAt)}</time>
+            </div>
+          </div>
         ) : null}
-        <SheetDescription className="mt-3 text-[15px] leading-6 break-keep text-[#29483f]">
+        <SheetDescription className="mt-4 text-[15px] leading-6 break-keep text-[#394862]">
           {pending ? "잠시만 기다려 주세요." : blocked ? (
             <span role="alert">{error || "신청 상태가 바뀌었어요. 내 활동을 새로 불러와 주세요."}</span>
           ) : decision.description}
         </SheetDescription>
-        <div className="mt-6 grid grid-cols-[1fr_1.65fr] gap-2">
-          <Button type="button" variant="secondary" disabled={pending} onClick={onCancel}>
+        <div className="mt-6 grid grid-cols-[minmax(0,1fr)_minmax(0,1.65fr)] gap-2">
+          <Button type="button" variant="secondary" className="px-1.5 whitespace-normal" disabled={pending} onClick={onCancel}>
             돌아가기
           </Button>
           <Button
             type="button"
             disabled={pending}
-            className="px-2"
+            className="px-2 whitespace-normal"
             onClick={blocked ? () => window.location.reload() : onConfirm}
           >
             {pending ? "처리 중…" : blocked ? "다시 불러오기" : decision.label}

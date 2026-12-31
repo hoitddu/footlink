@@ -14,7 +14,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#092e27",
+  themeColor: "#101828",
 };
 
 export const metadata: Metadata = {
@@ -27,8 +27,8 @@ export const metadata: Metadata = {
     images: [
       {
         // Versioned filename busts Facebook/Twitter/KakaoTalk crawler caches.
-        // Bump the version (og-share-v4.png, ...) whenever the image changes.
-        url: "/og-share-v3.png",
+        // Bump the version (og-share-v5.jpg, ...) whenever the image changes.
+        url: "/og-share-v4.jpg",
         width: 1200,
         height: 630,
         alt: "FOOTLINK",
@@ -38,14 +38,14 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "FOOTLINK",
-    images: ["/og-share-v3.png"],
+    images: ["/og-share-v4.jpg"],
   },
   icons: {
     icon: [
-      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
-      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+      { url: "/footlink-192-v4.png", sizes: "192x192", type: "image/png" },
+      { url: "/footlink-512-v4.png", sizes: "512x512", type: "image/png" },
     ],
-    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+    apple: [{ url: "/footlink-touch-v4.png", sizes: "180x180", type: "image/png" }],
   },
 };
 

@@ -2,7 +2,7 @@
 
 import { unwrapAction } from "@/lib/errors";
 
-import { CalendarDays, MapPin, Search, UsersRound } from "lucide-react";
+import { AlarmClock, ArrowUpRight, CalendarCheck2, CheckCircle2, ChevronDown, Clock3, MessageCircle, Search, ShieldAlert, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -24,6 +24,7 @@ import { FlashBanner } from "@/components/app/flash-banner";
 import { ScreenHeader } from "@/components/app/screen-header";
 import { ShareMatch } from "@/components/app/share-match";
 import { Badge } from "@/components/ui/badge";
+import { JoinProgress, MatchTicket } from "@/components/activity/match-ticket";
 import { Button } from "@/components/ui/button";
 import type { AppDataSource } from "@/lib/app-config";
 import {
@@ -37,12 +38,9 @@ import {
   formatSkillLevel,
   formatSportType,
   formatStartAt,
-  formatTimeRange,
-  getMatchEndDate,
 } from "@/lib/utils";
 import { ContactButton, useContactAccess, useLifecycleClock } from "@/components/activity/contact-access";
 import { contactWindow, participationHistory, projectLifecycle } from "@/lib/lifecycle";
-import { kstDateId } from "@/lib/kst";
 import { useDemoApp } from "@/lib/demo-state/provider";
 import {
   getHostedMatches,
@@ -87,35 +85,6 @@ function isDismissibleRequest(request: ParticipationRequest) {
   return ["rejected", "withdrawn", "expired"].includes(request.status);
 }
 
-function MatchInfo({ match }: { match: Match }) {
-  const endTime = getMatchEndDate(match.start_at, match.duration_minutes);
-  const overnight = kstDateId(Date.parse(match.start_at)) !== kstDateId(endTime.getTime());
-  const date = new Intl.DateTimeFormat("ko-KR", {
-    timeZone: "Asia/Seoul",
-    month: "numeric",
-    day: "numeric",
-    weekday: "short",
-  }).format(new Date(match.start_at));
-
-  return (
-    <div className="mt-2 space-y-1.5 text-sm leading-5 text-[#50635d]">
-      <div className="flex items-start gap-2">
-        <CalendarDays aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        <time dateTime={match.start_at} className="font-semibold tabular-nums text-[#092e27]">
-          {date} {formatTimeRange(match.start_at, match.duration_minutes)}
-          {overnight && " (다음 날 종료)"}
-        </time>
-      </div>
-      {match.address ? (
-        <div className="flex items-start gap-2">
-          <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <span className="wrap-anywhere">{match.address}</span>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 function ActivityLoadingState({
   loadError,
   onRetry,
@@ -127,17 +96,17 @@ function ActivityLoadingState({
     <div className="space-y-4">
       <ScreenHeader />
       {loadError ? (
-        <section className="surface-card rounded-[20px] p-6 text-center">
-          <p role="alert" className="mb-4 text-sm font-semibold text-[#823628]">
+        <section className="surface-card rounded-[18px] p-6 text-center">
+          <p role="alert" className="mb-4 text-sm font-semibold text-[#a32d26]">
             {loadError}
           </p>
           <Button type="button" onClick={onRetry}>다시 불러오기</Button>
         </section>
       ) : (
-        <section role="status" className="surface-card space-y-3 rounded-[20px] p-5">
-          <p className="text-sm font-semibold text-[#50635d]">내 활동을 불러오는 중이에요</p>
-          <div className="h-4 w-2/3 rounded-full bg-[#e7ede9] motion-safe:animate-pulse" />
-          <div className="h-4 w-1/2 rounded-full bg-[#eff3f1] motion-safe:animate-pulse" />
+        <section role="status" className="surface-card space-y-3 rounded-[18px] p-5">
+          <p className="text-sm font-semibold text-[#556277]">내 활동을 불러오는 중이에요</p>
+          <div className="h-4 w-2/3 rounded-full bg-[#e3e8f2] motion-safe:animate-pulse" />
+          <div className="h-4 w-1/2 rounded-full bg-[#eef1f7] motion-safe:animate-pulse" />
         </section>
       )}
     </div>
@@ -150,18 +119,21 @@ function ContactDeadline({ match, request, now, host = false }: {
   if (request.status !== "accepted") return null;
   const { deadline, reminder } = contactWindow(request, match);
   return (
-    <p className="mt-2 rounded-xl bg-[#fff5df] px-3 py-2 text-sm leading-5 break-keep text-[#704317]">
-      {host && now >= reminder ? "공유 후 30분이 지났어요. 연락 결과를 확인해 주세요. " : null}
-      <strong>{formatStartAt(new Date(deadline).toISOString())}</strong>까지 확정되지 않으면 신청이 종료돼요.
-    </p>
+    <div className="mt-3 flex items-start gap-2 rounded-xl bg-[#fff5df] p-3 text-[13px] leading-5 break-keep text-[#79450b]">
+      <AlarmClock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <p>
+        {host && now >= reminder ? "공유 후 30분이 지났어요. 연락 결과를 확인해 주세요. " : null}
+        <strong>{formatStartAt(new Date(deadline).toISOString())}</strong>까지 확정되지 않으면 신청이 종료돼요.
+      </p>
+    </div>
   );
 }
 
 function SafetyLink({ matchId, target }: { matchId: string; target: string }) {
   return (
     <Link href={`/safety?match=${encodeURIComponent(matchId)}&target=${encodeURIComponent(target)}`}
-      className="inline-flex min-h-11 items-center text-sm text-[#50635d] underline underline-offset-4">
-      신고·차단
+      className="inline-flex min-h-11 items-center gap-1 text-[13px] font-medium text-[#556277] hover:underline">
+      <ShieldAlert aria-hidden="true" className="size-4" />신고·차단
     </Link>
   );
 }
@@ -193,67 +165,71 @@ function MyJoinCard({
   const shared = request.status === "accepted" || confirmed;
   const access = useContactAccess(state.currentProfileId, request, match, now, live);
   const contactActions = access.actions;
+  const StatusIcon = confirmed ? CheckCircle2 : shared ? MessageCircle : Clock3;
   const status = confirmed && request.cancellation_requested_at ? "참가 확정 · 취소 요청 중" : confirmed ? "참가 확정" : shared ? "연락처 공유 · 확정 대기" : "모집자 확인 대기";
 
   return (
     <article
       data-activity-highlight={highlighted || undefined}
       className={cn(
-        "surface-card rounded-[20px] p-4 transition",
-        highlighted && "ring-2 ring-[#579657]",
+        "surface-card min-w-0 scroll-mt-[var(--app-sticky-top)] rounded-[18px] p-4 transition sm:p-5",
+        highlighted && "outline-2 outline-offset-2 outline-[#244ff1]",
       )}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant={getParticipationStatusTone(request.status)}>
+        <span className={cn("inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] leading-5 font-bold",
+          confirmed && request.cancellation_requested_at ? "bg-[#fff1dc] text-[#8a4c11]" :
+            confirmed ? "bg-[#c4fa35] text-[#101828]" : shared ? "bg-[#244ff1] text-white" : "bg-[#eaf0ff] text-[#1d43c7]")}>
+          <StatusIcon aria-hidden="true" className="size-[15px] shrink-0" />
           {status}
-        </Badge>
-        <span className="text-sm font-medium text-[#50635d]">
+        </span>
+        <span className="text-[13px] font-semibold text-[#556277]">
           {formatSportType(match.sport_type ?? "futsal")}
         </span>
-        <span className="ml-auto text-sm font-bold text-[#092e27]">
+        <span className="ml-auto text-sm font-bold text-[#101828]">
           {match.fee ? formatFee(match.fee) : "무료"}
         </span>
       </div>
-      <h2 className="mt-3 text-lg font-bold tracking-tight text-[#092e27] wrap-anywhere">
-        {match.title}
-      </h2>
-      <MatchInfo match={match} />
-      <p className="mt-3 border-t border-[#e4ebe8] pt-3 text-sm text-[#50635d] wrap-anywhere">
-        모집자 {host?.nickname ?? "미등록"} · {getParticipationSummary(request)}
+      <MatchTicket match={match} />
+      <JoinProgress status={request.status} />
+      <p className="mt-4 text-[13px] leading-5 text-[#556277] wrap-anywhere">
+        모집자 <strong className="text-[#101828]">{host?.nickname ?? "미등록"}</strong>
+        <span className="mx-2 text-[#a1abba]" aria-hidden="true">/</span>
+        {getParticipationSummary(request)}
       </p>
       <ContactDeadline request={request} match={match} now={now} />
       {confirmed && request.cancellation_requested_at ? (
-        <p className="mt-2 text-sm text-[#823628]">
+        <p className="mt-2 text-sm text-[#a32d26]">
           승인 전까지 참가 확정이 유지돼요. 답이 없으면 경기 시작 전에 운영자에게 문의해 주세요.
           {live && <Link className="ml-2 inline-block py-2 underline" href={`/safety?match=${match.id}&target=${request.host_profile_id}`}>운영자 문의</Link>}
         </p>
       ) : null}
       {shared && !contactActions.length ? (
-        <p className="mt-2 text-sm leading-6 break-keep text-[#823628]">
+        <p className="mt-2 text-sm leading-6 break-keep text-[#a32d26]">
           공유된 연락처를 확인할 수 없어요. 내 활동을 다시 불러와 주세요.
         </p>
       ) : request.status === "accepted" ? (
-        <p className="mt-2 text-sm font-semibold leading-6 break-keep text-[#225b46]">
-          모집자와 연락해 주세요. 모집자가 자리를 확정해야 참가할 수 있어요.
+        <p className="mt-2 text-sm font-semibold leading-6 break-keep text-[#2145c7]">
+          모집자와 연락한 뒤 자리 확정을 받아 주세요.
         </p>
       ) : null}
 
       {request.host_note ? (
-        <p className="surface-subcard mt-3 rounded-[1rem] px-3.5 py-3 text-sm leading-6 text-[#42574f] wrap-anywhere">
+        <p className="surface-subcard mt-3 rounded-[1rem] px-3.5 py-3 text-sm leading-6 text-[#38475e] wrap-anywhere">
           {request.host_note}
         </p>
       ) : null}
 
-      {access.error && <p role="alert" className="mt-2 text-sm text-[#823628]">{access.error}</p>}
+      {access.error && <p role="alert" className="mt-2 text-sm text-[#a32d26]">{access.error}</p>}
       {contactActions.length > 0 || canWithdraw ? (
         <div className="mt-3 flex flex-wrap gap-2">
           {contactActions.map((action) => (
             <ContactButton key={action.kind} access={access} action={action}
-              className="min-h-12 flex-1 px-2" size="sm" variant="secondary" />
+              className="min-h-12 min-w-fit flex-1 px-2" size="sm" variant="default" />
           ))}
           {canWithdraw ? (
             <Button
-              className={cn("min-h-11", contactActions.length === 0 && "flex-1")}
+              className={cn("min-h-11 whitespace-normal", contactActions.length === 0 && "flex-1")}
               size="sm"
               type="button"
               variant="secondary"
@@ -268,7 +244,7 @@ function MyJoinCard({
         </div>
       ) : null}
       {confirmed && !request.cancellation_requested_at ? (
-        <Button type="button" className="mt-3 w-full" variant="secondary"
+        <Button type="button" className="mt-3 w-full whitespace-normal" variant="secondary"
           onClick={onCancelRequest} disabled={withdrawPending}>참가 취소 요청</Button>
       ) : null}
       {live ? <SafetyLink matchId={match.id} target={request.host_profile_id} /> : null}
@@ -295,8 +271,8 @@ function ClosedRequestRow({
     <article
       data-activity-highlight={highlighted || undefined}
       className={cn(
-        "surface-subcard rounded-[1rem] px-4 py-3.5 transition",
-        highlighted && "ring-2 ring-[#579657]",
+        "min-w-0 scroll-mt-[var(--app-sticky-top)] rounded-[14px] bg-[#f4f6fa] p-3.5 transition",
+        highlighted && "outline-2 outline-offset-2 outline-[#244ff1]",
       )}
     >
       <div className="flex items-start justify-between gap-3">
@@ -306,14 +282,14 @@ function ClosedRequestRow({
               {getParticipationStatusLabel(request.status)}
             </Badge>
           </div>
-          <p className="mt-2 text-sm font-semibold text-[#092e27] wrap-anywhere">
+          <p className="mt-2 text-sm font-semibold text-[#101828] wrap-anywhere">
             {match.title}
           </p>
-          <p className="mt-1 text-[13px] text-[#50635d]">
+          <p className="mt-1 text-[13px] text-[#556277]">
             {formatStartAt(match.start_at)} · {formatFee(match.fee)}
           </p>
           {request.host_note ? (
-            <p className="mt-2 wrap-anywhere text-[13px] leading-5 text-[#50635d]">
+            <p className="mt-2 wrap-anywhere text-[13px] leading-5 text-[#556277]">
               {request.host_note}
             </p>
           ) : null}
@@ -354,31 +330,31 @@ function PendingRequestRow({
   onReject: () => void;
 }) {
   return (
-    <div className="surface-subcard rounded-[1rem] px-3.5 py-3.5">
+    <div className="rounded-[14px] border border-[#e1e6ee] bg-[#f8faff] p-3.5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[15px] font-bold text-[#092e27] wrap-anywhere">
-            {requesterName} · {getParticipationSummary(request)}
+          <p className="text-[16px] font-extrabold tracking-tight text-[#101828] wrap-anywhere">
+            {requesterName}
           </p>
-          {requesterMeta ? (
-            <p className="mt-1 text-[13px] text-[#50635d]">{requesterMeta}</p>
-          ) : null}
+          <p className="mt-1 text-[13px] leading-5 text-[#556277]">
+            {getParticipationSummary(request)}{requesterMeta && <> · {requesterMeta}</>}
+          </p>
           {request.message ? (
-            <p className="mt-2 wrap-anywhere text-[13px] leading-5 text-[#50635d]">
+            <p className="mt-2 wrap-anywhere text-[13px] leading-5 text-[#556277]">
               {request.message}
             </p>
           ) : null}
         </div>
-        <Badge variant="soon" className="shrink-0">확인 대기</Badge>
+        <Badge className="shrink-0 rounded-lg bg-[#e7edff] text-[#1d43c7]">확인 대기</Badge>
       </div>
 
       {live ? <SafetyLink matchId={request.match_id} target={request.requester_profile_id} /> : null}
       {disabled && !pendingAction ? (
-        <p className="mt-2 text-sm text-[#823628]">신청 인원보다 남은 자리가 적어요.</p>
+        <p className="mt-2 text-sm text-[#a32d26]">신청 인원보다 남은 자리가 적어요.</p>
       ) : null}
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
-          className="min-h-12 flex-1 px-2"
+          className="min-h-12 min-w-fit flex-1 px-2 whitespace-normal"
           size="sm"
           type="button"
           onClick={onAccept}
@@ -390,7 +366,7 @@ function PendingRequestRow({
             : "\uC5F0\uB77D \uACF5\uC720"}
         </Button>
         <Button
-          className="min-h-12 flex-1 px-2"
+          className="min-h-12 min-w-fit flex-1 px-2 whitespace-normal"
           size="sm"
           type="button"
           variant="secondary"
@@ -440,17 +416,17 @@ function ConnectedRequestRow({
   const actionDisabled = Boolean(pendingAction);
 
   return (
-    <div className="surface-subcard rounded-[1rem] px-3.5 py-3">
+    <div className="rounded-[14px] border border-[#e1e6ee] bg-[#f8faff] p-3.5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[15px] font-bold text-[#092e27] wrap-anywhere">
-            {requesterName} · {getParticipationSummary(request)}
+          <p className="text-[16px] font-extrabold tracking-tight text-[#101828] wrap-anywhere">
+            {requesterName}
           </p>
-          {requesterMeta ? (
-            <p className="mt-1 text-[13px] text-[#50635d]">{requesterMeta}</p>
-          ) : null}
+          <p className="mt-1 text-[13px] leading-5 text-[#556277]">
+            {getParticipationSummary(request)}{requesterMeta && <> · {requesterMeta}</>}
+          </p>
         </div>
-        <Badge variant={request.status === "confirmed" ? "success" : "soon"} className="shrink-0">
+        <Badge className={cn("shrink-0 rounded-lg", request.status === "confirmed" ? "bg-[#c4fa35] text-[#101828]" : "bg-[#244ff1] text-white")}>
           {statusLabel}
         </Badge>
       </div>
@@ -466,12 +442,12 @@ function ConnectedRequestRow({
         </div>
       ) : null}
       {request.status === "accepted" && !canConfirm ? (
-        <p className="mt-2 text-sm text-[#823628]">신청 인원보다 남은 자리가 적어요.</p>
+        <p className="mt-2 text-sm text-[#a32d26]">신청 인원보다 남은 자리가 적어요.</p>
       ) : null}
       {request.status === "accepted" ? (
         <div className="mt-3 flex flex-wrap gap-2">
           <Button
-            className="min-h-12 flex-1 px-2"
+            className="min-h-12 min-w-fit flex-1 px-2 whitespace-normal"
             size="sm"
             type="button"
             onClick={onConfirm}
@@ -480,7 +456,7 @@ function ConnectedRequestRow({
             {confirmPending ? "\uC790\uB9AC \uD655\uC815 \uC911..." : "\uC790\uB9AC \uD655\uC815"}
           </Button>
           <Button
-            className="min-h-12 flex-1 px-2"
+            className="min-h-12 min-w-fit flex-1 px-2 whitespace-normal"
             size="sm"
             type="button"
             variant="secondary"
@@ -544,15 +520,16 @@ function HostSpotCard({
     <article
       data-activity-highlight={highlighted || undefined}
       className={cn(
-        "surface-card rounded-[20px] p-4 transition",
-        highlighted && "ring-2 ring-[#579657]",
+        "surface-card min-w-0 scroll-mt-[var(--app-sticky-top)] rounded-[18px] p-4 transition sm:p-5",
+        highlighted && "outline-2 outline-offset-2 outline-[#244ff1]",
       )}
     >
       <div className="flex min-h-11 flex-wrap items-center gap-2">
-        <Badge variant={isRecruitmentClosed ? "calm" : match.remaining_slots <= 1 ? "urgent" : "success"}>
-          {isRecruitmentClosed ? "모집 마감" : `${match.remaining_slots}자리`}
-        </Badge>
-        <span className="text-sm font-medium text-[#50635d]">
+        <span className={cn("rounded-lg px-2.5 py-1.5 text-[14px] font-extrabold tabular-nums",
+          isRecruitmentClosed ? "bg-[#e9edf5] text-[#556277]" : "bg-[#c4fa35] text-[#101828]")}>
+          {isRecruitmentClosed ? "모집 마감" : <><span>{match.remaining_slots}자리</span> 남음</>}
+        </span>
+        <span className="text-[13px] font-semibold text-[#556277]">
           {formatSportType(match.sport_type ?? "futsal")}
         </span>
         {canDelete ? (
@@ -568,18 +545,16 @@ function HostSpotCard({
           </Button>
         ) : null}
       </div>
-      <h2 className="mt-2 text-lg font-bold tracking-tight text-[#092e27] wrap-anywhere">
-        {match.title}
-      </h2>
-      <MatchInfo match={match} />
+      <MatchTicket match={match} />
       {!isRecruitmentClosed && match.remaining_slots > 0 ? (
-        <div className="mt-3">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 border-t border-dashed border-[#d1d8e4] pt-2">
+          <span className="text-[13px] text-[#556277]">1인 <strong className="ml-1 text-[15px] text-[#101828]">{match.fee ? formatFee(match.fee) : "무료"}</strong></span>
           <ShareMatch matchId={match.id} title={match.title} />
         </div>
       ) : null}
 
       {requests.length > 0 ? (
-        <dl className="mt-4 grid grid-cols-4 divide-x divide-[#dbe4df] border-y border-[#e4ebe8] py-3 text-center">
+        <dl className="mt-2 grid grid-cols-4 divide-x divide-[#303b53] rounded-[14px] bg-[#101828] py-3.5 text-center">
           {[
             { label: "새 요청", count: pendingRequests.length },
             { label: "연락 공유", count: acceptedRequests.length },
@@ -587,16 +562,16 @@ function HostSpotCard({
             { label: "종료", count: closedRequests.length },
           ].map(({ label, count }) => (
             <div key={label}>
-              <dt className="text-xs font-medium text-[#50635d]">{label}</dt>
-              <dd className="mt-1 text-lg font-bold text-[#092e27] tabular-nums">{count}</dd>
+              <dt className="text-[12px] font-medium text-[#d6dded]">{label}</dt>
+              <dd className={cn("mt-1 text-[22px] leading-6 font-extrabold tabular-nums", count > 0 ? "text-[#c4fa35]" : "text-[#a0aec4]")}>{count}</dd>
             </div>
           ))}
         </dl>
       ) : null}
 
       {pendingRequests.length > 0 || acceptedRequests.length > 0 ? (
-        <p className="mt-3 rounded-2xl bg-[#eaf6df] px-3.5 py-3 text-sm leading-5 break-keep text-[#214b39]">
-          연락을 나눈 뒤 <strong>자리 확정</strong>을 눌러야 남은 자리가 줄어들어요.
+        <p className="mt-3 text-[13px] leading-5 break-keep text-[#556277]">
+          연락 후 <strong className="text-[#244ff1]">자리 확정</strong>을 눌러야 남은 자리가 줄어요.
         </p>
       ) : null}
 
@@ -630,7 +605,7 @@ function HostSpotCard({
           })}
         </div>
       ) : requests.length === 0 ? (
-        <div className="surface-subcard mt-3 rounded-[1rem] px-4 py-3 text-sm text-[#50635d]">
+        <div className="surface-subcard mt-3 rounded-[1rem] px-4 py-3 text-sm text-[#556277]">
           {
             "\uC544\uC9C1 \uB4E4\uC5B4\uC628 \uC694\uCCAD\uC774 \uC5C6\uC2B5\uB2C8\uB2E4."
           }
@@ -639,7 +614,7 @@ function HostSpotCard({
 
       {connectedRequests.length > 0 ? (
         <div className="mt-3 space-y-2">
-          <p className="text-sm font-bold text-[#092e27]">
+          <p className="text-sm font-bold text-[#101828]">
             {"\uC5F0\uB77D \uBC0F \uD655\uC815"}
           </p>
           {connectedRequests.map((request) => {
@@ -674,15 +649,15 @@ function HostSpotCard({
         <details className="mt-3 text-sm">
           <summary className="cursor-pointer py-3 font-semibold">종료된 신청 {closedRequests.length}건</summary>
           {closedRequests.map((row) => (
-            <div className="border-t border-[#e4ebe8] py-2 wrap-anywhere" key={row.id}>
+            <div className="border-t border-[#e0e7f2] py-2 wrap-anywhere" key={row.id}>
               {getProfileById(state, row.requester_profile_id)?.nickname ?? "신청자"} · {getParticipationStatusLabel(row.status)}
-              {row.host_note && <p className="mt-1 text-[#50635d]">{row.host_note}</p>}
+              {row.host_note && <p className="mt-1 text-[#556277]">{row.host_note}</p>}
               {live && <SafetyLink matchId={match.id} target={row.requester_profile_id} />}
             </div>
           ))}
         </details>
       )}
-      <Button type="button" variant="ghost" className="mt-3 w-full text-sm text-[#923415]"
+      <Button type="button" variant="ghost" className="mt-3 w-full whitespace-normal border-t border-[#e2e7ee] pt-3 text-[13px] font-semibold text-[#a5332b] hover:bg-[#fff4f2]"
         onClick={onCancelGame} disabled={Boolean(pendingAction)}>경기 전체 취소</Button>
     </article>
   );
@@ -825,41 +800,43 @@ function ActivityScreenBody({
         />
       ) : null}
 
-      {showDemoIdentitySwitcher ? (
-        <details className="text-sm text-[#50635d]">
-          <summary className="cursor-pointer py-3 font-semibold">
-            데모 사용자 변경 · {getProfileById(state, state.currentProfileId)?.nickname}
-          </summary>
-          <DemoIdentitySwitcher />
-        </details>
-      ) : null}
-
-      <div className="space-y-3">
-        {feedback ? (
-          <p role="status" className="rounded-2xl bg-[#092e27] px-4 py-3 text-sm text-white">
-            {actionResults[feedback.kind]}
-          </p>
-        ) : flash === "created" || flash === "requested" ? (
-          <FlashBanner flash={flash} placement="cta" durationMs={2800} />
-        ) : null}
-        <div role="group" aria-label="활동 선택" className="grid grid-cols-2 gap-2">
-          <ActivityFilterButton
-            active={activeTab === "requests"}
-            count={myRequests.length}
-            label="참가 신청"
-            onClick={() => handleTabChange("requests")}
-          />
-          <ActivityFilterButton
-            active={activeTab === "listings"}
-            count={hostedMatches.length}
-            label="내 모집"
-            onClick={() => handleTabChange("listings")}
-          />
+      <div className="flex flex-col gap-1 min-[960px]:flex-row min-[960px]:items-start min-[960px]:justify-between">
+        <div className="min-w-0 space-y-3 min-[960px]:w-[440px]">
+          {feedback ? (
+            <p role="status" className="rounded-2xl bg-[#101828] px-4 py-3 text-sm text-white">
+              {actionResults[feedback.kind]}
+            </p>
+          ) : flash === "created" || flash === "requested" ? (
+            <FlashBanner flash={flash} placement="cta" durationMs={2800} />
+          ) : null}
+          <div role="group" aria-label="활동 선택" className="grid grid-cols-2 gap-1 rounded-[18px] bg-[#e6ebf3] p-1">
+            <ActivityFilterButton
+              active={activeTab === "requests"}
+              count={myRequests.length}
+              label="참가 신청"
+              onClick={() => handleTabChange("requests")}
+            />
+            <ActivityFilterButton
+              active={activeTab === "listings"}
+              count={hostedMatches.length}
+              label="내 모집"
+              onClick={() => handleTabChange("listings")}
+            />
+          </div>
         </div>
+        {showDemoIdentitySwitcher ? (
+          <details className="group text-[13px] text-[#556277]">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 font-semibold hover:text-[#244ff1]">
+              <UsersRound aria-hidden="true" className="size-4 shrink-0" />
+              <span>데모 사용자 변경 · {getProfileById(state, state.currentProfileId)?.nickname}</span>
+              <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" />
+            </summary>
+            <DemoIdentitySwitcher />
+          </details>
+        ) : null}
       </div>
-
       {activeTab === "requests" ? (
-        <section className="space-y-3">
+        <section className="grid min-w-0 items-start gap-4 min-[960px]:grid-cols-2 min-[960px]:gap-5">
           {openRequests.length === 0 &&
           dismissibleClosedRequests.length === 0 ? (
             <EmptyActivity
@@ -903,16 +880,16 @@ function ActivityScreenBody({
           )}
 
           {dismissibleClosedRequests.length > 0 ? (
-            <section className="surface-card rounded-[20px] p-4">
+            <section className="surface-card col-span-full rounded-[18px] p-4 sm:p-5">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold tracking-[-0.02em] text-[#092e27]">
+                <h2 className="text-sm font-bold tracking-[-0.02em] text-[#101828]">
                   {"\uC885\uB8CC\uB41C \uC694\uCCAD"}
                 </h2>
-                <span className="surface-chip rounded-full px-2.5 py-1 text-[11px] font-bold">
+                <span className="rounded-lg bg-[#ecf0f6] px-2.5 py-1 text-[13px] font-bold text-[#556277]">
                   {dismissibleClosedRequests.length}
                 </span>
               </div>
-              <div className="mt-3 space-y-2">
+              <div className="mt-3 grid gap-3 min-[960px]:grid-cols-2">
                 {dismissibleClosedRequests.map((request) => {
                   const match = state.matches.find(
                     (item) => item.id === request.match_id,
@@ -945,10 +922,14 @@ function ActivityScreenBody({
           ) : null}
         </section>
       ) : (
-        <section className="space-y-3">
-          {!showDemoIdentitySwitcher && (
-            <Button asChild className="w-full" variant="secondary"><Link href="/attendance">출석·정산</Link></Button>
-          )}
+        <section className="grid min-w-0 items-start gap-4 min-[960px]:grid-cols-2 min-[960px]:gap-5">
+          <Link href="/attendance" prefetch={false}
+            className="surface-card col-span-full flex min-h-14 items-center gap-3 rounded-[18px] px-4 py-3 text-[15px] font-bold text-[#101828] transition hover:text-[#244ff1]">
+            <CalendarCheck2 aria-hidden="true" className="size-5 shrink-0 text-[#244ff1]" />
+            <span>지난 경기 출석·정산</span>
+            {showDemoIdentitySwitcher && <span className="text-[12px] font-medium text-[#556277]">예시</span>}
+            <ArrowUpRight aria-hidden="true" className="ml-auto size-5 shrink-0" />
+          </Link>
           {hostedMatches.length === 0 ? (
             <EmptyActivity
               icon={UsersRound}

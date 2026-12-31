@@ -34,7 +34,7 @@ export function PlayerFields({
           placeholder="앱에서 보일 이름"
         />
       </label>
-      <fieldset>
+      <fieldset className="min-w-0">
         <legend className="mb-2 text-sm font-bold">연령대</legend>
         <div className="grid grid-cols-3 gap-1.5 min-[368px]:grid-cols-5">
           {AGE_BANDS.map((band) => (
@@ -42,14 +42,14 @@ export function PlayerFields({
               key={band.value}
               selected={getAgeBandLabel(ageBand) === band.label}
               onClick={() => setAgeBand(band.value)}
-              className="px-0.5 text-sm"
+              className="px-0.5 text-[14px]"
             >
               {band.label}
             </ChoiceButton>
           ))}
         </div>
       </fieldset>
-      <fieldset>
+      <fieldset className="min-w-0">
         <legend className="mb-2 text-sm font-bold">실력</legend>
         <div className="grid grid-cols-4 gap-1.5">
           {SKILL_LEVELS.map((skill) => (

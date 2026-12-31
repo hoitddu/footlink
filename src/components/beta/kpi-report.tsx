@@ -1,21 +1,24 @@
+import { ChartNoAxesCombined } from "lucide-react";
+
+import { ExpandRow } from "@/components/beta/expand-row";
 import { betaCount, betaMetrics, type BetaStats } from "@/lib/beta-kpi";
 
 const number = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 1 });
 const fmt = (value: number | null) => value === null ? "—" : number.format(value);
-const color = (reached: boolean | null) => reached === false ? "text-[#923415]" : "text-[#092e27]";
+const color = (reached: boolean | null) => reached === false ? "text-[#923415]" : "text-[#101828]";
 
 function Ratios({ rows }: { rows: ReturnType<typeof betaMetrics>["funnel"] }) {
   return (
-    <dl className="divide-y divide-[#e0eae5]">
+    <dl className="my-3 divide-y divide-[#e4e9f1] rounded-xl border border-[#e4e9f1] px-3">
       {rows.map(({ label, goal, maximum, reached, numerator, denominator, percent }) => (
         <div key={label} className="flex flex-wrap items-center justify-between gap-1 py-2">
           <dt>
-            <span className="block font-semibold">{label}</span>
-            <span className="text-[#50635d]">목표 {goal}% {maximum ? "이하" : "이상"}</span>
+            <span className="block font-bold">{label}</span>
+            <span className="text-[#556277]">목표 {goal}% {maximum ? "이하" : "이상"}</span>
           </dt>
-          <dd className="ml-auto text-right tabular-nums">
+          <dd className="ml-auto min-w-0 text-right tabular-nums">
             <strong className={color(reached)}>{reached === false && "미달 · "}{percent === null ? "산출 불가" : fmt(percent) + "%"}</strong>
-            <span className="block text-[#50635d]">{fmt(numerator)} / {fmt(denominator)}</span>
+            <span className="block text-[#556277]">{fmt(numerator)} / {fmt(denominator)}</span>
           </dd>
         </div>
       ))}
@@ -26,20 +29,22 @@ function Ratios({ rows }: { rows: ReturnType<typeof betaMetrics>["funnel"] }) {
 export function KpiReport({ stats }: { stats: BetaStats }) {
   const report = betaMetrics(stats);
   const count = (key: string) => fmt(betaCount(stats, key));
-  const heading = "mt-4 text-base font-bold";
-  const caption = "text-[#50635d]";
+  const heading = "mb-1.5 mt-5 text-[17px] font-extrabold tracking-tight";
+  const caption = "text-[#556277]";
 
   return (
-    <details className="surface-card rounded-[20px] px-4 text-sm leading-6 text-[#092e27]">
-      <summary className="min-h-12 cursor-pointer py-3 font-bold">
-        운영 지표 · 최근 14일
-        <span className={report.insufficient ? "text-[#923415]" : caption}>
-          {report.inconsistent ? " · 출석 집계 확인 필요" : report.insufficient ? " · 표본 부족" : " · 최소 표본 확보"}
+    <details className="surface-card min-w-0 px-4 py-1.5 text-sm leading-6 text-[#101828] sm:px-6">
+      <ExpandRow icon={ChartNoAxesCombined}>
+        <span className="min-w-0 wrap-anywhere">
+          운영 지표 · 최근 14일
+          <span className={report.insufficient ? "text-[#923415]" : caption}>
+            {report.inconsistent ? " · 출석 집계 확인 필요" : report.insufficient ? " · 표본 부족" : " · 최소 표본 확보"}
+          </span>
+          <span className="mt-1 block text-[14px] font-medium text-[#556277]">신청 {fmt(report.requests)}건 / 30건 · 출석 확인 {fmt(report.known)}명 / 20명</span>
         </span>
-        <span className="block font-medium">신청 {fmt(report.requests)}건 / 30건 · 출석 확인 {fmt(report.known)}명 / 20명</span>
-      </summary>
-      <div className="border-t border-[#dce6e1] pb-4">
-        <p className="mt-3 rounded-xl bg-[#f5f7f6] p-3">
+      </ExpandRow>
+      <div className="border-t border-[#e4e9f1] pb-4">
+        <p className="mt-3 rounded-xl bg-[#f4f6fa] p-3">
           미해결 안전 신고 {count("unresolved_safety")}건 · 환불 대기 {count("pending_refunds")}건
           {report.insufficient && <span className="block text-[#923415]">집계를 확인하고 표본이 모일 때까지 확대 판단을 보류하세요.</span>}
         </p>

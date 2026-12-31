@@ -77,6 +77,7 @@ try {
   await page.getByText(/운영자만 볼 수 있어요/).waitFor();
   assert.equal(await page.getByText(/출시 확인표/).count(), 0);
   await page.goto(appOrigin+"/create");
+  await page.getByRole("link", { name: "홈으로 돌아가기" }).waitFor();
   await page.getByLabel("초대 코드", { exact:true }).fill("LOCALTEST0000000");
   await page.locator("[name=adult]").check();
   await page.locator("[name=consent]").check();

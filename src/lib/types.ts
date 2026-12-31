@@ -136,6 +136,8 @@ export interface FeedContext {
   window: FeedTimeWindow;
   radiusKm?: number;
   onlyLastSpot: boolean;
+  setting?: Match["setting"];
+  maxFee?: 0 | 10000 | 15000;
   evening?: boolean;
   sort: FeedSort;
   regionSlug?: string;

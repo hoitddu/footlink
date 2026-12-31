@@ -5,9 +5,9 @@ import { unwrapAction } from "@/lib/errors";
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import {
-  CalendarDays,
   ChevronRight,
-  UsersRound,
+  Check,
+  LockKeyhole,
   Minus,
   Plus,
   MapPin,
@@ -20,7 +20,9 @@ import { createMatchAction } from "@/app/actions/matches";
 import type { PlaceSearchResult } from "@/components/create/kakao-place-picker";
 import { trackBeta } from "@/lib/beta-events";
 import { FlashBanner } from "@/components/app/flash-banner";
-import { ScreenHeader } from "@/components/app/screen-header";
+import { PitchArt } from "@/components/match/pitch-art";
+import styles from "@/components/match/match-layout.module.css";
+import { SectionHeading, SectionNavigation, useActiveSection } from "@/components/create/section-navigation";
 import { MatchReviewSheet } from "@/components/match/match-review-sheet";
 import { Button, ChoiceButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,6 +47,7 @@ import {
   getMatchPositionLabel,
   getMatchPositionOptions,
   getSkillLevelLabel,
+  getSportLabel,
   SKILL_LEVELS,
   SPORT_OPTIONS,
 } from "@/lib/constants";
@@ -55,6 +58,7 @@ import { useDemoApp } from "@/lib/demo-state/provider";
 import { KST_DAY_MS, kstDateId } from "@/lib/kst";
 import { isSuwonPlace, MAX_NOTE_LENGTH, validateListing, validateListingStart, validateVenueTerms } from "@/lib/listing-validation";
 import { formatMatchFormatLabel } from "@/lib/match-format";
+import { containsContact } from "@/lib/public-text";
 import { isProfileComplete } from "@/lib/profiles";
 import {
   buildKoreaDateTime,
@@ -98,9 +102,12 @@ const DURATION_MINUTE_OPTIONS = [0, 30] as const;
 const FUTSAL_FORMAT_OPTIONS: FutsalFormatOption[] = ["4vs4", "5vs5", "6vs6"];
 const WHEEL_ITEM_HEIGHT = 44;
 const DEFAULT_START_BUFFER_MINUTES = 30;
-const FORM_PANEL_CLASS = "surface-card space-y-5 rounded-[20px] p-4";
-const FORM_LABEL_CLASS = "block text-sm font-bold text-[#092e27]";
+const FORM_PANEL_CLASS = "surface-card min-w-0 scroll-mt-20 space-y-5 rounded-[18px] p-4 sm:space-y-6 sm:p-6 min-[960px]:scroll-mt-3";
+const FORM_LABEL_CLASS = "block text-[15px] font-bold text-[#101828]";
 const MINUTE_MS = 60_000;
+const scheduleDay = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "short",
+});
 
 function inKorea(timestamp: number) {
   // Inputs expect the local date and time of the pitch, even on UTC devices.
@@ -155,17 +162,17 @@ function StepperField({
   return (
     <div className="flex flex-wrap items-center justify-between gap-1.5">
       <span className={FORM_LABEL_CLASS}>{label}</span>
-      <div className="flex items-center gap-1 rounded-2xl bg-[#f0f5f2] p-1">
+      <div className="flex w-[min(100%,12rem)] min-w-0 items-center gap-[4px] rounded-2xl bg-[#f4f6fa] p-[4px]">
         <button
           type="button"
           aria-label={label + " 줄이기"}
           onClick={onDecrease}
           disabled={atMin}
-          className="grid h-11 w-11 place-items-center rounded-xl border border-[#d5e1da] bg-white disabled:opacity-40"
+          className="grid size-[44px] shrink-0 place-items-center rounded-xl border border-[#dce2ec] bg-white disabled:opacity-40"
         >
           <Minus aria-hidden="true" className="h-4 w-4" />
         </button>
-        <output aria-label={label} className="min-w-[5.25rem] text-center font-bold tabular-nums">
+        <output aria-label={label} className="min-w-0 flex-1 text-center font-bold wrap-anywhere tabular-nums">
           {value}
         </output>
         <button
@@ -173,7 +180,7 @@ function StepperField({
           aria-label={label + " 늘리기"}
           onClick={onIncrease}
           disabled={atMax}
-          className="grid h-11 w-11 place-items-center rounded-xl bg-[#092e27] text-white disabled:opacity-40"
+          className="grid size-[44px] shrink-0 place-items-center rounded-xl bg-[#244ff1] text-white disabled:opacity-40"
         >
           <Plus aria-hidden="true" className="h-4 w-4" />
         </button>
@@ -253,7 +260,7 @@ function DurationWheelColumn({
 
   return (
     <div className="relative flex-1">
-      <p className="mb-2 text-center text-sm font-bold text-[#50635d]">
+      <p className="mb-2 text-center text-sm font-bold text-[#556277]">
         {label}
       </p>
       <div
@@ -277,7 +284,7 @@ function DurationWheelColumn({
               aria-pressed={active}
               onClick={() => onChange(option)}
               className={`flex h-[44px] w-full snap-center rounded-xl items-center justify-center text-center text-[1rem] font-bold transition ${
-                active ? "bg-[#092e27] text-white" : "text-[#50635d]"
+                active ? "bg-[#244ff1] text-white" : "text-[#556277]"
               }`}
             >
               {formatValue(option)}
@@ -299,6 +306,7 @@ function CreateListingFormBody({
   profileCompletionEnabled?: boolean;
 }) {
   const router = useRouter();
+  const current = useActiveSection();
   const [clock, setClock] = useState<number | null>(null);
   const [completedProfile, setCompletedProfile] = useState<Profile | null>(null);
   const resolvedProfile = completedProfile ?? currentProfile ?? null;
@@ -346,6 +354,7 @@ function CreateListingFormBody({
   const [profileSheetOpen, setProfileSheetOpen] = useState(false);
   const [review, setReview] = useState<CreateMatchInput | null>(null);
   const submitLockRef = useRef(false);
+  const summary = useRef<HTMLElement>(null);
   const redirectTimerRef = useRef<number | null>(null);
   const earliest = clock == null ? null : inKorea(clock + MINUTE_MS);
   const lastDate = clock == null ? undefined : kstDateId(clock + 6 * KST_DAY_MS);
@@ -560,311 +569,377 @@ function CreateListingFormBody({
     }
   }
 
+  const scheduleReady = Boolean(validStart && clock && !validateListingStart(validStart, clock));
+  const placeReady = selectedPlace && isSuwonPlace(selectedPlace) &&
+    selectedPlace.name.length <= 120 && !containsContact(selectedPlace.name) && !containsContact(selectedPlace.address);
+  const rulesReady = (!fee || (inclusions.trim() && !containsContact(inclusions))) &&
+    rules.trim() && policy.trim() && !containsContact(rules) && !containsContact(policy);
+  const contactReady = !getContactError(contactType, contactValue);
+  const complete = [
+    Boolean(scheduleReady && placeReady && setting && venueConfirmed),
+    Boolean(sport && level && neededCount),
+    Boolean(rulesReady),
+    contactReady && !containsContact(note),
+  ];
+  const missing = !scheduleReady ? "날짜와 시작 시간을 확인해 주세요" :
+    !placeReady ? "경기장을 선택해 주세요" :
+    !setting ? "실내 또는 실외를 선택해 주세요" :
+    !venueConfirmed ? "구장 예약을 확인해 주세요" :
+    !rulesReady ? "비용과 이용 조건을 확인해 주세요" :
+    !contactReady ? "연락처를 확인해 주세요" :
+    containsContact(note) ? "메모에서 연락처를 지워 주세요" : null;
+  const missingSection = !complete[0] ? "schedule" : !complete[2] ? "terms" : "contact";
+
   return (
-    <div className="space-y-4 pb-24 text-[#092e27]" onChange={() => setError("")}>
-      <ScreenHeader href="/home" ariaLabel="홈으로 돌아가기" />
-      <p className="text-sm leading-5 text-[#50635d]">
+    <div className="text-[#101828]" onChange={() => setError("")}>
+      <p className="mt-1 mb-1.5 text-sm leading-5 text-[#556277] min-[960px]:mb-5">
         {profileCompletionEnabled
-          ? "오늘부터 7일 안에 열리는 수원 경기를 올릴 수 있어요. 신청은 한 명씩 받아요."
+          ? "오늘부터 7일 안에 열리는 수원 경기만 올릴 수 있어요. 신청은 한 명씩 받아요."
           : "미리보기용 모집이에요. 실제 연락처는 입력하지 마세요."}
       </p>
-      <section className={FORM_PANEL_CLASS}>
-        <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight">
-          <UsersRound aria-hidden="true" className="h-5 w-5" />
-          모집 조건
-        </h2>
-        <fieldset>
-          <legend className="mb-2 text-sm font-bold">종목</legend>
-          <div className="grid grid-cols-2 gap-2">
-            {SPORT_OPTIONS.map((option) => (
-              <ChoiceButton
-                key={option.value}
-                selected={sport === option.value}
-                onClick={() => chooseSport(option.value)}
-              >
-                {option.label}
-              </ChoiceButton>
-            ))}
-          </div>
-        </fieldset>
-        {sport === "futsal" ? (
-          <fieldset>
-            <legend className="mb-2 text-sm font-bold">경기 방식</legend>
-            <div className="grid grid-cols-3 gap-2">
-              {FUTSAL_FORMAT_OPTIONS.map((option) => (
-                <ChoiceButton
-                  key={option}
-                  selected={futsalFormat === option}
-                  onClick={() => setFutsalFormat(option)}
-                >
-                  {formatMatchFormatLabel(option)}
-                </ChoiceButton>
-              ))}
+      <SectionNavigation current={current} complete={complete} />
+      <div className={styles.layout}>
+        <div className="min-w-0 space-y-4" onFocusCapture={(event) => {
+          const field = event.target;
+          if (window.matchMedia("(min-width: 960px)").matches || field.tagName === "SECTION") return;
+          // Native Tab scrolling can leave a field behind the fixed review bar.
+          requestAnimationFrame(() => {
+            if (!summary.current || document.activeElement !== field || !field.matches(":focus-visible")) return;
+            const rect = field.getBoundingClientRect();
+            const bottom = summary.current.getBoundingClientRect().top - 10;
+            const top = document.querySelector('nav[aria-label="모집 항목 바로가기"]')?.getBoundingClientRect().bottom ?? 0;
+            if (rect.top < top + 10) window.scrollBy(0, rect.top - top - 10);
+            else if (rect.bottom > bottom) window.scrollBy(0, Math.min(rect.top - top - 10, rect.bottom - bottom));
+          });
+        }}>
+          <section id="schedule" aria-labelledby="schedule-title" tabIndex={-1} className={FORM_PANEL_CLASS}>
+            <SectionHeading index={0} />
+            <div className="grid grid-cols-1 gap-3 min-[370px]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+              <label className="min-w-0 space-y-2">
+                <span className={FORM_LABEL_CLASS}>경기 날짜</span>
+                <input
+                  ref={dateInput}
+                  type="date"
+                  value={date}
+                  onChange={(event) => setDate(event.target.value)}
+                  min={earliest?.date}
+                  max={lastDate}
+                  aria-label="경기 날짜 선택"
+                  className="h-12 w-full min-w-0 scroll-my-40 rounded-xl border border-[#ccd4e2] bg-white px-2 text-base font-semibold"
+                />
+              </label>
+              <label className="min-w-0 space-y-2">
+                <span className={FORM_LABEL_CLASS}>시작 시간</span>
+                <input
+                  ref={timeInput}
+                  type="time"
+                  value={time}
+                  onChange={(event) => setTime(event.target.value)}
+                  min={minimumTime}
+                  aria-label="경기 시작 시간 선택"
+                  className="h-12 w-full min-w-0 scroll-my-40 rounded-xl border border-[#ccd4e2] bg-white px-2 text-base font-semibold"
+                />
+              </label>
             </div>
-          </fieldset>
-        ) : null}
-
-        <div className="space-y-2.5 border-y border-[#e2ebe6] py-3">
-          <StepperField
-            label="모집 인원"
-            value={`${neededCount}명`}
-            onDecrease={() => setNeededCount((count) => Math.max(1, count - 1))}
-            onIncrease={() => setNeededCount((count) => Math.min(9, count + 1))}
-            atMin={neededCount <= 1}
-            atMax={neededCount >= 9}
-          />
-          <StepperField
-            label="1인 참가비"
-            value={fee === 0 ? "무료" : formatFeeLabel(fee)}
-            onDecrease={() => adjustFee(-1000)}
-            onIncrease={() => adjustFee(1000)}
-            atMin={fee === 0}
-          />
-        </div>
-
-        <fieldset>
-          <legend className="mb-2 text-sm font-bold">경기 난이도</legend>
-          <div className="grid grid-cols-4 gap-1.5">
-            {SKILL_LEVELS.map((value) => (
-              <ChoiceButton key={value} selected={level === value} onClick={() => setLevel(value)}>
-                {getSkillLevelLabel(value)}
-              </ChoiceButton>
-            ))}
-          </div>
-          <p className="mt-2 text-sm text-[#50635d]">모집자 개인 실력과 별도로 경기 수준을 알려주세요.</p>
-        </fieldset>
-        <fieldset>
-          <legend className="mb-2 text-sm font-bold">모집 포지션</legend>
-          <div className={cn("grid gap-1.5", sport === "futsal" ? "grid-cols-2" : "grid-cols-2 min-[420px]:grid-cols-4")}>
-            {sport === "futsal" ? (
-              <ChoiceButton selected={positionTargets.length === 0} onClick={() => setPositionTargets([])}>
-                포지션 무관
-              </ChoiceButton>
-            ) : null}
-            {getMatchPositionOptions(sport).map((option) => (
-              <ChoiceButton
-                key={option.value}
-                selected={positionTargets.includes(option.value)}
-                onClick={() => togglePositionTarget(option.value)}
-              >
-                {getMatchPositionLabel(option.value)}
-              </ChoiceButton>
-            ))}
-          </div>
-          {sport === "soccer" ? (
-            <p className="mt-2 break-keep text-sm text-[#50635d]">
-              여러 개를 고를 수 있어요. 선택하지 않으면 포지션 무관으로 등록돼요.
-            </p>
-          ) : null}
-        </fieldset>
-      </section>
-
-      <section className={FORM_PANEL_CLASS}>
-        <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight">
-          <CalendarDays aria-hidden="true" className="h-5 w-5" />
-          경기 일정과 장소
-        </h2>
-        <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-[1.3fr_1fr]">
-          <label className="min-w-0 space-y-2">
-            <span className={FORM_LABEL_CLASS}>경기 날짜</span>
-            <input
-              ref={dateInput}
-              type="date"
-              value={date}
-              onChange={(event) => setDate(event.target.value)}
-              min={earliest?.date}
-              max={lastDate}
-              aria-label="경기 날짜 선택"
-              className="h-12 w-full min-w-0 scroll-my-40 rounded-xl border border-[#becec7] bg-white px-2 text-base font-semibold"
-            />
-          </label>
-          <label className="min-w-0 space-y-2">
-            <span className={FORM_LABEL_CLASS}>시작 시간</span>
-            <input
-              ref={timeInput}
-              type="time"
-              value={time}
-              onChange={(event) => setTime(event.target.value)}
-              min={minimumTime}
-              aria-label="경기 시작 시간 선택"
-              className="h-12 w-full min-w-0 scroll-my-40 rounded-xl border border-[#becec7] bg-white px-2 text-base font-semibold"
-            />
-          </label>
-        </div>
-        <fieldset>
-          <legend className="mb-2 text-sm font-bold">경기 시간</legend>
-          <div className="grid grid-cols-[repeat(3,1fr)_1.35fr] gap-1.5">
-            {QUICK_DURATION_OPTIONS.map((option) => (
-              <ChoiceButton
-                key={option}
-                selected={durationMinutes === option && !isCustomDuration}
-                onClick={() => applyQuickDuration(option)}
-                className="px-0.5 text-sm"
-              >
-                {formatDurationMinutes(option)}
-              </ChoiceButton>
-            ))}
-            <ChoiceButton
-              selected={isCustomDuration}
-              onClick={openDurationPicker}
-              aria-haspopup="dialog"
-              className="px-0.5 text-sm"
-            >
-              {isCustomDuration ? formatDurationMinutes(durationMinutes) : "직접입력"}
-            </ChoiceButton>
-          </div>
-          {validStart ? (
-            <p className="mt-2 text-sm font-medium tabular-nums text-[#50635d]">
-              경기 예정 시간 {formatTimeRange(validStart, durationMinutes)}
-            </p>
-          ) : null}
-        </fieldset>
-        <div className="space-y-2">
-          <span className={FORM_LABEL_CLASS}>경기장</span>
-          <button
-            ref={placeButton}
-            type="button"
-            onClick={() => setIsPlacePickerOpen(true)}
-            aria-haspopup="dialog"
-            className="flex min-h-12 w-full scroll-my-40 items-center gap-2.5 rounded-xl border border-[#becec7] px-3 py-3 text-left"
-          >
-            <MapPin aria-hidden="true" className="h-5 w-5 shrink-0" />
-            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-              <span className="block font-semibold">{selectedPlace?.name ?? "지도에서 경기장 찾기"}</span>
-              {selectedPlace ? <span className="block text-sm text-[#50635d]">{selectedPlace.address}</span> : null}
-            </span>
-            <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0" />
-          </button>
-        </div>
-        <fieldset ref={settingPanel}>
-          <legend className="mb-2 text-sm font-bold">구장 환경</legend>
-          <div className="grid grid-cols-2 gap-2">
-            <ChoiceButton selected={setting === "indoor"} onClick={() => { setSetting("indoor"); setError(""); }}>실내</ChoiceButton>
-            <ChoiceButton selected={setting === "outdoor"} onClick={() => { setSetting("outdoor"); setError(""); }}>실외</ChoiceButton>
-          </div>
-        </fieldset>
-        <label className="flex min-h-12 items-center gap-3 rounded-xl bg-[#eff6f2] px-3 py-3 text-[15px] font-semibold">
-          <input type="checkbox" className="size-5 shrink-0 scroll-my-40 accent-[#092e27]"
-            ref={booking} checked={venueConfirmed} disabled={!slot}
-            onChange={(event) => setConfirmedSlot(event.target.checked ? slot : "")} />
-          구장 예약을 확인했습니다
-        </label>
-      </section>
-
-      <section className={FORM_PANEL_CLASS}>
-        <h2 className="text-lg font-bold tracking-tight">정산과 구장 이용 조건</h2>
-        {fee > 0 ? (
-          <>
             <fieldset>
-              <legend className="mb-2 text-sm font-bold">1인 {formatFeeLabel(fee)} 정산 시점</legend>
-              <div className="grid grid-cols-2 gap-2">
-                <ChoiceButton selected={settlement === "onsite"} onClick={() => setSettlement("onsite")}>
-                  현장 정산
-                </ChoiceButton>
-                <ChoiceButton selected={settlement === "advance"} onClick={() => setSettlement("advance")}>
-                  사전 정산
+              <legend className="mb-2 text-sm font-bold">경기 시간</legend>
+              <div className="grid grid-cols-2 gap-1.5 min-[360px]:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.35fr)]">
+                {QUICK_DURATION_OPTIONS.map((option) => (
+                  <ChoiceButton
+                    key={option}
+                    selected={durationMinutes === option && !isCustomDuration}
+                    onClick={() => applyQuickDuration(option)}
+                    className="px-0.5 text-sm"
+                  >
+                    {formatDurationMinutes(option)}
+                  </ChoiceButton>
+                ))}
+                <ChoiceButton
+                  selected={isCustomDuration}
+                  onClick={openDurationPicker}
+                  aria-haspopup="dialog"
+                  className="px-0.5 text-sm"
+                >
+                  {isCustomDuration ? formatDurationMinutes(durationMinutes) : "직접입력"}
                 </ChoiceButton>
               </div>
-              <p className="mt-2 text-sm leading-5 text-[#50635d]">
-                현장 정산을 권장해요. 풋링크에서는 결제나 환불을 처리하지 않아요.
+              {validStart ? (
+                <p className="mt-2 text-sm font-semibold tabular-nums text-[#244ff1]">
+                  {scheduleDay.format(new Date(validStart))} · {formatTimeRange(validStart, durationMinutes)}
+                </p>
+              ) : null}
+            </fieldset>
+            <div className="space-y-2">
+              <span className={FORM_LABEL_CLASS}>경기장</span>
+              <button
+                ref={placeButton}
+                type="button"
+                onClick={() => setIsPlacePickerOpen(true)}
+                aria-haspopup="dialog"
+                className={cn("flex min-h-14 w-full scroll-my-40 items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors hover:bg-[#edf1ff]",
+                  selectedPlace ? "border-[#b9c9fc]" : "border-dashed border-[#93aaf9] bg-[#f3f6ff] text-[#2047d8]")}
+              >
+                <MapPin aria-hidden="true" className="size-5 shrink-0 text-[#244ff1]" />
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  <span className="block font-semibold">{selectedPlace?.name ?? "지도에서 경기장 찾기"}</span>
+                  {selectedPlace ? <span className="block text-sm text-[#556277]">{selectedPlace.address}</span> : null}
+                </span>
+                <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0" />
+              </button>
+            </div>
+            <fieldset ref={settingPanel}>
+              <legend className="mb-2 text-sm font-bold">구장 환경</legend>
+              <div className="grid grid-cols-2 gap-2">
+                <ChoiceButton selected={setting === "indoor"} onClick={() => { setSetting("indoor"); setError(""); }}>실내</ChoiceButton>
+                <ChoiceButton selected={setting === "outdoor"} onClick={() => { setSetting("outdoor"); setError(""); }}>실외</ChoiceButton>
+              </div>
+            </fieldset>
+            <label className={cn("flex min-h-12 items-center gap-3 rounded-xl px-3.5 py-3 text-[15px] font-semibold",
+              venueConfirmed ? "bg-[#eaf0ff] text-[#1b40cc]" : "bg-[#f4f6fa]", slot ? "cursor-pointer" : "text-[#556277]")}>
+              <input type="checkbox" className="size-5 shrink-0 scroll-my-40 accent-[#244ff1]"
+                ref={booking} checked={venueConfirmed} disabled={!slot}
+                onChange={(event) => setConfirmedSlot(event.target.checked ? slot : "")} />
+              구장 예약을 확인했습니다
+            </label>
+          </section>
+
+          <section id="players" aria-labelledby="players-title" tabIndex={-1} className={FORM_PANEL_CLASS}>
+            <SectionHeading index={1} />
+            <fieldset>
+              <legend className="mb-2 text-sm font-bold">종목</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {SPORT_OPTIONS.map((option) => (
+                  <ChoiceButton
+                    key={option.value}
+                    selected={sport === option.value}
+                    onClick={() => chooseSport(option.value)}
+                  >
+                    {option.label}
+                  </ChoiceButton>
+                ))}
+              </div>
+            </fieldset>
+            {sport === "futsal" ? (
+              <fieldset>
+                <legend className="mb-2 text-sm font-bold">경기 방식</legend>
+                <div className="grid grid-cols-3 gap-2">
+                  {FUTSAL_FORMAT_OPTIONS.map((option) => (
+                    <ChoiceButton
+                      key={option}
+                      selected={futsalFormat === option}
+                      onClick={() => setFutsalFormat(option)}
+                    >
+                      {formatMatchFormatLabel(option)}
+                    </ChoiceButton>
+                  ))}
+                </div>
+              </fieldset>
+            ) : null}
+
+            <div className="space-y-2.5 border-y border-[#e4e8f0] py-3">
+              <StepperField
+                label="모집 인원"
+                value={`${neededCount}명`}
+                onDecrease={() => setNeededCount((count) => Math.max(1, count - 1))}
+                onIncrease={() => setNeededCount((count) => Math.min(9, count + 1))}
+                atMin={neededCount <= 1}
+                atMax={neededCount >= 9}
+              />
+            </div>
+
+            <fieldset>
+              <legend className="mb-2 text-sm font-bold">경기 난이도</legend>
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,3.5rem),1fr))] gap-[5px]">
+                {SKILL_LEVELS.map((value) => (
+                  <ChoiceButton key={value} selected={level === value} onClick={() => setLevel(value)}>
+                    {getSkillLevelLabel(value)}
+                  </ChoiceButton>
+                ))}
+              </div>
+              <p className="mt-2 text-sm text-[#556277]">경기 전체의 평균 실력을 골라 주세요.</p>
+            </fieldset>
+            <fieldset>
+              <legend className="mb-2 text-sm font-bold">모집 포지션</legend>
+              <div className={cn("grid gap-1.5", sport === "futsal" ? "grid-cols-2" : "grid-cols-2 min-[420px]:grid-cols-4")}>
+                {sport === "futsal" ? (
+                  <ChoiceButton selected={positionTargets.length === 0} onClick={() => setPositionTargets([])}>
+                    포지션 무관
+                  </ChoiceButton>
+                ) : null}
+                {getMatchPositionOptions(sport).map((option) => (
+                  <ChoiceButton
+                    key={option.value}
+                    selected={positionTargets.includes(option.value)}
+                    onClick={() => togglePositionTarget(option.value)}
+                  >
+                    {getMatchPositionLabel(option.value)}
+                  </ChoiceButton>
+                ))}
+              </div>
+              {sport === "soccer" ? (
+                <p className="mt-2 break-keep text-sm text-[#556277]">
+                  여러 개를 고를 수 있어요. 선택하지 않으면 포지션 무관으로 등록돼요.
+                </p>
+              ) : null}
+            </fieldset>
+          </section>
+
+          <section id="terms" aria-labelledby="terms-title" tabIndex={-1} className={FORM_PANEL_CLASS}>
+            <SectionHeading index={2} />
+            <div className="border-b border-[#e4e8f0] pb-4">
+              <StepperField
+                label="1인 참가비"
+                value={fee === 0 ? "무료" : formatFeeLabel(fee)}
+                onDecrease={() => adjustFee(-1000)}
+                onIncrease={() => adjustFee(1000)}
+                atMin={fee === 0}
+              />
+            </div>
+            {fee > 0 ? (
+              <>
+                <fieldset>
+                  <legend className="mb-2 text-sm font-bold">정산 시점</legend>
+                  <div className="grid grid-cols-2 gap-2">
+                    <ChoiceButton selected={settlement === "onsite"} onClick={() => setSettlement("onsite")}>
+                      현장 정산
+                    </ChoiceButton>
+                    <ChoiceButton selected={settlement === "advance"} onClick={() => setSettlement("advance")}>
+                      사전 정산
+                    </ChoiceButton>
+                  </div>
+                  <p className="mt-2 text-sm leading-5 text-[#556277]">
+                    현장 정산을 권장해요. 결제와 환불은 당사자가 직접 진행해요.
+                  </p>
+                </fieldset>
+                <label className="block space-y-2">
+                  <span className={FORM_LABEL_CLASS}>참가비 포함 항목</span>
+                  <Input value={inclusions} maxLength={50} onChange={(event) => setInclusions(event.target.value)} />
+                </label>
+              </>
+            ) : (
+              <p className="text-sm text-[#556277]">무료 경기로 게시돼요.</p>
+            )}
+            <label className="block space-y-2">
+              <span className={FORM_LABEL_CLASS}>구장 이용 및 안전 수칙</span>
+              <Textarea className="min-h-20" rows={2} value={rules} maxLength={120}
+                onChange={(event) => setRules(event.target.value)} />
+            </label>
+            <label className="block space-y-2">
+              <span className={FORM_LABEL_CLASS}>우천·취소 시 연락과 환불 기준</span>
+              <Textarea className="min-h-24" rows={3} value={policy} maxLength={200}
+                onChange={(event) => setPolicy(event.target.value)} />
+              <span className="block text-sm leading-5 text-[#556277]">
+                공개되는 내용이에요. 구장 규정에 맞게 수정하고 연락처와 계좌번호는 빼 주세요.
+              </span>
+            </label>
+          </section>
+
+          <section id="contact" aria-labelledby="contact-title" tabIndex={-1} className={FORM_PANEL_CLASS}>
+            <SectionHeading index={3} />
+            <fieldset>
+              <legend className="mb-2 text-sm font-bold">연락 방식</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {DIRECT_CONTACT_OPTIONS.map((option) => (
+                  <ChoiceButton
+                    key={option.value}
+                    selected={contactType === option.value}
+                    onClick={() => setChosenContact(option.value)}
+                  >
+                    {option.label}
+                  </ChoiceButton>
+                ))}
+              </div>
+              <div className="relative mt-3" ref={contactPanel}>
+                {contactType === "phone" ? (
+                  <Phone aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
+                ) : (
+                  <MessageCircleMore aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
+                )}
+                <Input
+                  aria-label={getContactFieldLabel(contactType)}
+                  value={contactValue}
+                  onChange={(event) => editContact(event.target.value)}
+                  placeholder={getContactFieldPlaceholder(contactType)}
+                  inputMode={contactType === "phone" ? "tel" : "url"}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  className="scroll-my-40 pl-10"
+                />
+              </div>
+              <p className="mt-2 flex items-start gap-1.5 text-sm leading-5 text-[#556277]">
+                <LockKeyhole aria-hidden className="mt-0.5 size-4 shrink-0" />수락한 신청자에게만 연락처가 보여요.
               </p>
             </fieldset>
+
             <label className="block space-y-2">
-              <span className={FORM_LABEL_CLASS}>참가비 포함 항목</span>
-              <Input value={inclusions} maxLength={50} onChange={(event) => setInclusions(event.target.value)} />
+              <span className={FORM_LABEL_CLASS}>메모 <span className="font-medium text-[#556277]">선택</span></span>
+              <Textarea
+                value={note}
+                maxLength={MAX_NOTE_LENGTH}
+                onChange={(event) => setNote(event.target.value)}
+                placeholder="검정 상의를 입고 경기 시작 10분 전에 와 주세요."
+                className="min-h-24 scroll-my-40"
+              />
+              <span className="flex items-start justify-between gap-2 text-sm leading-5 text-[#556277]">
+                공개 메모에는 연락처를 적지 마세요.
+                <span className="shrink-0 text-[13px] tabular-nums">{note.length} / {MAX_NOTE_LENGTH}</span>
+              </span>
             </label>
-          </>
-        ) : (
-          <p className="text-sm text-[#50635d]">무료 경기로 게시돼요.</p>
-        )}
-        <label className="block space-y-2">
-          <span className={FORM_LABEL_CLASS}>구장 이용 및 안전 수칙</span>
-          <Textarea className="min-h-20" rows={2} value={rules} maxLength={120}
-            onChange={(event) => setRules(event.target.value)} />
-        </label>
-        <label className="block space-y-2">
-          <span className={FORM_LABEL_CLASS}>우천·취소 시 연락과 환불 기준</span>
-          <Textarea className="min-h-24" rows={3} value={policy} maxLength={200}
-            onChange={(event) => setPolicy(event.target.value)} />
-          <span className="block text-sm leading-5 text-[#50635d]">
-            위 내용은 참가자에게 공개돼요. 실제 구장 규정에 맞춰 수정하고 연락처나 계좌번호는 빼주세요.
-          </span>
-        </label>
-      </section>
-
-      <section className={FORM_PANEL_CLASS}>
-        <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight">
-          <MessageCircleMore aria-hidden="true" className="h-5 w-5" />
-          연락처와 안내 사항
-        </h2>
-        <fieldset>
-          <legend className="mb-2 text-sm font-bold">연락 방식</legend>
-          <div className="grid grid-cols-2 gap-2">
-            {DIRECT_CONTACT_OPTIONS.map((option) => (
-              <ChoiceButton
-                key={option.value}
-                selected={contactType === option.value}
-                onClick={() => setChosenContact(option.value)}
-              >
-                {option.label}
-              </ChoiceButton>
-            ))}
-          </div>
-          <div className="relative mt-3" ref={contactPanel}>
-            {contactType === "phone" ? (
-              <Phone aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-            ) : (
-              <MessageCircleMore aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-            )}
-            <Input
-              aria-label={getContactFieldLabel(contactType)}
-              value={contactValue}
-              onChange={(event) => editContact(event.target.value)}
-              placeholder={getContactFieldPlaceholder(contactType)}
-              inputMode={contactType === "phone" ? "tel" : "url"}
-              autoCapitalize="none"
-              spellCheck={false}
-              className="scroll-my-40 pl-10"
-            />
-          </div>
-          <p className="mt-2 break-keep text-sm leading-5 text-[#50635d]">
-            참여 요청을 수락하면 신청자에게 이 연락처가 공유돼요.
-          </p>
-        </fieldset>
-
-        <label className="block space-y-2">
-          <span className={FORM_LABEL_CLASS}>메모 <span className="font-medium text-[#50635d]">선택</span></span>
-          <Textarea
-            value={note}
-            maxLength={MAX_NOTE_LENGTH}
-            onChange={(event) => setNote(event.target.value)}
-            placeholder="검정 상의를 입고 경기 시작 10분 전에 와 주세요."
-            className="min-h-24 scroll-my-40"
-          />
-          <span className="block text-sm leading-5 text-[#50635d]">공개되는 메모에는 연락처를 적지 마세요.</span>
-        </label>
-      </section>
-
-      <div className="action-dock safe-bottom fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-[var(--app-width)] rounded-t-[20px] px-4 pt-3">
-        <div className="space-y-2">
-          {error ? (
-            <p role="alert" className="rounded-xl bg-[#fff0e9] px-3 py-2 text-sm font-semibold text-[#923415]">
-              {error}
-            </p>
-          ) : null}
-          <FlashBanner key={createdId ?? "create-flash"} flash={createdId ? "created" : undefined} placement="cta" durationMs={2800} />
-          <Button
-            className="w-full gap-2"
-            size="lg"
-            type="button"
-            disabled={isSubmitting}
-            aria-haspopup="dialog"
-            onClick={() => reviewListing()}
-          >
-            <span>{createdId ? "등록 완료" : isSubmitting ? "등록 중..." : "용병 모집하기"}</span>
-            <ChevronRight aria-hidden="true" className="h-5 w-5" />
-          </Button>
+          </section>
         </div>
+        <aside ref={summary} className={styles.dock} aria-label="모집 요약">
+          <div className={cn(styles.ink, "mb-3 hidden rounded-xl p-4 min-[960px]:block")}>
+            <PitchArt />
+            <div className="relative">
+              <p className="text-[13px] font-bold text-[#c4fa35]">
+                {[getSportLabel(sport), sport === "futsal" && futsalFormat, getSkillLevelLabel(level)].filter(Boolean).join(" · ")}
+              </p>
+              <p className="mt-2 line-clamp-2 text-xl font-extrabold tracking-tight wrap-anywhere">
+                {selectedPlace?.name || "경기장 미선택"}
+              </p>
+              {validStart && (
+                <p className="mt-3 text-sm leading-5 font-medium tabular-nums">
+                  {scheduleDay.format(new Date(validStart))}<br />{formatTimeRange(validStart, durationMinutes)}
+                </p>
+              )}
+            </div>
+          </div>
+          <SectionNavigation current={current} complete={complete} desktop />
+          <p className="mb-4 hidden items-center justify-between font-bold min-[960px]:flex">
+            <span>{neededCount}명 모집</span>
+            <span className="text-xl font-extrabold tabular-nums">{fee ? formatFeeLabel(fee) : "무료"}</span>
+          </p>
+          <div className={cn(styles.submit, "space-y-2")}>
+            {!error && !createdId && !isSubmitting && clock != null && (
+              missing ? (
+                <a href={"#" + missingSection} className="flex min-h-7 items-center justify-center gap-1 text-[13px] font-semibold text-[#556277] hover:text-[#244ff1]">
+                  {missing}<ChevronRight aria-hidden className="size-3.5" />
+                </a>
+              ) : (
+                <p className="flex min-h-7 items-center justify-center gap-1.5 text-[13px] font-semibold text-[#244ff1]">
+                  <Check aria-hidden className="size-4" />게시 전 내용을 한 번 더 확인할 수 있어요.
+                </p>
+              )
+            )}
+            {error ? (
+              <p role="alert" className="rounded-xl bg-[#fff0e9] px-3 py-2 text-sm font-semibold text-[#923415]">
+                {error}
+              </p>
+            ) : null}
+            <FlashBanner key={createdId ?? "create-flash"} flash={createdId ? "created" : undefined} placement="cta" durationMs={2800} />
+            <Button
+              className="w-full gap-[6px] px-[10px]"
+              size="lg"
+              type="button"
+              disabled={isSubmitting}
+              aria-haspopup="dialog"
+              onClick={() => reviewListing()}
+            >
+              <span>{createdId ? "등록 완료" : isSubmitting ? "등록 중..." : "용병 모집하기"}</span>
+              <ChevronRight aria-hidden="true" className="size-[20px]" />
+            </Button>
+          </div>
+        </aside>
       </div>
 
       {review && (
@@ -895,15 +970,15 @@ function CreateListingFormBody({
         <SheetContent>
           <div className="space-y-5">
             <div>
-              <SheetTitle className="text-[1.35rem] font-bold tracking-[-0.04em] text-[#092e27]">
+              <SheetTitle className="text-[1.35rem] font-bold tracking-[-0.04em] text-[#101828]">
                 경기 시간을 직접 고르세요
               </SheetTitle>
-              <SheetDescription className="mt-2 text-sm leading-6 text-[#50635d]">
+              <SheetDescription className="mt-2 text-sm leading-6 text-[#556277]">
                 시간과 분을 선택하면 종료 시각을 확인할 수 있어요.
               </SheetDescription>
             </div>
 
-            <div className="surface-subcard rounded-[20px] px-4 py-4">
+            <div className="rounded-xl bg-[#f4f6fa] p-4">
               <div className="flex gap-3">
                 <DurationWheelColumn
                   label="시간"
@@ -922,14 +997,14 @@ function CreateListingFormBody({
               </div>
             </div>
 
-            <div className="surface-subcard rounded-[1.25rem] px-4 py-4">
-              <p className="text-[13px] font-bold text-[#092e27]">
+            <div className="rounded-xl bg-[#edf1ff] p-4">
+              <p className="text-[13px] font-bold text-[#101828]">
                 총{" "}
                 {formatDurationMinutes(
                   durationPickerHours * 60 + durationPickerMinutes,
                 )}
               </p>
-              <p className="mt-1 text-[13px] text-[#50635d]">
+              <p className="mt-1 text-base font-bold text-[#244ff1] tabular-nums">
                 {validStart ? formatTimeRange(
                   validStart,
                   durationPickerHours * 60 + durationPickerMinutes,
@@ -1006,7 +1081,7 @@ export function CreateListingForm({
   if (dataSource === "supabase") {
     if (currentProfile === undefined && failed) return <ProfileLoadError />;
     if (currentProfile === undefined && !ready) {
-      return <p role="status" className="p-4 text-sm text-[#50635d]">프로필을 불러오고 있어요.</p>;
+      return <p role="status" className="p-4 text-sm text-[#556277]">프로필을 불러오고 있어요.</p>;
     }
     return (
       <CreateListingFormBody

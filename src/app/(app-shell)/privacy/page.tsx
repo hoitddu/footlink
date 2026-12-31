@@ -1,6 +1,8 @@
 import Link from "next/link";
 
-import { BackButton } from "@/components/app/back-button";
+import { ArrowRight, FileText } from "lucide-react";
+
+import { ScreenHeader } from "@/components/app/screen-header";
 import { CONSENT_VERSION } from "@/lib/current-profile-beta";
 
 const sections = [
@@ -42,25 +44,47 @@ const sections = [
 export default function PrivacyPage() {
   return (
     <>
-      <header className="flex min-h-14 items-center gap-3">
-        <BackButton href="/profile" ariaLabel="프로필로 돌아가기" />
-        <h1 className="text-xl font-extrabold tracking-tight">이용 규칙과 개인정보 처리 안내</h1>
-      </header>
-      <p className="text-sm font-semibold text-[#50635d]">초대 베타 안내안 · {CONSENT_VERSION}</p>
-      {sections.map(({ title, lines }) => (
-        <section key={title} className="surface-card space-y-3 rounded-[20px] p-4">
-          <h2 className="text-lg font-bold">{title}</h2>
-          {lines.map((line) => <p key={line} className="text-sm leading-6 text-[#405b51]">{line}</p>)}
-        </section>
-      ))}
-      <section className="space-y-2 rounded-[20px] bg-[#092e27] p-4 text-sm leading-6 text-white">
-        <h2 className="text-lg font-bold">개인정보 문의와 동의 철회</h2>
-        <p>사용 중인 계정으로 열람·정정·동의 철회·탈퇴 및 삭제를 요청할 수 있습니다. 계정에 접근할 수 없다면 초대한 운영자에게 문의하세요.</p>
-        <div className="flex flex-wrap gap-x-5 font-bold text-[#c5fb5c] underline">
-          <Link className="py-3" prefetch={false} href="/account">계정 관리에서 요청하기</Link>
-          <Link className="py-3" href="/safety">처리 상태 보기</Link>
+      <ScreenHeader href="/profile" ariaLabel="프로필로 돌아가기" />
+      <div className="grid min-w-0 items-start gap-4 min-[960px]:grid-cols-[minmax(0,1fr)_minmax(0,2.3fr)] min-[960px]:gap-6">
+        <aside className="surface-card min-w-0 p-4 sm:p-5 min-[960px]:sticky min-[960px]:top-[var(--app-sticky-top)]">
+          <p className="mb-3 flex items-center gap-2 text-[14px] font-semibold text-[#556277]">
+            <FileText size={18} aria-hidden className="shrink-0 text-[#244ff1]" />
+            초대 베타 안내안 · {CONSENT_VERSION}
+          </p>
+          <nav aria-label="안내 목차" className="divide-y divide-[#e9edf5]">
+            {sections.map(({ title }, index) => (
+              <a key={title} className="flex min-h-11 items-center gap-3 py-2 font-semibold tracking-tight hover:text-[#244ff1]" href={`#section-${index}`}>
+                <span aria-hidden className="text-[13px] font-extrabold tabular-nums text-[#244ff1]">0{index + 1}</span>
+                <span className="min-w-0 wrap-anywhere text-[15px]">{title}</span>
+              </a>
+            ))}
+            <a className="flex min-h-11 items-center gap-3 py-2 text-[15px] font-bold text-[#244ff1]" href="#rights">
+              문의와 동의 철회 <ArrowRight aria-hidden size={16} />
+            </a>
+          </nav>
+        </aside>
+        <div className="min-w-0 space-y-4">
+          <div className="surface-card divide-y divide-[#e4e9f1] px-5 sm:px-7">
+            {sections.map(({ title, lines }, index) => (
+              <section key={title} id={`section-${index}`} className="scroll-mt-[var(--app-sticky-top,96px)] space-y-3 py-6">
+                <h2 className="flex items-center gap-2.5 text-[19px] font-extrabold tracking-tight">
+                  <span aria-hidden className="text-[14px] font-extrabold tabular-nums text-[#244ff1]">0{index + 1}</span>
+                  {title}
+                </h2>
+                {lines.map((line) => <p key={line} className="wrap-anywhere text-[15px] leading-[1.75] text-[#46546a]">{line}</p>)}
+              </section>
+            ))}
+          </div>
+          <section id="rights" className="scroll-mt-[var(--app-sticky-top,96px)] space-y-2 rounded-[18px] bg-[#101828] p-5 text-white sm:p-7">
+            <h2 className="text-[19px] font-extrabold tracking-tight">개인정보 문의와 동의 철회</h2>
+            <p className="text-[15px] leading-[1.7] text-[#e4e9f1]">사용 중인 계정으로 열람·정정·동의 철회·탈퇴 및 삭제를 요청할 수 있습니다. 계정에 접근할 수 없다면 초대한 운영자에게 문의하세요.</p>
+            <div className="flex flex-wrap gap-x-5 text-[15px] font-bold text-[#c4fa35] underline underline-offset-4">
+              <Link className="min-w-0 py-3" prefetch={false} href="/account">계정 관리에서 요청하기</Link>
+              <Link className="min-w-0 py-3" href="/safety">처리 상태 보기</Link>
+            </div>
+          </section>
         </div>
-      </section>
+      </div>
     </>
   );
 }

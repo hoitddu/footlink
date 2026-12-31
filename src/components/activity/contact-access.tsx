@@ -109,15 +109,13 @@ export function ContactButton({
   action: Option;
   children?: ReactNode;
 }) {
+  const [previewed, setPreviewed] = useState(false);
   const label = <>{children}{action.label}</>;
-  // Only the local demo supplies a static destination.
+  // Sample phone numbers and chat links must never start a real conversation.
   if (action.href) {
     return (
-      <Button {...props} asChild>
-        <a href={action.href} target={action.kind === "openchat" ? "_blank" : undefined}
-          rel="noreferrer" onClick={(event) => { if (!access.allowed()) event.preventDefault(); }}>
-          {label}
-        </a>
+      <Button {...props} type="button" onClick={() => setPreviewed(true)}>
+        {previewed ? <span role="status">미리보기에서는 연결되지 않아요</span> : label}
       </Button>
     );
   }

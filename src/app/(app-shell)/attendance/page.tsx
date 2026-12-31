@@ -1,5 +1,8 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { CalendarPlus, ClipboardCheck, Info } from "lucide-react";
+import { EmptyActivity } from "@/components/activity/activity-controls";
+import { ScreenHeader } from "@/components/app/screen-header";
+import { Button } from "@/components/ui/button";
 import { AttendanceList } from "@/components/attendance/attendance-list";
 import { parseRecords, type Attendance } from "@/components/attendance/records";
 import { getAppDataSource } from "@/lib/app-config";
@@ -26,32 +29,45 @@ export default async function AttendancePage() {
   const demo = getAppDataSource() === "demo";
   const rows = await loadAttendance(demo);
   return (
-    <section className="space-y-4 text-[#092e27]">
-      <Link href="/activity" className="inline-flex min-h-11 items-center gap-2 text-sm font-bold"><ArrowLeft size={16} />내 활동</Link>
-      <h1 className="text-[26px] font-extrabold tracking-tight">출석과 환불 기록</h1>
-      <p className="text-sm leading-6 text-[#50635d]">
-        최근 60일 동안 직접 모집한 경기의 참가 결과를 확인해 주세요. 환불은 당사자끼리 정산한 후 기록해 주세요. 앱에서 돈이 이체되지 않아요.
-      </p>
-      {demo && <p className="rounded-xl bg-[#e6efea] p-3 text-sm">예시 경기입니다. 새로고침하면 기록이 초기화돼요.</p>}
+    <div className="space-y-4 text-[#101828]">
+      <ScreenHeader href="/activity?tab=listings" ariaLabel="내 활동으로 돌아가기" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-xl text-[14px] leading-[1.6] break-keep text-[#556277]">
+          최근 60일간 직접 모집한 경기만 표시돼요. 환불은 당사자끼리 정산한 뒤 기록해 주세요.
+          앱에서 돈이 이체되지 않아요.
+        </p>
+        <Button asChild variant="secondary" size="sm" className="hidden min-[960px]:inline-flex">
+          <Link href="/create" prefetch={false}><CalendarPlus aria-hidden="true" size={16} className="mr-2" />다음 경기 모집하기</Link>
+        </Button>
+      </div>
+      {demo && (
+        <p className="flex items-start gap-2 rounded-[14px] bg-[#e8eeff] px-3.5 py-3 text-[13px] font-medium leading-5 text-[#2145c7]">
+          <Info aria-hidden="true" className="mt-0.5 size-[16px] shrink-0" />
+          예시 경기입니다. 새로고침하면 기록이 초기화돼요.
+        </p>
+      )}
       {rows === null ? (
-        <div role="alert" className="surface-card rounded-2xl p-4">
+        <div role="alert" className="surface-card flex flex-wrap items-center justify-between gap-2 rounded-[18px] p-5">
           기록을 불러오지 못했어요.
-          <a href="/attendance" className="ml-3 inline-flex min-h-11 items-center font-semibold underline">다시 시도</a>
+          <Button asChild size="sm" variant="secondary"><a href="/attendance">다시 시도</a></Button>
         </div>
       ) : rows === "signed-out" ? (
-        <div className="surface-card rounded-2xl p-4">
-          경기 모집에 사용한 계정으로 로그인해 주세요.
-          <Link href="/account" className="inline-flex min-h-11 items-center font-semibold underline">계정 관리</Link>
-        </div>
+        <EmptyActivity icon={ClipboardCheck} title="모집 계정으로 로그인해 주세요"
+          hint="경기를 모집한 계정에서만 출석과 환불 기록을 볼 수 있어요.">
+          <Button asChild><Link href="/account">계정 관리</Link></Button>
+        </EmptyActivity>
       ) : rows.length ? (
         <AttendanceList initialRows={rows} demo={demo}
           key={rows.map((row) => [row.request_id, row.outcome, row.refunded].join("/")).join("|")} />
       ) : (
-        <p className="surface-card rounded-2xl px-4 py-8 text-center">출석을 확인할 지난 경기가 없어요.</p>
+        <EmptyActivity icon={ClipboardCheck} title="출석을 확인할 지난 경기가 없어요"
+          hint="경기가 시작되면 확정된 참가자의 출석을 기록할 수 있어요.">
+          <Button asChild><Link href="/activity?tab=listings">내 모집 보기</Link></Button>
+        </EmptyActivity>
       )}
-      <Link href="/create" prefetch={false} className="flex min-h-12 items-center justify-center rounded-2xl bg-[#092e27] font-bold text-white">
-        다음 경기 모집하기
-      </Link>
-    </section>
+      <Button asChild className="w-full min-[960px]:hidden">
+        <Link href="/create" prefetch={false}><CalendarPlus aria-hidden="true" size={17} className="mr-2" />다음 경기 모집하기</Link>
+      </Button>
+    </div>
   );
 }

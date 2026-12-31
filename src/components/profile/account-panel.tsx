@@ -47,20 +47,20 @@ export function AccountPanel({ owner, email }: { owner: string | null; email: st
 
   return (
     <>
-      <section className="surface-card space-y-3 rounded-[20px] p-4">
-        <h2 className="flex items-center gap-2 text-lg font-bold">
-          <MailCheck aria-hidden size={20} />
+      <section className="surface-card min-w-0 space-y-4 p-4 sm:p-6">
+        <h2 className="flex items-center gap-2 text-[19px] font-extrabold tracking-tight">
+          <MailCheck aria-hidden size={21} className="shrink-0 text-[#244ff1]" />
           {email ? "이메일 연결 완료" : owner ? "익명 계정에 이메일 연결" : "이메일로 다시 로그인"}
         </h2>
         {email ? (
-          <p className="text-sm leading-6 text-[#50635d]">{email} 주소로 새 기기에서도 내 활동을 불러올 수 있어요.</p>
+          <p className="wrap-anywhere rounded-xl bg-[#edf1ff] p-4 text-sm leading-6 text-[#263b73]">{email} 주소로 새 기기에서도 내 활동을 불러올 수 있어요.</p>
         ) : (
-          <p className="text-sm leading-6 text-[#50635d]">
+          <p className="text-sm leading-6 text-[#556277]">
             {owner ? "현재 활동을 유지하려면 쿠키를 지우거나 기기를 바꾸기 전에 이메일을 연결하세요. 다른 계정의 기록은 합칠 수 없어요."
               : "이전에 연결한 이메일로만 로그인할 수 있어요. 처음이라면 프로필에서 초대 코드를 입력하세요."}
           </p>
         )}
-        <form onSubmit={changeAccount} className="space-y-3">
+        <form onSubmit={changeAccount} className="space-y-4">
           {confirmExit ? (
             <>
               <p className="rounded-xl bg-[#fff0e9] p-3 text-sm leading-6 text-[#923415]">
@@ -68,18 +68,18 @@ export function AccountPanel({ owner, email }: { owner: string | null; email: st
                   "이메일 연결 없이 로그아웃하면 이 계정과 신청·문의 기록에 다시 접근할 수 없어요. 탈퇴나 기록 삭제는 별도로 요청해야 해요."}
               </p>
               {!email && <label className="flex min-h-11 items-center gap-2 text-sm">
-                <input type="checkbox" className="size-5 shrink-0 accent-[#092e27]" required />
+                <input type="checkbox" className="size-5 shrink-0 accent-[#244ff1]" required />
                 이 익명 계정을 복구할 수 없음을 확인했어요.
               </label>}
               <div className="flex gap-2">
-                <Button className="flex-1" disabled={pending} variant="secondary" type="button"
+                <Button className="min-w-0 flex-1 whitespace-normal" disabled={pending} variant="secondary" type="button"
                   onClick={() => { setConfirmExit(false); setError(""); }}>취소</Button>
-                <Button className="flex-1" disabled={pending}>로그아웃 확인</Button>
+                <Button className="min-w-0 flex-1 whitespace-normal" disabled={pending}>로그아웃 확인</Button>
               </div>
             </>
           ) : !email ? (
             <>
-              <label className="block space-y-1 text-sm font-bold">
+              <label className="block space-y-2 text-sm font-bold">
                 내 이메일
                 <Input type="email" value={address} disabled={sent || pending} required maxLength={254}
                   placeholder="name@example.com" autoComplete="email" autoCapitalize="none"
@@ -87,23 +87,23 @@ export function AccountPanel({ owner, email }: { owner: string | null; email: st
               </label>
               {sent ? (
                 <>
-                  <p role="status" className="text-sm leading-6 text-[#50635d]">메일의 인증번호를 입력하세요. 메일이 보이지 않으면 스팸함과 주소를 확인하세요.</p>
-                  <label className="block space-y-1 text-sm font-bold">
+                  <p role="status" className="text-sm leading-6 text-[#556277]">메일의 인증번호를 입력하세요. 메일이 보이지 않으면 스팸함과 주소를 확인하세요.</p>
+                  <label className="block space-y-2 text-sm font-bold">
                     인증번호
-                    <Input name="otp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}" required />
+                    <Input name="otp" className="tracking-[0.2em] tabular-nums" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}" required />
                   </label>
                 </>
               ) : (
-                <p className="text-sm leading-6 text-[#50635d]">이메일은 로그인과 복구에만 쓰며 다른 선수에게 공개하지 않아요. <Link href="/privacy" className="underline">개인정보 처리 안내</Link></p>
+                <p className="text-sm leading-6 text-[#556277]">이메일은 로그인과 복구에만 쓰며 다른 선수에게 공개하지 않아요. <Link href="/privacy" className="font-semibold text-[#244ff1] underline underline-offset-2">개인정보 처리 안내</Link></p>
               )}
-              <Button className="w-full" disabled={pending}>{pending ? "확인 중…" : sent ? (owner ? "이메일 연결 완료하기" : "로그인하기") : "인증번호 받기"}</Button>
-              {sent && <Button type="button" variant="secondary" className="w-full" disabled={pending}
+              <Button className="w-full whitespace-normal" disabled={pending}>{pending ? "확인 중…" : sent ? (owner ? "이메일 연결 완료하기" : "로그인하기") : "인증번호 받기"}</Button>
+              {sent && <Button type="button" variant="secondary" className="w-full whitespace-normal" disabled={pending}
                 onClick={() => { setSent(false); setError(""); }}>주소 수정·다시 요청</Button>}
             </>
           ) : null}
           {error && <p role="alert" className="text-sm text-[#923415]">{error}</p>}
         </form>
-        {owner && !confirmExit && <Button type="button" className="w-full" variant="ghost" disabled={pending}
+        {owner && !confirmExit && <Button type="button" className="w-full whitespace-normal text-[#556277]" variant="ghost" disabled={pending}
           onClick={() => { setConfirmExit(true); setSent(false); setError(""); }}>이 기기에서 로그아웃</Button>}
       </section>
       {owner && <AccountRights owner={owner} />}
@@ -145,36 +145,36 @@ function AccountRights({ owner }: { owner: string }) {
   }
 
   return (
-    <section className="surface-card space-y-3 rounded-[20px] p-4 text-sm leading-6">
-      <h2 className="flex items-center gap-2 text-lg font-bold"><ShieldCheck aria-hidden size={20} />개인정보 요청 및 탈퇴</h2>
+    <section className="surface-card min-w-0 space-y-4 p-4 sm:p-6 text-sm leading-6">
+      <h2 className="flex items-center gap-2 text-[19px] font-extrabold tracking-tight"><ShieldCheck aria-hidden size={21} className="shrink-0 text-[#244ff1]" />개인정보 요청 및 탈퇴</h2>
       {receipt ? (
-        <div role="status" className="space-y-2">
+        <div role="status" className="space-y-2 rounded-xl bg-[#edf1ff] p-4">
           <p>{ACCOUNT_CASES[kind]} 요청을 접수했어요. 운영자가 확인 후 처리합니다.</p>
-          <p className="text-[#50635d]">접수 번호 {receipt}</p>
-          <Link className="inline-block py-2 font-bold underline" href="/safety">처리 상태 보기</Link>
+          <p className="wrap-anywhere text-[#556277]">접수 번호 {receipt}</p>
+          <Link className="inline-block py-2 font-bold text-[#244ff1] underline underline-offset-2" href="/safety">처리 상태 보기</Link>
         </div>
       ) : (
-        <form onSubmit={submit} className="space-y-3">
-          <label className="block space-y-1 font-bold">
+        <form onSubmit={submit} className="space-y-4">
+          <label className="block space-y-2 font-bold">
             요청 종류
-            <select className="block min-h-12 w-full rounded-xl border border-[#becec7] bg-white px-3 text-base"
+            <select className="block min-h-12 w-full min-w-0 rounded-xl border border-[#d3dae6] bg-white px-3 text-base font-medium focus:border-[#244ff1]"
               value={kind} disabled={pending} onChange={(e) => { setKind(e.target.value as AccountCaseKind); setError(""); }}>
               {Object.entries(ACCOUNT_CASES).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
             </select>
           </label>
-          <label className="block space-y-1 font-bold">
+          <label className="block space-y-2 font-bold">
             요청 내용
             <Textarea key={kind} name="note" minLength={2} maxLength={500} onChange={() => setError("")} required disabled={pending}
               placeholder="인증번호, 연락처, 링크, 신분증 정보는 적지 마세요. (2~500자)" />
           </label>
           {kind === "deletion" && (
             <label className="flex items-start gap-2 rounded-xl bg-[#fff0e9] p-3 text-[#923415]">
-              <input name="deletion" type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[#092e27]" required />
+              <input name="deletion" type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[#244ff1]" required />
               운영자가 확인 후 계정과 활동 기록을 삭제하면 복구할 수 없어요. 동의 철회와 탈퇴를 요청합니다.
             </label>
           )}
           {error && <p role="alert" className="text-[#923415]">{error}</p>}
-          <Button className="w-full" variant="secondary" disabled={pending}>{pending ? "접수 중…" : kind === "deletion" ? "탈퇴 및 삭제 요청하기" : "운영자에게 요청하기"}</Button>
+          <Button className="w-full whitespace-normal" variant="secondary" disabled={pending}>{pending ? "접수 중…" : kind === "deletion" ? "탈퇴 및 삭제 요청하기" : "운영자에게 요청하기"}</Button>
         </form>
       )}
     </section>

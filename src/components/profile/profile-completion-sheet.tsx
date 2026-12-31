@@ -102,10 +102,10 @@ function ProfileEditorSheet({
       <SheetContent>
         <div className="space-y-5">
           <div className="space-y-2">
-            <SheetTitle className="text-[1.35rem] font-bold tracking-[-0.04em] text-[#092e27] break-keep">
+            <SheetTitle className="text-[22px] font-extrabold tracking-tight text-[#101828] break-keep">
               {title}
             </SheetTitle>
-            <SheetDescription className="text-sm leading-6 text-[#50635d]">
+            <SheetDescription className="text-sm leading-6 text-[#556277]">
               {description}
             </SheetDescription>
           </div>
@@ -126,10 +126,10 @@ function ProfileEditorSheet({
               </p>
             ) : null}
 
-            <p className="text-sm leading-5 text-[#50635d]">
+            <p className="rounded-xl bg-[#f4f6fa] p-3 text-sm leading-6 text-[#556277]">
               익명 계정은 쿠키를 지우면 복구하기 어려워요. 프로필의 계정 관리에서 이메일을 연결할 수 있어요.
             </p>
-            <Button className="w-full" size="lg" type="button" disabled={isSaving} onClick={handleSave}>
+            <Button className="w-full whitespace-normal" size="lg" type="button" disabled={isSaving} onClick={handleSave}>
               {isSaving ? "저장 중..." : confirmLabel}
             </Button>
           </div>

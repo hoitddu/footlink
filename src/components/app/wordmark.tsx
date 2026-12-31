@@ -1,11 +1,11 @@
-export function Wordmark() {
+export function Wordmark({ inverse = false }: { inverse?: boolean }) {
   return (
-    <span className="inline-flex items-center gap-2 text-[22px] leading-none font-black tracking-[-0.055em] italic">
-      <svg width="31" height="28" viewBox="0 0 34 30" fill="none" aria-hidden="true">
-        <path d="M4 26 11 4h17l-1.8 5.7H15.3L14.1 14h8.7l-1.7 5.4h-8.8L10.2 26Z" fill="currentColor" />
-        <circle cx="26.3" cy="22" r="5.3" fill="currentColor" />
+    <span className="fl-wordmark" data-inverse={inverse}>
+      <svg viewBox="0 0 42 32" width="36" height="28" fill="currentColor" aria-hidden>
+        <path d="M11 2H41L35.5 9.5H17L15.5 13.5H29L23.5 21H12.5L9 30H0Z"/>
+        <circle cx="31" cy="25" r="5.5"/>
       </svg>
-      FOOTLINK
+      <span>FOOTLINK</span>
     </span>
   );
 }

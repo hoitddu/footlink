@@ -29,12 +29,12 @@ export function MatchFeedback({ demo, host = false }: { demo: boolean; host?: bo
     setState("error");
   }
   if (state === "sent") {
-    return <p role="status" className="mt-4 text-sm text-[#50635d]">
+    return <p role="status" className="mt-4 text-sm text-[#556277]">
       {demo ? "미리보기에서는 의견이 전송되지 않아요." : "의견을 남겨 주셔서 감사합니다."}
     </p>;
   }
   return (
-    <details className="mt-4 rounded-2xl bg-[#e6efea] px-4 text-sm text-[#204c3e]">
+    <details className="mt-4 rounded-2xl bg-[#edf1f8] px-4 text-sm text-[#273755]">
       <summary className="min-h-11 cursor-pointer py-3 font-bold">
         {host ? "모집할 때 가장 아쉬웠던 점은요?" : "신청을 망설인 가장 큰 이유는요?"}
       </summary>

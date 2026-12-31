@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { Bell, ChevronDown, LocateFixed, MapPin, RefreshCw } from "lucide-react";
+import { Bell, ChevronDown, LocateFixed, MapPin, Moon, RefreshCw, X } from "lucide-react";
 
 import { Wordmark } from "@/components/app/wordmark";
 import { DateFilterBar } from "@/components/feed/date-filter-bar";
@@ -17,7 +17,8 @@ import { useDemoApp } from "@/lib/demo-state/provider";
 import { getFeedMatches } from "@/lib/feed";
 import { kstDateId, KST_DAY_MS } from "@/lib/kst";
 import type { FeedContext, FeedDataSource, FeedSort } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { DesktopFilters, MobileFilters, noOptions, optionLabels } from "@/components/feed/match-filters";
+import styles from "./feed.module.css";
 
 const sortOptions: Record<FeedSort, string> = {
   recommended: "추천순",
@@ -68,7 +69,9 @@ function FeedScreenView({
   const date = context.selectedDateFrom;
   const outsideWeek = Boolean(date && (date < first || date > last));
   const hasPosition = Boolean(position || (context.lat !== undefined && context.lng !== undefined));
-  const filtered = Boolean(context.evening) || context.sport !== "all" || Boolean(date) || context.window !== "all";
+  const filters = { setting: context.setting, maxFee: context.maxFee, onlyLastSpot: context.onlyLastSpot, skillLevel: context.skillLevel };
+  const active = optionLabels(filters);
+  const filtered = active.length > 0 || Boolean(context.evening) || context.sport !== "all" || Boolean(date) || context.window !== "all";
   const items = useMemo(
     () => getFeedMatches(source, { ...context, ...position }, context.sort, now),
     [source, context, position, now],
@@ -86,7 +89,7 @@ function FeedScreenView({
     ? [...counts.keys()].sort((a, b) => Math.abs(Date.parse(a) - Date.parse(date)) - Math.abs(Date.parse(b) - Date.parse(date)))[0]
     : undefined;
   const hasSupply = items.length > 0 || counts.size > 0 || (filtered && getFeedMatches(source, {
-    ...context, sport: "all", evening: false, window: "all", selectedDateFrom: undefined, selectedDateTo: undefined,
+    ...context, ...noOptions, sport: "all", evening: false, window: "all", selectedDateFrom: undefined, selectedDateTo: undefined,
   }, "time", now).length > 0);
   const query = publicQuery(context);
   const emptyReason = items.length ? undefined : hasSupply ? "filters" : "no_supply";
@@ -109,6 +112,7 @@ function FeedScreenView({
 
   function selectDate(id?: string, clearSport = false) {
     apply({
+      ...(clearSport ? noOptions : {}),
       sport: clearSport ? "all" : context.sport,
       evening: clearSport ? false : context.evening,
       window: "all",
@@ -146,85 +150,87 @@ function FeedScreenView({
   }
 
   return (
-    <div>
-      <header className="flex min-h-12 items-center justify-between gap-2 text-[#092e27]">
-        <Link href="/" aria-label="풋링크 첫 화면" className="inline-flex min-h-11 items-center"><Wordmark /></Link>
-        <div className="flex items-center gap-2">
-          <span className="flex items-center gap-1 text-sm font-semibold"><MapPin size={16} />수원</span>
-          <Link href="/notifications" aria-label="알림 보기" className="grid size-11 place-items-center rounded-full bg-white"><Bell size={21} /></Link>
-        </div>
+    <div className={styles.board}>
+      <header className={styles.mobileBrand}>
+        <Link href="/" aria-label="풋링크 첫 화면"><Wordmark /></Link>
+        <span><MapPin size={16} />수원</span>
+        <Link href="/notifications" aria-label="알림 보기" className="fl-bell"><Bell size={21} /></Link>
       </header>
 
-      <div className="mt-4 flex items-center justify-between">
-        <h1 className="text-[28px] font-extrabold tracking-[-.045em] text-[#092e27]">경기 찾기</h1>
-        <button type="button" disabled={refreshing} onClick={() => startRefresh(() => router.refresh())}
-          className="inline-flex min-h-11 items-center gap-1.5 px-1 text-sm font-semibold text-[#50635d]">
-          <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} />
-          {refreshing ? "불러오는 중" : "새로고침"}
+      <div className={styles.head}>
+        <h1>경기 찾기</h1>
+        <button type="button" disabled={refreshing} aria-label={refreshing ? "불러오는 중" : "새로고침"}
+          onClick={() => startRefresh(() => router.refresh())}>
+          <RefreshCw size={17} className={refreshing ? "animate-spin" : ""} />
         </button>
-      </div>
-      {demo && <p className="text-sm font-medium text-[#50635d]">미리보기용 예시 경기입니다.</p>}
-
-      <div className="sticky top-0 z-20 -mx-4 border-b border-[#e0e7e3] bg-background px-4 pt-3 pb-3">
-        <div role="group" aria-label="종목" className="mb-3 grid grid-cols-3 gap-1 rounded-2xl bg-[#e5ece8] p-1">
+        <div role="group" aria-label="종목" className={styles.sports}>
           {FEED_SPORT_OPTIONS.map(({ value, label }) => (
-            <button
-              key={value} type="button" aria-pressed={context.sport === value}
-              onClick={() => apply({ sport: value })}
-              className="min-h-11 rounded-xl font-bold text-[#50635d] transition aria-pressed:bg-white aria-pressed:text-[#092e27] aria-pressed:shadow-sm"
-            >{label}</button>
+            <button type="button" key={value} aria-pressed={context.sport === value}
+              onClick={() => apply({ sport: value })}>{label}</button>
           ))}
         </div>
-        <DateFilterBar counts={counts} referenceNow={now} selected={date} onSelect={selectDate} />
       </div>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-1">
-        <p role="status" className="text-[15px] font-bold text-[#092e27]">모집 중 {items.length}건</p>
-        <button type="button" aria-pressed={Boolean(context.evening)} onClick={() => apply({ evening: !context.evening })}
-          className="ml-auto min-h-11 rounded-xl px-2 text-sm font-semibold text-[#42584e] aria-pressed:bg-[#d8efdf] aria-pressed:text-[#105340]">
-          18시 이후
-        </button>
-        <div className="relative flex min-h-11 items-center">
-          <select
-            aria-label="경기 정렬" value={context.sort}
-            onChange={(event) => apply({ sort: event.currentTarget.value as FeedSort })}
-            className="min-h-11 appearance-none bg-transparent pr-5 text-right text-sm font-semibold text-[#42584e]"
-          >
-            {Object.entries(sortOptions).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
-          <ChevronDown size={16} className="pointer-events-none absolute right-0" />
-        </div>
-      </div>
-      {context.sort === "distance" && (
-        <div className="mb-3 rounded-2xl bg-[#e6efea] px-3 py-1.5 text-sm text-[#204c3e]">
-          <div className="flex flex-wrap items-center justify-between gap-x-1">
-            <span>{hasPosition ? "내 위치" : "수원시청"} 기준 · 직선거리순</span>
-            <button type="button" onClick={toggleLocation} disabled={locating} className="inline-flex min-h-11 items-center gap-1 font-bold">
-              <LocateFixed size={16} />{locating ? "확인 중" : hasPosition ? "위치 사용 끄기" : "내 위치 사용"}
-            </button>
+      {demo && <p className={styles.demo}>미리보기용 예시 경기입니다.</p>}
+
+      <div className={styles.layout}>
+        <DesktopFilters value={filters} change={apply} />
+        <div className="min-w-0">
+          <div className={styles.picker}>
+            <DateFilterBar counts={counts} referenceNow={now} selected={date} onSelect={selectDate} />
+            <div className={styles.controls}>
+              <p role="status" aria-live="polite">모집 중 <b>{items.length}</b>건</p>
+              <MobileFilters value={filters} change={apply}
+                count={draft => getFeedMatches(source, { ...context, ...draft }, "time", now).length}/>
+              <button type="button" className={styles.evening} aria-pressed={Boolean(context.evening)}
+                onClick={() => apply({ evening: !context.evening })}>
+                <Moon size={15} aria-hidden />18시 이후
+              </button>
+              <div className={styles.sort}>
+                <label>{sortOptions[context.sort]}<ChevronDown size={15} aria-hidden />
+                  <select aria-label="경기 정렬" value={context.sort} onChange={(event) => apply({ sort: event.currentTarget.value as FeedSort })}>
+                    {Object.entries(sortOptions).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                  </select>
+                </label>
+              </div>
+            </div>
           </div>
-          {locationError && <p role="status" className="pb-2">위치를 확인하지 못해 수원시청 기준으로 보여드려요.</p>}
+          {active.length > 0 && <button type="button" className={styles.applied} onClick={() => apply(noOptions)}>
+            {active.join(" · ")} <X size={15}/><span className="sr-only">상세 필터 해제</span>
+          </button>}
+          {context.sort === "distance" && (
+            <div className="mb-3 rounded-xl bg-[#e8eeff] px-3 py-1.5 text-sm text-[#1d3fad]">
+              <div className="flex flex-wrap items-center justify-between gap-x-1">
+                <span>{hasPosition ? "내 위치" : "수원시청"} 기준 · 직선거리순</span>
+                <button type="button" onClick={toggleLocation} disabled={locating} className="inline-flex min-h-11 items-center gap-1 font-bold">
+                  <LocateFixed size={16} />{locating ? "확인 중" : hasPosition ? "위치 사용 끄기" : "내 위치 사용"}
+                </button>
+              </div>
+              {locationError && <p role="status" className="pb-2">위치를 확인하지 못해 수원시청 기준으로 보여드려요.</p>}
+            </div>
+          )}
+          {outsideWeek && <p className="mb-3 text-sm text-muted">오늘부터 7일 이내의 경기만 볼 수 있어요.</p>}
+          <div aria-busy={refreshing} className="space-y-3 aria-busy:opacity-70">
+            {items.length ? items.slice(0,limit).map(match => (
+              <MatchCard key={match.id} match={match} showDate={!date} hasPosition={hasPosition || context.sort === "distance"}
+                detailHref={`/match/${match.id}?${query}`} />
+            )) : (
+              <FeedEmpty filtered={filtered && hasSupply} onClear={() => selectDate(undefined, true)}
+                suggestion={available ? {
+                  label: `${Number(available.slice(5, 7))}월 ${Number(available.slice(8))}일 경기 ${counts.get(available)}건 보기`,
+                  select: () => selectDate(available),
+                } : undefined}
+              />
+            )}
+          </div>
+          {items.length > limit && (
+            <button type="button" className="mt-4 min-h-12 w-full rounded-2xl bg-white font-semibold text-accent"
+              onClick={() => setLimit(value => value + 24)}>
+              경기 더 보기 · {limit}/{items.length}
+            </button>
+          )}
+          {hasSupply && <MatchFeedback demo={demo} />}
         </div>
-      )}
-      {outsideWeek && <p className="mb-3 text-sm text-[#50635d]">오늘부터 7일 이내의 경기만 볼 수 있어요.</p>}
-      <div aria-busy={refreshing} className={cn("mt-1 space-y-3", refreshing && "opacity-70")}>
-        {items.length ? items.slice(0, limit).map((match) => (
-          <MatchCard key={match.id} match={match} showDate={!date} hasPosition={hasPosition || context.sort === "distance"} detailHref={`/match/${match.id}?${query}`} />
-        )) : (
-          <FeedEmpty filtered={filtered && hasSupply} onClear={() => selectDate(undefined, true)}
-            suggestion={available ? {
-              label: `${Number(available.slice(5, 7))}월 ${Number(available.slice(8))}일 경기 ${counts.get(available)}건 보기`,
-              select: () => selectDate(available),
-            } : undefined}
-          />
-        )}
       </div>
-      {items.length > limit && (
-        <button type="button" className="mt-4 min-h-12 w-full rounded-2xl bg-white font-semibold text-[#092e27]"
-          onClick={() => setLimit((value) => value + 24)}>
-          경기 더 보기 · {limit}/{items.length}
-        </button>
-      )}
-      {hasSupply && <MatchFeedback demo={demo} />}
     </div>
   );
 }

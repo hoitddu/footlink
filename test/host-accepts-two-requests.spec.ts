@@ -37,7 +37,11 @@ for (const enlarged of [false, true]) {
 
     await switchRole(page, "민호FC");
     await activate(page.getByRole("button", { name: /참가 신청/ }));
-    await expect(card.getByRole("link", { name: "전화하기" })).toBeVisible();
+    const call = card.getByRole("button", { name: "전화하기" });
+    await expect(call).toBeVisible();
+    await expect(card.locator('a[href^="tel:"], a[href^="sms:"], a[href*="open.kakao.com"]')).toHaveCount(0);
+    await activate(call);
+    await expect(card.getByText("미리보기에서는 연결되지 않아요")).toBeVisible();
     await activate(card.getByRole("button", { name: "참가 취소 요청" }));
     await activate(dialog.getByRole("button", { name: "취소 요청 보내기" }));
     await expect(card.getByText("참가 확정 · 취소 요청 중")).toBeVisible();
@@ -54,7 +58,7 @@ for (const enlarged of [false, true]) {
     await activate(page.getByRole("link", { name: "알림 보기" }));
     await activate(page.getByRole("link", { name: /참가 취소 승인/ }));
     await expect(card.getByText("참가 취소가 승인됐어요.")).toBeVisible();
-    await expect(card.getByRole("link", { name: "전화하기" })).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "전화하기" })).toHaveCount(0);
     await expect(card.getByRole("button", { name: "참가 취소 요청" })).toHaveCount(0);
   });
 }
