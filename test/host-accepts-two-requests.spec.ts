@@ -284,9 +284,11 @@ test("host can accept and confirm two 2-slot requests in sequence", async ({
     await expect(hostCard.locator("button").filter({ hasText: CONTACT_SHARE_LABEL })).toHaveCount(0);
     await expect(hostCard.locator("button").filter({ hasText: CONFIRM_SLOT_LABEL })).toHaveCount(2);
 
+    const pollingClient = hostClient;
+    const pollingMatchId = matchId;
     await expect
       .poll(
-        async () => (await listRequestStatuses(hostClient, matchId)).map((item) => item.status),
+        async () => (await listRequestStatuses(pollingClient, pollingMatchId)).map((item) => item.status),
         { timeout: 10_000 },
       )
       .toEqual(["accepted", "accepted"]);
@@ -301,7 +303,7 @@ test("host can accept and confirm two 2-slot requests in sequence", async ({
 
     await expect
       .poll(
-        async () => (await listRequestStatuses(hostClient, matchId)).map((item) => item.status),
+        async () => (await listRequestStatuses(pollingClient, pollingMatchId)).map((item) => item.status),
         { timeout: 10_000 },
       )
       .toEqual(["confirmed", "confirmed"]);
@@ -309,10 +311,10 @@ test("host can accept and confirm two 2-slot requests in sequence", async ({
     await expect
       .poll(
         async () => {
-          const { data, error } = await hostClient
+          const { data, error } = await pollingClient
             .from("matches")
             .select("remaining_slots, status")
-            .eq("id", matchId)
+            .eq("id", pollingMatchId)
             .single();
 
           if (error) {

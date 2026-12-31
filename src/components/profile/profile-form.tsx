@@ -3,20 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
+import { MessageCircle, UserRound } from "lucide-react";
+
+import { PlayerFields } from "@/components/profile/player-fields";
 import { saveProfile } from "@/components/profile/profile-save";
 import { FlashBanner } from "@/components/app/flash-banner";
 import { ScreenHeader } from "@/components/app/screen-header";
 import { DemoIdentitySwitcher } from "@/components/app/demo-identity-switcher";
-import { Button } from "@/components/ui/button";
+import { Button, ChoiceButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AppDataSource } from "@/lib/app-config";
-import {
-  AGE_BANDS,
-  REGION_OPTIONS,
-  SKILL_LEVELS,
-  SPORT_OPTIONS,
-  getSkillLevelLabel,
-} from "@/lib/constants";
+import { REGION_OPTIONS, SPORT_OPTIONS } from "@/lib/constants";
 import { DIRECT_CONTACT_OPTIONS } from "@/lib/contact";
 import { useCurrentProfile } from "@/lib/current-profile-context";
 import { useDemoApp } from "@/lib/demo-state/provider";
@@ -33,14 +30,6 @@ type SaveProfileInput = {
   phone_number: string;
   default_contact_type: DirectContactType;
 };
-
-const PROFILE_PANEL_CLASS =
-  "surface-card rounded-[1.8rem] p-5 ring-1 ring-white/55";
-const PROFILE_LABEL_CLASS =
-  "text-[10px] font-bold uppercase tracking-[0.16em] text-[#6d786f]";
-const PROFILE_SEGMENT_BASE =
-  "rounded-[1rem] px-4 py-3 text-[14px] font-bold tracking-[-0.02em] transition active:scale-[0.98]";
-const PROFILE_SEGMENT_INACTIVE = "surface-subcard text-[#1d2921]";
 
 function ProfileEditor({
   profile,
@@ -161,160 +150,108 @@ function ProfileEditor({
   }
 
   return (
-    <div className="space-y-5">
-      <ScreenHeader href={returnTo ?? "/home"} ariaLabel="홈으로 돌아가기" />
+    <div className="space-y-4 pb-4 text-[#092e27]">
+      <ScreenHeader href={returnTo ?? "/home"} ariaLabel={returnTo ? "이전 화면으로 돌아가기" : "홈으로 돌아가기"} />
+      {onReset ? <DemoIdentitySwitcher /> : null}
+
+      <section className="surface-card space-y-5 rounded-[20px] p-4">
+        <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight">
+          <UserRound aria-hidden="true" className="h-5 w-5" />
+          선수 정보
+        </h2>
+        <PlayerFields
+          nickname={nickname}
+          setNickname={setNickname}
+          ageBand={ageBand}
+          setAgeBand={setAgeBand}
+          skillLevel={skillLevel}
+          setSkillLevel={setSkillLevel}
+        />
+        <fieldset>
+          <legend className="mb-2 text-sm font-bold">선호 종목</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {SPORT_OPTIONS.map((sport) => (
+              <ChoiceButton
+                key={sport.value}
+                selected={preferredSport === sport.value}
+                onClick={() => setPreferredSport(sport.value)}
+              >
+                {sport.label}
+              </ChoiceButton>
+            ))}
+          </div>
+        </fieldset>
+      </section>
+
+      <section className="surface-card space-y-5 rounded-[20px] p-4">
+        <div>
+          <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight">
+            <MessageCircle aria-hidden="true" className="h-5 w-5" />
+            모집용 연락처
+            <span className="text-sm font-medium text-[#50635d]">선택</span>
+          </h2>
+          <p className="mt-1.5 break-keep text-sm leading-5 text-[#50635d]">
+            자주 쓰는 연락처를 저장하면 모집할 때 자동으로 채워져요.
+          </p>
+        </div>
+        <fieldset>
+          <legend className="mb-2 text-sm font-bold">기본 연락 방식</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {DIRECT_CONTACT_OPTIONS.map((option) => (
+              <ChoiceButton
+                key={option.value}
+                selected={defaultContactType === option.value}
+                onClick={() => setDefaultContactType(option.value)}
+              >
+                {option.label}
+              </ChoiceButton>
+            ))}
+          </div>
+        </fieldset>
+        <label className="block space-y-2">
+          <span className="block text-sm font-bold">오픈채팅 링크</span>
+          <Input
+            value={openChatLink}
+            onChange={(event) => setOpenChatLink(event.target.value)}
+            placeholder="https://open.kakao.com/..."
+            inputMode="url"
+            autoCapitalize="none"
+            spellCheck={false}
+          />
+        </label>
+        <label className="block space-y-2">
+          <span className="block text-sm font-bold">휴대폰 번호</span>
+          <Input
+            value={phoneNumber}
+            onChange={(event) => setPhoneNumber(event.target.value.replace(/[^\d]/g, ""))}
+            inputMode="tel"
+            autoComplete="tel-national"
+            placeholder="01012345678"
+          />
+        </label>
+      </section>
 
       {error ? (
-        <p className="rounded-[1.2rem] bg-[#f2ece8] px-4 py-3 text-sm font-semibold text-[#6b544e]">
+        <p role="alert" className="rounded-2xl bg-[#fff0e9] px-4 py-3 text-sm font-semibold text-[#923415]">
           {error}
         </p>
       ) : null}
-
-      {onReset ? <DemoIdentitySwitcher /> : null}
-
-      <section className={PROFILE_PANEL_CLASS}>
-        <div className="grid gap-5">
-          <label className="space-y-2">
-            <span className={PROFILE_LABEL_CLASS}>닉네임</span>
-            <Input
-              value={nickname}
-              onChange={(event) => setNickname(event.target.value)}
-            />
-          </label>
-
-          <div className="space-y-2">
-            <span className={PROFILE_LABEL_CLASS}>선호 종목</span>
-            <div className="grid grid-cols-2 gap-2">
-              {SPORT_OPTIONS.map((sport) => (
-                <button
-                  key={sport.value}
-                  type="button"
-                  onClick={() => setPreferredSport(sport.value)}
-                  className={`${PROFILE_SEGMENT_BASE} ${
-                    preferredSport === sport.value
-                      ? "kinetic-gradient text-white"
-                      : PROFILE_SEGMENT_INACTIVE
-                  }`}
-                >
-                  {sport.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid gap-3">
-            <div className="space-y-2">
-              <span className={PROFILE_LABEL_CLASS}>연령대</span>
-              <div className="grid grid-cols-3 gap-2">
-                {AGE_BANDS.map((band) => (
-                  <button
-                    key={band.value}
-                    type="button"
-                    onClick={() => setAgeBand(band.value)}
-                    className={`${PROFILE_SEGMENT_BASE} px-3 ${
-                      ageBand === band.value
-                        ? "kinetic-gradient text-white"
-                        : PROFILE_SEGMENT_INACTIVE
-                    }`}
-                  >
-                    {band.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <span className={PROFILE_LABEL_CLASS}>SKILL LEVEL</span>
-              <div className="grid grid-cols-4 gap-2">
-                {SKILL_LEVELS.map((skill) => (
-                  <button
-                    key={skill}
-                    type="button"
-                    onClick={() => setSkillLevel(skill)}
-                    className={`${PROFILE_SEGMENT_BASE} px-3 ${
-                      skillLevel === skill
-                        ? "kinetic-gradient text-white"
-                        : PROFILE_SEGMENT_INACTIVE
-                    }`}
-                  >
-                    {getSkillLevelLabel(skill)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <span className={PROFILE_LABEL_CLASS}>기본 연락 방식</span>
-            <div className="grid grid-cols-2 gap-2">
-              {DIRECT_CONTACT_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  onClick={() => setDefaultContactType(option.value)}
-                  className={`${PROFILE_SEGMENT_BASE} ${
-                    defaultContactType === option.value
-                      ? "kinetic-gradient text-white"
-                      : PROFILE_SEGMENT_INACTIVE
-                  }`}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <label className="space-y-2">
-            <span className={PROFILE_LABEL_CLASS}>오픈채팅 링크</span>
-            <Input
-              value={openChatLink}
-              onChange={(event) => setOpenChatLink(event.target.value)}
-              placeholder="https://open.kakao.com/..."
-            />
-          </label>
-
-          <label className="space-y-2">
-            <span className={PROFILE_LABEL_CLASS}>휴대폰 번호</span>
-            <Input
-              value={phoneNumber}
-              onChange={(event) =>
-                setPhoneNumber(event.target.value.replace(/[^\d]/g, ""))
-              }
-              inputMode="tel"
-              placeholder="01012345678"
-            />
-          </label>
-
-          <div className="space-y-3">
-            <FlashBanner
-              key={localFlashAt ?? flashAt ?? resolvedFlash ?? "profile-flash"}
-              flash={resolvedFlash}
-              placement="cta"
-              durationMs={2800}
-            />
-            <div className="flex gap-2">
-              <Button
-                className="flex-1 rounded-[1.15rem]"
-                type="button"
-                onClick={handleSave}
-                disabled={isSaving}
-              >
-                {isSaving ? "저장 중..." : "저장하기"}
-              </Button>
-              {onReset ? (
-                <Button
-                  className="flex-1 rounded-[1.15rem]"
-                  type="button"
-                  variant="secondary"
-                  onClick={onReset}
-                >
-                  데모 초기화
-                </Button>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      </section>
+      <FlashBanner
+        key={localFlashAt ?? flashAt ?? resolvedFlash ?? "profile-flash"}
+        flash={resolvedFlash}
+        placement="cta"
+        durationMs={2800}
+      />
+      <div className="flex gap-2">
+        <Button size="lg" className="flex-1" type="button" onClick={handleSave} disabled={isSaving}>
+          {isSaving ? "저장 중..." : "저장하기"}
+        </Button>
+        {onReset ? (
+          <Button className="flex-1" type="button" variant="secondary" onClick={onReset}>
+            데모 초기화
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }

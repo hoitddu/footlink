@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 
 import { saveProfile } from "@/components/profile/profile-save";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PlayerFields } from "@/components/profile/player-fields";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { AGE_BANDS, REGION_OPTIONS, SKILL_LEVELS, getSkillLevelLabel } from "@/lib/constants";
+import { REGION_OPTIONS } from "@/lib/constants";
 import { createAppError, getUserFacingErrorMessage } from "@/lib/errors";
 import { isProfileComplete } from "@/lib/profiles";
 import type { EntryMode, Profile } from "@/lib/types";
@@ -95,62 +95,26 @@ export function ProfileCompletionSheet({
       <SheetContent>
         <div className="space-y-5">
           <div className="space-y-2">
-            <SheetTitle className="text-[1.35rem] font-bold tracking-[-0.04em] text-[#112317]">
+            <SheetTitle className="text-[1.35rem] font-bold tracking-[-0.04em] text-[#092e27] break-keep">
               {title}
             </SheetTitle>
-            <SheetDescription className="text-sm leading-6 text-[#66736a]">
+            <SheetDescription className="text-sm leading-6 text-[#50635d]">
               {description}
             </SheetDescription>
           </div>
 
-          <div className="space-y-4">
-            <label className="space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">닉네임</span>
-              <Input
-                value={nickname}
-                onChange={(event) => setNickname(event.target.value)}
-                placeholder="앱에서 보일 이름"
-              />
-            </label>
-
-            <div className="space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">연령대</span>
-              <div className="grid grid-cols-3 gap-2">
-                {AGE_BANDS.map((band) => (
-                  <button
-                    key={band.value}
-                    type="button"
-                    onClick={() => setAgeBand(band.value)}
-                    className={`rounded-[1rem] px-3 py-3 text-sm font-bold transition ${
-                      ageBand === band.value ? "bg-[#112317] text-white" : "bg-[#eef2ee] text-foreground"
-                    }`}
-                  >
-                    {band.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">실력</span>
-              <div className="grid grid-cols-4 gap-2">
-                {SKILL_LEVELS.map((skill) => (
-                  <button
-                    key={skill}
-                    type="button"
-                    onClick={() => setSkillLevel(skill)}
-                    className={`rounded-[1rem] px-3 py-3 text-sm font-bold transition ${
-                      skillLevel === skill ? "bg-[#112317] text-white" : "bg-[#eef2ee] text-foreground"
-                    }`}
-                  >
-                    {getSkillLevelLabel(skill)}
-                  </button>
-                ))}
-              </div>
-            </div>
+          <div className="space-y-5">
+            <PlayerFields
+              nickname={nickname}
+              setNickname={setNickname}
+              ageBand={ageBand}
+              setAgeBand={setAgeBand}
+              skillLevel={skillLevel}
+              setSkillLevel={setSkillLevel}
+            />
 
             {error ? (
-              <p className="rounded-[1.2rem] bg-[#ffe3de] px-4 py-3 text-sm font-semibold text-[#c3342b]">
+              <p role="alert" className="rounded-2xl bg-[#fff0e9] px-4 py-3 text-sm font-semibold text-[#923415]">
                 {error}
               </p>
             ) : null}

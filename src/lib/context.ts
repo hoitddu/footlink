@@ -1,4 +1,5 @@
 import { REGION_OPTIONS, getRegionLabel } from "@/lib/constants";
+import { normalizeKstDate } from "@/lib/kst";
 import type { FeedContext, FeedSort, FeedSportFilter, FeedTimeWindow } from "@/lib/types";
 
 function parseNumber(value?: string) {
@@ -27,7 +28,7 @@ function normalizeSport(value?: string): FeedSportFilter {
     return value;
   }
 
-  return "futsal";
+  return "all";
 }
 
 function normalizeSort(value?: string): FeedSort {
@@ -53,6 +54,8 @@ export function parseFeedContext(searchParams: Record<string, string | undefined
   const regionLabel = getRegionLabel(regionSlug);
   const lat = parseNumber(searchParams.lat);
   const lng = parseNumber(searchParams.lng);
+  const selectedDateFrom = normalizeKstDate(searchParams.dateFrom) ?? normalizeKstDate(searchParams.date);
+  const dateTo = normalizeKstDate(searchParams.dateTo);
 
   const context: FeedContext = {
     sport: normalizeSport(searchParams.sport),
@@ -67,9 +70,9 @@ export function parseFeedContext(searchParams: Record<string, string | undefined
     mode: (searchParams.mode as FeedContext["mode"]) ?? "solo",
     groupSize: parseNumber(searchParams.groupSize) ?? 1,
     skillLevel: searchParams.skill as FeedContext["skillLevel"],
-    selectedDateFrom: searchParams.dateFrom ?? searchParams.date,
-    selectedDateTo: searchParams.dateTo ?? searchParams.dateFrom ?? searchParams.date,
-    selectedDateLabel: searchParams.dateLabel,
+    selectedDateFrom,
+    selectedDateTo: selectedDateFrom && dateTo && dateTo >= selectedDateFrom ? dateTo : selectedDateFrom,
+    selectedDateLabel: selectedDateFrom ? searchParams.dateLabel : undefined,
   };
 
   if (!context.regionSlug) {

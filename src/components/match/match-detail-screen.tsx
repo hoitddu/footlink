@@ -3,12 +3,11 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { MapPin, MessageCircleMore, Phone, UserRound } from "lucide-react";
+import { CalendarDays, MapPin, MessageCircleMore, Phone, UserRound } from "lucide-react";
 
 import { ensureAnonymousSessionAction } from "@/app/actions/auth";
 import { submitParticipationAction } from "@/app/actions/requests";
-import { BackButton } from "@/components/app/back-button";
-import { Badge } from "@/components/ui/badge";
+import { ScreenHeader } from "@/components/app/screen-header";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -24,7 +23,7 @@ import {
   resolveContactType,
 } from "@/lib/contact";
 import { buildContextQuery, parseFeedContext } from "@/lib/context";
-import { getMatchPositionLabel } from "@/lib/constants";
+import { getMatchPositionLabel, getSkillLevelLabel } from "@/lib/constants";
 import { useDemoApp } from "@/lib/demo-state/provider";
 import {
   getActiveParticipationForMatch,
@@ -32,6 +31,7 @@ import {
   getMatchMetaForState,
 } from "@/lib/demo-state/selectors";
 import { getUserFacingErrorMessage } from "@/lib/errors";
+import { kstDateId } from "@/lib/kst";
 import { getMatchFormatLabel } from "@/lib/match-format";
 import { isProfileComplete } from "@/lib/profiles";
 import {
@@ -39,9 +39,8 @@ import {
   formatDistanceValue,
   formatFee,
   formatSportType,
-  formatStartAt,
   formatTimeRange,
-  formatUrgencyLabel,
+  formatRelativeStart,
   cn,
   getMatchEndDate,
 } from "@/lib/utils";
@@ -85,8 +84,26 @@ function mergePersonalizedState(
   };
 }
 
-function formatSuccessMatchDate(startAt: string) {
-  return formatStartAt(startAt).split(" ").slice(0, 2).join(" ");
+const matchDay = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  month: "long",
+  day: "numeric",
+  weekday: "short",
+});
+
+function MissingMatch({ href }: { href: string }) {
+  return (
+    <div className="space-y-4">
+      <ScreenHeader href={href} />
+      <section className="surface-card rounded-[20px] p-5">
+        <h2 className="text-lg font-bold text-[#092e27]">경기를 찾을 수 없어요.</h2>
+        <p className="mt-1 text-sm text-[#50635d]">모집이 끝났거나 삭제된 경기일 수 있어요.</p>
+        <Button asChild className="mt-4 w-full">
+          <Link href={href}>다른 공석 보기</Link>
+        </Button>
+      </section>
+    </div>
+  );
 }
 
 function MatchDetailBody({
@@ -121,7 +138,7 @@ function MatchDetailBody({
     [matchId, referenceNow, state],
   );
   const backContext = parseFeedContext(searchParams);
-  const backHref = `/home?${buildContextQuery(backContext)}`;
+  const backHref = `/home?${buildContextQuery({ ...backContext, lat: undefined, lng: undefined })}`;
   const resolvedProfile = getCurrentProfile(state) ?? null;
   const activeRequest = match
     ? getActiveParticipationForMatch(state, match.id, resolvedProfile?.id ?? "")
@@ -132,14 +149,9 @@ function MatchDetailBody({
   const contactType = resolveContactType(rawContactType, rawContactValue);
   const contactActions = buildContactActions(contactType, rawContactValue);
   const contactHref = buildContactHref(contactType, rawContactValue);
-  const hasDirectContactMethod = match
-    ? match.contact_type !== "request_only"
-    : false;
   const contactDescription = contactHref
-    ? getContactDescription(contactType)
-    : hasDirectContactMethod
-      ? `참여 요청이 수락되면 ${getContactBadgeLabel(match?.contact_type ?? "request_only").replace(" 가능", "")}으로 바로 연락할 수 있습니다.`
-      : getContactDescription("request_only");
+    ? "아래 버튼으로 모집자에게 연락할 수 있어요."
+    : getContactDescription(match?.contact_type ?? "request_only");
 
   useEffect(() => {
     if (!hydratePersonalState) {
@@ -157,11 +169,12 @@ function MatchDetailBody({
           setState((currentState) =>
             mergePersonalizedState(currentState, currentProfile, myRequest),
           );
+          setPersonalizationReady(true);
         }
       })
-      .finally(() => {
+      .catch(() => {
         if (!cancelled) {
-          setPersonalizationReady(true);
+          setError("내 참여 정보를 불러오지 못했어요. 새로고침 후 다시 확인해 주세요.");
         }
       });
 
@@ -243,276 +256,175 @@ function MatchDetailBody({
     await submitJoin(resolvedProfile);
   }
 
-  if (!match) {
-    return (
-      <section className="surface-card rounded-[1.35rem] p-5">
-        <h1 className="text-lg font-bold text-[#112317]">
-          매치를 찾을 수 없습니다.
-        </h1>
-        <Button asChild className="mt-3" size="sm">
-          <Link href="/home">홈으로 돌아가기</Link>
-        </Button>
-      </section>
-    );
-  }
+  if (!match) return <MissingMatch href={backHref} />;
 
-  const isClosed = match.status !== "open" || match.remaining_slots <= 0;
-  const spotLabel = isClosed
-    ? "마감"
-    : match.remaining_slots === 1
-      ? "1자리 남음"
-      : `${match.remaining_slots}자리 남음`;
-  const urgencyLabel = formatUrgencyLabel(
-    match.start_at,
-    match.minutesUntilStart,
-  );
+  const isHost = resolvedProfile?.id === match.creator_profile_id;
+  const startTime = Date.parse(match.start_at);
+  const isClosed = match.status !== "open" || match.remaining_slots <= 0 || startTime <= referenceNow;
+  const spotLabel = isClosed ? "마감" : `${match.remaining_slots}자리 남음`;
+  const endTime = getMatchEndDate(match.start_at, match.duration_minutes).getTime();
+  const crossesMidnight = kstDateId(startTime) !== kstDateId(endTime);
+  const successDateLabel = matchDay.format(startTime);
   const formatLabel = getMatchFormatLabel(match);
-  const endAt = getMatchEndDate(
-    match.start_at,
-    match.duration_minutes,
-  ).toISOString();
-  const successDateLabel = formatSuccessMatchDate(match.start_at);
+  const requestLabel = activeRequest?.status === "confirmed"
+    ? "참여 확정"
+    : activeRequest?.status === "accepted"
+      ? "연락처 공유됨"
+      : activeRequest ? "참여 요청 중" : null;
   const actionCount = contactActions.length + 1;
   const compactActionButtons = actionCount === 3;
 
   return (
-    <div className="space-y-4 pb-28">
-      <section className="shell-card rounded-[1.7rem] p-4">
-        <div className="flex items-center justify-between">
-          <BackButton href={backHref} ariaLabel="홈으로 돌아가기" />
-          <span className="font-display text-[1.04rem] font-bold tracking-[0.16em] text-[#f4f7f1]">
-            FOOTLINK
+    <div className="space-y-3 pb-24 text-[#092e27]">
+      <ScreenHeader href={backHref} ariaLabel="홈으로 돌아가기" />
+      <section className="shell-card rounded-[20px] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm font-semibold text-[#dcebe6]">
+            {[formatSportType(match.sport_type ?? "futsal"), formatLabel, getSkillLevelLabel(match.skill_level)].filter(Boolean).join(" · ")}
           </span>
-          <span aria-hidden="true" className="block h-11 w-11 shrink-0" />
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Badge variant={match.statusTone} className="px-2.5 py-1 text-[11px]">
-            {urgencyLabel}
-          </Badge>
-          <span className="rounded-full bg-white/8 px-2.5 py-1 text-[11px] font-bold text-[#d2dbd2] ring-1 ring-white/10">
-            {formatSportType(match.sport_type ?? "futsal")}
+          <span className={cn(
+            "rounded-lg px-2.5 py-1 text-sm font-bold text-[#092e27]",
+            isClosed ? "bg-[#e6ede9]" : "bg-[#c5fb5c]",
+          )}>
+            {spotLabel}
           </span>
-          {formatLabel ? (
-            <span className="rounded-full bg-white/8 px-2.5 py-1 text-[11px] font-bold text-[#d2dbd2] ring-1 ring-white/10">
-              {formatLabel}
-            </span>
-          ) : null}
-          {hasDirectContactMethod ? (
-            <span className="rounded-full bg-[#e7f4da] px-2.5 py-1 text-[11px] font-bold text-[#254712]">
-              {getContactBadgeLabel(match.contact_type)}
-            </span>
-          ) : null}
         </div>
-
-        <h1 className="mt-3 text-[1.75rem] font-bold tracking-[-0.05em] text-[#f4f7f1]">
-          {match.title}
-        </h1>
-        <p className="mt-2 text-[1rem] font-semibold text-[#b5c2b7]">
-          {spotLabel}
-        </p>
-      </section>
-
-      <section className="surface-card rounded-[1.55rem] p-4 ring-1 ring-white/55">
-        <div className="grid grid-cols-2 gap-3">
-          <div className="surface-subcard rounded-[1.15rem] px-4 py-3">
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6d786f]">
-              Start
-            </p>
-            <p className="mt-2 text-[14px] font-bold text-[#112317]">
-              {formatStartAt(match.start_at)}
-            </p>
-          </div>
-          <div className="surface-subcard rounded-[1.15rem] px-4 py-3">
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6d786f]">
-              End
-            </p>
-            <p className="mt-2 text-[14px] font-bold text-[#112317]">
-              {formatStartAt(endAt)}
-            </p>
-          </div>
-          <div className="surface-subcard rounded-[1.15rem] px-4 py-3">
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6d786f]">
-              Duration
-            </p>
-            <p className="mt-2 text-[14px] font-bold text-[#112317]">
-              {formatDurationMinutes(match.duration_minutes)}
-            </p>
-          </div>
-          <div className="surface-subcard rounded-[1.15rem] px-4 py-3">
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6d786f]">
-              Fee
-            </p>
-            <p className="mt-2 text-[14px] font-bold text-[#112317]">
-              {formatFee(match.fee)}
-            </p>
-          </div>
-        </div>
-
-        <div className="surface-subcard mt-4 rounded-[1.2rem] px-4 py-4">
-          <div className="flex items-start gap-2.5">
-            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#112317]" />
-            <div>
-              <p className="text-[14px] font-bold text-[#112317]">
-                {match.address}
-              </p>
-              <p className="mt-1 text-[12px] text-[#66736a]">
-                {match.region_label} · {formatDistanceValue(match.distanceKm)}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="surface-subcard mt-3 rounded-[1.2rem] px-4 py-4">
-          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6d786f]">
-            모집 포지션
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {match.position_targets.length > 0 ? (
-              match.position_targets.map((position) => (
-                <span
-                  key={position}
-                  className="rounded-full bg-white px-3 py-1.5 text-[12px] font-semibold text-[#112317] shadow-[0_8px_16px_rgba(10,18,13,0.04)]"
-                >
-                  {getMatchPositionLabel(position)}
-                </span>
-              ))
-            ) : (
-              <span className="surface-chip rounded-full px-3 py-1.5 text-[12px] font-medium shadow-none">
-                포지션 무관
-              </span>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {match.note ? (
-        <section className="surface-card rounded-[1.45rem] p-4 ring-1 ring-white/55">
-          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6d786f]">
-            Note
-          </p>
-          <p className="mt-3 text-[14px] leading-6 text-[#445149]">
-            {match.note}
-          </p>
-        </section>
-      ) : null}
-
-      <section className="surface-card rounded-[1.45rem] p-4 ring-1 ring-white/55">
-        <div className="flex items-start gap-3">
-          <div className="surface-subcard flex h-10 w-10 items-center justify-center rounded-full text-[#112317]">
-            <UserRound className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[14px] font-bold text-[#112317]">
-              {match.organizer?.nickname ?? "FootLink Host"}
-            </p>
-            <p className="mt-1 text-[13px] leading-5 text-[#66736a]">
-              {contactDescription}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {error ? (
-        <p className="rounded-[1.2rem] bg-[#ffe3de] px-4 py-3 text-sm font-semibold text-[#c3342b]">
-          {error}
-        </p>
-      ) : null}
-
-      <div
-        className={cn(
-          "action-dock safe-bottom fixed inset-x-0 bottom-0 z-40 mx-auto grid w-full max-w-[430px] gap-2 rounded-t-[1.75rem] px-4 pb-5 pt-3",
-          actionCount === 3
-            ? "grid-cols-3"
-            : actionCount === 2
-              ? "grid-cols-2"
-              : "grid-cols-1",
-        )}
-      >
-        {contactActions.map((action) => (
-          <Button
-            key={action.kind}
-            asChild
-            variant="secondary"
-            size={compactActionButtons ? "default" : "lg"}
-            className={cn(
-              "rounded-[1.15rem]",
-              compactActionButtons
-                ? "gap-1.5 px-2.5 text-[13px]"
-                : "gap-2 px-4",
-            )}
-          >
-            <a
-              href={action.href}
-              rel={action.href.startsWith("http") ? "noreferrer" : undefined}
-              target={action.href.startsWith("http") ? "_blank" : undefined}
-            >
-              {action.kind === "call" ? (
-                <Phone className="h-4 w-4" />
-              ) : (
-                <MessageCircleMore className="h-4 w-4" />
+        <h2 className="mt-4 text-[25px] font-extrabold leading-tight tracking-tight">{match.title}</h2>
+        <div className="mt-5 flex items-start gap-2.5 border-t border-white/20 pt-4">
+          <CalendarDays aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-[#c5fb5c]" />
+          <div>
+            <p className="text-[15px] font-semibold">{successDateLabel}</p>
+            <time dateTime={match.start_at} className="mt-0.5 block text-xl font-bold tabular-nums">
+              {formatTimeRange(match.start_at, match.duration_minutes)}
+            </time>
+            <p className="mt-1 flex flex-wrap gap-x-2 text-sm text-[#dcebe6]">
+              <span>{formatDurationMinutes(match.duration_minutes)} 경기</span>
+              {crossesMidnight && <span>다음 날 종료</span>}
+              {!isClosed && match.minutesUntilStart <= 120 && (
+                <span className="font-semibold text-[#c5fb5c]">{formatRelativeStart(match.minutesUntilStart)} 시작</span>
               )}
-              {action.label}
-            </a>
-          </Button>
-        ))}
+            </p>
+          </div>
+        </div>
+      </section>
 
-        {activeRequest ? (
-          <Button
-            asChild
-            className={cn(
-              "rounded-[1.15rem]",
-              compactActionButtons ? "px-2.5 text-[13px]" : "flex-1",
+      <section className="surface-card rounded-[20px] p-4">
+        <dl className="space-y-4">
+          <div className="flex items-baseline justify-between gap-2">
+            <dt className="text-sm font-medium text-[#50635d]">1인 참가비</dt>
+            <dd className="text-xl font-extrabold tabular-nums">{match.fee === 0 ? "무료" : formatFee(match.fee)}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-2">
+            <dt className="shrink-0 text-sm font-medium text-[#50635d]">모집 포지션</dt>
+            <dd className="text-right text-[15px] font-bold">
+              {match.position_targets.map(getMatchPositionLabel).join(" · ") || "포지션 무관"}
+            </dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-2">
+            <dt className="text-sm font-medium text-[#50635d]">연락 방식</dt>
+            <dd className="text-[15px] font-bold">{getContactBadgeLabel(match.contact_type)}</dd>
+          </div>
+        </dl>
+        <div className="mt-4 flex items-start gap-2.5 border-t border-[#e1e9e4] pt-4">
+          <MapPin aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />
+          <div>
+            <p className="text-[15px] font-semibold leading-6">{match.address || match.region_label}</p>
+            {match.distanceKm > 0 && (
+              <p className="mt-1 text-sm text-[#50635d]">수원시청에서 직선 {formatDistanceValue(match.distanceKm)}</p>
             )}
-            size={compactActionButtons ? "default" : "lg"}
-          >
-            <Link href={`/activity?highlight=${activeRequest.id}`}>
-              내 참여 보기
-            </Link>
-          </Button>
-        ) : isClosed ? (
-          <Button
-            asChild
-            className={cn(
-              "rounded-[1.15rem]",
-              compactActionButtons ? "px-2.5 text-[13px]" : "flex-1",
-            )}
-            size={compactActionButtons ? "default" : "lg"}
-          >
-            <Link href={backHref}>다른 공석 보기</Link>
-          </Button>
-        ) : (
-          <Button
-            className={cn(
-              "rounded-[1.15rem]",
-              compactActionButtons ? "px-2.5 text-[13px]" : "flex-1",
-            )}
-            size={compactActionButtons ? "default" : "lg"}
-            type="button"
-            disabled={joinSubmitPending || !personalizationReady}
-            onClick={handleSubmitJoin}
-          >
-            {joinSubmitPending ? "요청 중..." : "참여 요청"}
-          </Button>
+          </div>
+        </div>
+      </section>
+
+      <section className="surface-card rounded-[20px] p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <UserRound aria-hidden="true" className="h-5 w-5 shrink-0" />
+          <h3 className="text-base font-bold">모집자 {match.organizer?.nickname ?? ""}</h3>
+          {requestLabel && <span className="rounded-lg bg-[#e3f7c2] px-2 py-1 text-sm font-bold">{requestLabel}</span>}
+        </div>
+        <p className="mt-2 text-sm leading-6 text-[#50635d]">
+          {isHost ? "내가 올린 경기예요. 내 활동에서 참여 요청을 확인하세요." : contactDescription}
+        </p>
+        {match.note && (
+          <div className="mt-4 border-t border-[#e1e9e4] pt-4">
+            <h3 className="text-sm font-bold">모집자 메모</h3>
+            <p className="mt-1 whitespace-pre-wrap text-[15px] leading-6 text-[#405b51]">{match.note}</p>
+          </div>
         )}
+      </section>
+
+      <div className="action-dock safe-bottom fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-[var(--app-width)] rounded-t-[20px] px-4 pt-3">
+        {error ? (
+          <p role="alert" className="mb-2 rounded-xl bg-[#fff0e9] px-3 py-2 text-sm font-semibold text-[#923415]">
+            {error}
+          </p>
+        ) : null}
+        <div className={cn(
+          "grid gap-2",
+          actionCount === 3 ? "grid-cols-2 min-[380px]:grid-cols-3" : actionCount === 2 ? "grid-cols-2" : "grid-cols-1",
+        )}>
+          {contactActions.map((action) => (
+            <Button
+              key={action.kind}
+              asChild
+              variant="secondary"
+              size="lg"
+              className={cn("gap-1.5 px-1.5", compactActionButtons ? "text-sm" : "text-[15px]")}
+            >
+              <a
+                href={action.href}
+                rel={action.href.startsWith("http") ? "noreferrer" : undefined}
+                target={action.href.startsWith("http") ? "_blank" : undefined}
+              >
+                {action.kind === "call" ? (
+                  <Phone aria-hidden="true" className="h-4 w-4" />
+                ) : (
+                  <MessageCircleMore aria-hidden="true" className="h-4 w-4" />
+                )}
+                {action.label}
+              </a>
+            </Button>
+          ))}
+          {isHost ? (
+            <Button asChild size="lg">
+              <Link href={`/activity?tab=listings&highlight=${match.id}`}>내 모집 보기</Link>
+            </Button>
+          ) : activeRequest ? (
+            <Button asChild size="lg" className={cn("px-1.5", compactActionButtons && "col-span-2 text-sm min-[380px]:col-span-1")}>
+              <Link href={`/activity?highlight=${activeRequest.id}`}>내 참여 보기</Link>
+            </Button>
+          ) : isClosed ? (
+            <Button asChild size="lg">
+              <Link href={backHref}>다른 공석 보기</Link>
+            </Button>
+          ) : (
+            <Button
+              size="lg"
+              type="button"
+              disabled={joinSubmitPending || !personalizationReady}
+              onClick={handleSubmitJoin}
+            >
+              {joinSubmitPending ? "요청 중..." : "참여 요청"}
+            </Button>
+          )}
+        </div>
       </div>
 
       <Sheet open={successSheetOpen} onOpenChange={setSuccessSheetOpen}>
         <SheetContent>
           <div className="space-y-5">
             <div>
-              <SheetTitle className="text-[1.35rem] font-bold tracking-[-0.04em] text-[#112317]">
+              <SheetTitle className="text-[1.35rem] font-bold tracking-[-0.04em] text-[#092e27]">
                 참여 요청을 전송했어요
               </SheetTitle>
-              <SheetDescription className="mt-2 text-sm leading-6 text-[#66736a]">
-                요청 상태는 내 참여에서 확인할 수 있고, 모집자가 수락하면 연락
-                정보를 볼 수 있어요.
+              <SheetDescription className="mt-2 text-sm leading-6 text-[#50635d]">
+                모집자가 요청을 수락하면 연락처가 공개돼요. 자리가 확정됐는지는 내 활동에서 확인하세요.
               </SheetDescription>
             </div>
 
             <div className="surface-subcard rounded-[1.25rem] px-4 py-4">
-              <p className="text-sm font-bold text-[#112317]">{match.title}</p>
-              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#66736a]">
+              <p className="text-sm font-bold text-[#092e27]">{match.title}</p>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#50635d]">
                 <span>{successDateLabel}</span>
                 <span aria-hidden="true">·</span>
                 <span>
@@ -526,7 +438,7 @@ function MatchDetailBody({
             <div className="flex gap-2">
               <Button
                 asChild
-                className="flex-1 !bg-[#edf2ea] !text-[#173021] ring-1 ring-[#173021]/10 shadow-[0_12px_24px_rgba(17,35,23,0.06)] hover:!bg-[#e5ecdf]"
+                className="flex-1 px-2"
                 size="lg"
                 variant="secondary"
               >
@@ -588,11 +500,12 @@ function DemoMatchDetailScreen(props: {
   searchParams: Record<string, string | undefined>;
   referenceNow: number;
 }) {
-  const { state, actions } = useDemoApp();
+  const { state, actions, hydrated } = useDemoApp();
 
   return (
     <MatchDetailBody
       {...props}
+      key={hydrated ? "ready" : "initial"}
       initialState={state}
       onSubmitParticipation={async () => {
         const request = actions.submitParticipation({
@@ -620,6 +533,11 @@ export function MatchDetailScreen({
   stateSnapshot?: DemoAppState | null;
   hydratePersonalState?: boolean;
 }) {
+  // null means a missing database record. Only undefined belongs to demo mode.
+  if (stateSnapshot === null) {
+    return <MissingMatch href="/home" />;
+  }
+
   if (stateSnapshot) {
     return (
       <MatchDetailBody

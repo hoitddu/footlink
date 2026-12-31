@@ -9,30 +9,46 @@ const EVENT_NAME = "footlink:current-profile";
 let cachedCurrentProfile: Profile | null | undefined;
 let inflightCurrentProfile: Promise<Profile | null> | null = null;
 
-function canUseStorage() {
-  return typeof window !== "undefined" && typeof window.sessionStorage !== "undefined";
-}
-
-function readStoredCurrentProfile() {
-  if (!canUseStorage()) {
+function readStoredCurrentProfile(): Profile | null | undefined {
+  if (typeof window === "undefined") {
     return undefined;
   }
 
-  const raw = window.sessionStorage.getItem(STORAGE_KEY);
+  try {
+    const raw = window.sessionStorage.getItem(STORAGE_KEY);
+    if (raw === null) {
+      return undefined;
+    }
 
-  if (raw === null) {
+    const value = JSON.parse(raw) as Profile | null;
+    if (value === null) {
+      return null;
+    }
+    return typeof value.id === "string" &&
+      typeof value.nickname === "string" &&
+      Array.isArray(value.preferred_regions)
+      ? value
+      : undefined;
+  } catch {
+    // A blocked storage getter or invalid cached JSON must not prevent entry.
     return undefined;
   }
-
-  return (JSON.parse(raw) as Profile | null) ?? null;
 }
 
-function writeStoredCurrentProfile(profile: Profile | null) {
-  if (!canUseStorage()) {
+function writeStoredCurrentProfile(profile: Profile | null | undefined) {
+  if (typeof window === "undefined") {
     return;
   }
 
-  window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+  try {
+    if (profile === undefined) {
+      window.sessionStorage.removeItem(STORAGE_KEY);
+    } else {
+      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+    }
+  } catch {
+    // Keep the in-memory profile available even if storage is disabled or full.
+  }
 }
 
 function broadcastCurrentProfile(profile: Profile | null) {
@@ -60,11 +76,7 @@ export function primeCurrentProfile(profile: Profile | null) {
 
 export function clearCurrentProfileCache() {
   cachedCurrentProfile = undefined;
-
-  if (canUseStorage()) {
-    window.sessionStorage.removeItem(STORAGE_KEY);
-  }
-
+  writeStoredCurrentProfile(undefined);
   broadcastCurrentProfile(null);
 }
 

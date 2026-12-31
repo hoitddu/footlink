@@ -1,11 +1,14 @@
 "use client";
 
-import { BellDot, Inbox } from "lucide-react";
+import { Bell, CheckCheck } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { markNotificationsReadAction } from "@/app/actions/requests";
 import { NotificationCenter } from "@/components/activity/notification-center";
-import { BackButton } from "@/components/app/back-button";
+import { ActivityFilterButton, EmptyActivity } from "@/components/activity/activity-controls";
+import { ScreenHeader } from "@/components/app/screen-header";
+import { Button } from "@/components/ui/button";
 import { useDemoApp } from "@/lib/demo-state/provider";
 import { getNotificationsForCurrentProfile } from "@/lib/demo-state/selectors";
 import type { DemoAppState } from "@/lib/types";
@@ -22,6 +25,7 @@ function NotificationsScreenBody({
   onMarkNotificationsRead?: (notificationIds: string[]) => void | Promise<void>;
 }) {
   const notifications = useMemo(() => getNotificationsForCurrentProfile(state), [state]);
+  const [readError, setReadError] = useState(false);
   const [optimisticReadIds, setOptimisticReadIds] = useState<string[]>([]);
   const [filter, setFilter] = useState<InboxFilter>(() =>
     notifications.some((notification) => !notification.read_at) ? "unread" : "all",
@@ -70,86 +74,72 @@ function NotificationsScreenBody({
       return;
     }
 
+    setReadError(false);
     setOptimisticReadIds((current) => Array.from(new Set([...current, ...notificationIds])));
-    await onMarkNotificationsRead?.(notificationIds);
+    try {
+      await onMarkNotificationsRead?.(notificationIds);
+    } catch {
+      const failed = new Set(notificationIds);
+      setOptimisticReadIds((current) => current.filter((id) => !failed.has(id)));
+      setReadError(true);
+    }
   }
 
+  const caughtUp = filter === "unread" && notifications.length > 0;
+
   return (
-    <div className="space-y-3">
-      <section className="surface-card rounded-[1.55rem] px-4 pb-4 pt-3.5">
-        <div className="grid grid-cols-[44px_1fr_44px] items-center">
-          <BackButton href="/home" ariaLabel="홈으로 돌아가기" />
-          <span className="text-center font-display text-[1.05rem] font-bold tracking-[0.16em] text-[#112317]">
-            FOOTLINK
-          </span>
-          <div className="h-11 w-11" aria-hidden="true" />
-        </div>
+    <div className="space-y-4">
+      <ScreenHeader />
+      <div role="group" aria-label="알림 필터" className="grid grid-cols-2 gap-2">
+        <ActivityFilterButton
+          active={filter === "unread"}
+          count={unreadNotificationIds.length}
+          label="미확인"
+          onClick={() => setFilter("unread")}
+        />
+        <ActivityFilterButton
+          active={filter === "all"}
+          count={resolvedNotifications.length}
+          label="전체"
+          onClick={() => setFilter("all")}
+        />
+      </div>
 
-        <div className="mt-4 px-1">
-          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6d786f]">
-            Notifications
-          </p>
-          <h1 className="mt-2 text-[1.95rem] font-bold tracking-[-0.05em] text-[#112317]">알림함</h1>
-        </div>
-      </section>
+      {readError ? (
+        <p role="alert" className="rounded-2xl bg-[#fbe9df] px-4 py-3 text-sm text-[#823628]">
+          읽음 상태를 저장하지 못했어요. 다시 시도해 주세요.
+        </p>
+      ) : null}
 
-      <section className="surface-card rounded-[1.3rem] p-3">
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => setFilter("unread")}
-            className={`flex min-h-12 items-center justify-between rounded-[1rem] px-3.5 py-2.5 text-left transition ${
-              filter === "unread" ? "kinetic-gradient text-white" : "bg-[#eef2ee] text-[#223128]"
-            }`}
-          >
-            <span className="flex items-center gap-2 text-[0.95rem] font-bold">
-              <BellDot className="h-4 w-4" />
-              미확인
-            </span>
-            <span className="rounded-full bg-black/10 px-2 py-0.5 text-[11px] font-bold text-inherit">
-              {unreadNotificationIds.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setFilter("all")}
-            className={`flex min-h-12 items-center justify-between rounded-[1rem] px-3.5 py-2.5 text-left transition ${
-              filter === "all" ? "kinetic-gradient text-white" : "bg-[#eef2ee] text-[#223128]"
-            }`}
-          >
-            <span className="flex items-center gap-2 text-[0.95rem] font-bold">
-              <Inbox className="h-4 w-4" />
-              전체
-            </span>
-            <span className="rounded-full bg-black/10 px-2 py-0.5 text-[11px] font-bold text-inherit">
-              {resolvedNotifications.length}
-            </span>
-          </button>
-        </div>
-      </section>
-
-      <NotificationCenter
-        notifications={filteredNotifications}
-        unreadCount={unreadNotificationIds.length}
-        title={filter === "unread" ? "미확인 알림" : "전체 알림"}
-        description=""
-        emptyMessage={filter === "unread" ? "아직 확인할 알림이 없습니다." : "아직 도착한 알림이 없습니다."}
-        onMarkAllRead={
-          notificationsReadEnabled
-            ? async () => {
-                await handleMarkRead(unreadNotificationIds);
-              }
-            : undefined
-        }
-        onMarkRead={
-          notificationsReadEnabled
-            ? async (notificationId) => {
-                await handleMarkRead([notificationId]);
-              }
-            : undefined
-        }
-      />
+      {filteredNotifications.length > 0 ? (
+        <NotificationCenter
+          notifications={filteredNotifications}
+          unreadCount={unreadNotificationIds.length}
+          title={filter === "unread" ? "미확인 알림" : "전체 알림"}
+          onMarkAllRead={
+            notificationsReadEnabled ? () => handleMarkRead(unreadNotificationIds) : undefined
+          }
+          onMarkRead={
+            notificationsReadEnabled ? (id) => handleMarkRead([id]) : undefined
+          }
+        />
+      ) : caughtUp ? (
+        <EmptyActivity
+          icon={CheckCheck}
+          title="새 알림을 모두 확인했어요"
+          hint="지난 알림은 전체 탭에서 볼 수 있어요."
+        >
+          <Button type="button" onClick={() => setFilter("all")}>전체 알림 보기</Button>
+        </EmptyActivity>
+      ) : (
+        <EmptyActivity
+          icon={Bell}
+          title="아직 알림이 없어요"
+          hint="참가 신청과 모집에 새 소식이 생기면 알려드려요."
+        >
+          <Button asChild><Link href="/home">경기 찾기</Link></Button>
+        </EmptyActivity>
+      )}
     </div>
   );
 }

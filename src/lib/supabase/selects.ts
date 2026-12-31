@@ -16,6 +16,7 @@ export const MATCH_FEED_SELECT = joinColumns([
   "position_targets",
   "title",
   "region_slug",
+  "address",
   "lat",
   "lng",
   "start_at",

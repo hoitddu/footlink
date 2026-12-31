@@ -7,7 +7,9 @@ type ProfilePageProps = {
 
 export default async function ProfilePage({ searchParams }: ProfilePageProps) {
   const resolved = await searchParams;
-  const returnTo = Array.isArray(resolved.returnTo) ? resolved.returnTo[0] : resolved.returnTo;
+  const requestedReturn = Array.isArray(resolved.returnTo) ? resolved.returnTo[0] : resolved.returnTo;
+  const returnTo = requestedReturn && /^\/(home|activity|create|match\/[a-zA-Z0-9_-]+|notifications)(?:\?|$)/.test(requestedReturn)
+    ? requestedReturn : undefined;
   const flash = Array.isArray(resolved.flash) ? resolved.flash[0] : resolved.flash;
   const dataSource = getAppDataSource();
 

@@ -1,102 +1,45 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-
+import { CalendarDays } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { FeedDateFilterItem } from "@/lib/types";
+import { KST_DAY_MS, kstDateId, kstWeekday } from "@/lib/kst";
+
+const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 
 export function DateFilterBar({
-  items,
-  selectedId,
-  onSelect,
+  referenceNow, selected, onSelect,
 }: {
-  items: FeedDateFilterItem[];
-  selectedId: string;
-  onSelect: (item: FeedDateFilterItem) => void;
+  referenceNow: number;
+  selected?: string;
+  onSelect: (id?: string) => void;
 }) {
-  const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-
-  useEffect(() => {
-    const target = itemRefs.current[selectedId];
-
-    if (!target) {
-      return;
-    }
-
-    target.scrollIntoView({
-      behavior: "smooth",
-      block: "nearest",
-      inline: "center",
-    });
-  }, [selectedId]);
+  const style = "flex min-h-[64px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl text-[13px] font-semibold transition active:scale-95 aria-pressed:bg-[#092e27] aria-pressed:text-white focus-visible:-outline-offset-2";
 
   return (
-    <div className="-mx-4 overflow-x-auto px-4 no-scrollbar">
-      <div className="flex min-w-max gap-2 pb-0.5">
-        {items.map((item) => {
-          const active = item.id === selectedId;
-          const isAll = item.id === "all";
-
-          return (
-            <button
-              key={item.id}
-              ref={(node) => {
-                itemRefs.current[item.id] = node;
-              }}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onSelect(item)}
-              className={cn(
-                "flex h-[3.78rem] min-w-[3.75rem] flex-col items-center justify-center rounded-[1.2rem] border text-center transition active:scale-[0.985]",
-                active
-                  ? "border-[#f4f7f1] bg-[#f4f7f1] text-[#112317] shadow-[0_10px_22px_rgba(4,10,6,0.24)]"
-                  : "border-white/10 bg-white/[0.05] text-[#d8e0d9] shadow-[inset_0_1px_0_rgba(255,255,255,0.02)]",
-                isAll && "min-w-[4.05rem]",
-              )}
-            >
-              {isAll ? (
-                <>
-                  <span
-                    className={cn(
-                      "text-[0.82rem] font-bold tracking-[-0.03em]",
-                      active ? "text-[#112317]" : "text-[#f0f4ee]",
-                    )}
-                  >
-                    전체
-                  </span>
-                  <span
-                    className={cn(
-                      "mt-0.5 text-[0.82rem] font-bold tracking-[-0.03em]",
-                      active ? "text-[#112317]" : "text-[#f0f4ee]",
-                    )}
-                  >
-                    보기
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span
-                    className={cn(
-                      "text-[0.9rem] font-bold tracking-[-0.04em]",
-                      active ? "text-[#112317]" : "text-[#f0f4ee]",
-                    )}
-                  >
-                    {item.label}
-                  </span>
-                  <span
-                    className={cn(
-                      "mt-0.5 text-[0.72rem] font-semibold",
-                      active ? "text-[#516056]" : "text-[#93a297]",
-                    )}
-                  >
-                    {item.dayOfWeek}
-                  </span>
-                </>
-              )}
-            </button>
-          );
-        })}
-      </div>
+    <div role="group" aria-label="경기 날짜" className="grid grid-cols-8 gap-0.5">
+      <button type="button" className={style} aria-pressed={!selected} onClick={() => onSelect()} aria-label="7일 전체">
+        <CalendarDays size={18} className="mb-0.5" /> 전체
+      </button>
+      {Array.from({ length: 7 }, (_, offset) => {
+        const timestamp = referenceNow + offset * KST_DAY_MS;
+        const id = kstDateId(timestamp);
+        const weekday = kstWeekday(timestamp);
+        const day = Number(id.slice(-2));
+        const month = Number(id.slice(5, 7));
+        return (
+          <button
+            type="button"
+            key={id}
+            aria-label={`${month}월 ${day}일 ${weekdays[weekday]}요일${offset === 0 ? " 오늘" : ""}`}
+            aria-pressed={selected === id}
+            onClick={() => onSelect(id)}
+            className={cn(style, weekday === 0 ? "text-[#b74433]" : weekday === 6 ? "text-[#276093]" : "text-[#445951]")}
+          >
+            <span>{offset === 0 ? "오늘" : weekdays[weekday]}</span>
+            <span className="text-[16px] font-extrabold tabular-nums">{day === 1 ? `${month}.1` : day}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

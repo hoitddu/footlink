@@ -1,7 +1,8 @@
 "use client";
 
+import { CalendarDays, MapPin, Search, UsersRound } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
 import { cancelMatchAction } from "@/app/actions/matches";
@@ -12,6 +13,7 @@ import {
   rejectParticipationAction,
   withdrawParticipationAction,
 } from "@/app/actions/requests";
+import { ActivityFilterButton, EmptyActivity } from "@/components/activity/activity-controls";
 import { DemoIdentitySwitcher } from "@/components/app/demo-identity-switcher";
 import { FlashBanner } from "@/components/app/flash-banner";
 import { ScreenHeader } from "@/components/app/screen-header";
@@ -69,95 +71,59 @@ function isDismissibleRequest(request: ParticipationRequest) {
   return ["rejected", "withdrawn", "expired"].includes(request.status);
 }
 
-function formatPrimaryMeta(match: Match) {
-  return `${formatStartAt(match.start_at)} / ${formatFee(match.fee)}`;
-}
+function MatchInfo({ match }: { match: Match }) {
+  const date = new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul",
+    month: "numeric",
+    day: "numeric",
+    weekday: "short",
+  }).format(new Date(match.start_at));
 
-function formatSecondaryMeta(match: Match) {
-  return `${formatTimeRange(match.start_at, match.duration_minutes)} / ${match.address}`;
-}
-
-function ActivityTabButton({
-  active,
-  count,
-  label,
-  onClick,
-}: {
-  active: boolean;
-  count: number;
-  label: string;
-  onClick: () => void;
-}) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "flex min-h-[3.25rem] items-center justify-between gap-2.5 rounded-[1.1rem] px-4 py-3 text-left transition",
-        active
-          ? "bg-[#112317] text-white shadow-[0_18px_32px_rgba(6,21,12,0.18)]"
-          : "surface-subcard text-[#112317]",
-      )}
-    >
-      <span className="whitespace-nowrap text-[15px] font-semibold tracking-[-0.01em]">
-        {label}
-      </span>
-      <span
-        className={cn(
-          "rounded-full px-2.5 py-1 text-[11px] font-bold",
-          active ? "bg-white/14 text-white" : "bg-white text-[#4f5e55]",
-        )}
-      >
-        {count}
-      </span>
-    </button>
+    <div className="mt-2 space-y-1.5 text-sm leading-5 text-[#50635d]">
+      <div className="flex items-start gap-2">
+        <CalendarDays aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        <time dateTime={match.start_at} className="font-semibold tabular-nums text-[#092e27]">
+          {date} {formatTimeRange(match.start_at, match.duration_minutes)}
+        </time>
+      </div>
+      {match.address ? (
+        <div className="flex items-start gap-2">
+          <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span className="wrap-anywhere">{match.address}</span>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
 function ActivityLoadingState({
   flash,
-  initialTab,
   loadError,
+  onRetry,
 }: {
   flash?: ActivityFlash;
-  initialTab: ActivityTab;
   loadError: string;
+  onRetry: () => void;
 }) {
   return (
     <div className="space-y-4">
-      <ScreenHeader href="/home" ariaLabel="Go home" />
-
+      <ScreenHeader />
+      <FlashBanner flash={flash} placement="cta" durationMs={2800} />
       {loadError ? (
-        <p className="rounded-[1.2rem] bg-[#f7ddd2] px-4 py-3 text-sm font-semibold text-[#8e3e32]">
-          {loadError}
-        </p>
-      ) : null}
-
-      <section className="surface-card space-y-2 rounded-[1.5rem] p-3 ring-1 ring-white/55">
-        <FlashBanner flash={flash} placement="cta" durationMs={2800} />
-        <div className="grid grid-cols-2 gap-2">
-          <ActivityTabButton
-            active={initialTab === "requests"}
-            count={0}
-            label="참여"
-            onClick={() => {}}
-          />
-          <ActivityTabButton
-            active={initialTab === "listings"}
-            count={0}
-            label="모집"
-            onClick={() => {}}
-          />
-        </div>
-      </section>
-
-      <section className="surface-card rounded-[1.45rem] p-5 ring-1 ring-white/55">
-        <div className="space-y-3">
-          <div className="h-4 w-32 rounded-full bg-[#e7ede4]" />
-          <div className="h-4 w-48 rounded-full bg-[#eff3ec]" />
-          <div className="h-4 w-40 rounded-full bg-[#eff3ec]" />
-        </div>
-      </section>
+        <section className="surface-card rounded-[20px] p-6 text-center">
+          <p role="alert" className="mb-4 text-sm font-semibold text-[#823628]">
+            {loadError}
+          </p>
+          <Button type="button" onClick={onRetry}>다시 불러오기</Button>
+        </section>
+      ) : (
+        <section role="status" className="surface-card space-y-3 rounded-[20px] p-5">
+          <p className="text-sm font-semibold text-[#50635d]">내 활동을 불러오는 중이에요</p>
+          <div className="h-4 w-2/3 rounded-full bg-[#e7ede9] motion-safe:animate-pulse" />
+          <div className="h-4 w-1/2 rounded-full bg-[#eff3f1] motion-safe:animate-pulse" />
+        </section>
+      )}
     </div>
   );
 }
@@ -184,49 +150,47 @@ function MyJoinCard({
   return (
     <article
       className={cn(
-        "surface-card rounded-[1.5rem] p-4 ring-1 ring-white/55 transition",
-        highlighted && "ring-2 ring-[#b8ff5a]",
+        "surface-card rounded-[20px] p-4 transition",
+        highlighted && "ring-2 ring-[#579657]",
       )}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={getParticipationStatusTone(request.status)}>
-              {getParticipationStatusLabel(request.status)}
-            </Badge>
-            <span className="surface-chip rounded-full px-2.5 py-1 text-[11px] font-bold">
-              {formatSportType(match.sport_type ?? "futsal")}
-            </span>
-          </div>
-          <h3 className="mt-2 truncate text-[1.02rem] font-bold tracking-[-0.03em] text-[#112317]">
-            {match.title}
-          </h3>
-          <p className="mt-1 text-[13px] text-[#66736a]">
-            {formatPrimaryMeta(match)}
-          </p>
-          <p className="mt-1 truncate text-[13px] text-[#66736a]">
-            {formatSecondaryMeta(match)}
-          </p>
-          <p className="mt-1 text-[12px] font-medium text-[#55625a]">
-            {host?.nickname ?? "FootLink Host"} /{" "}
-            {getParticipationSummary(request)}
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge variant={getParticipationStatusTone(request.status)}>
+          {getParticipationStatusLabel(request.status)}
+        </Badge>
+        <span className="text-sm font-medium text-[#50635d]">
+          {formatSportType(match.sport_type ?? "futsal")}
+        </span>
+        <span className="ml-auto text-sm font-bold text-[#092e27]">
+          {match.fee ? formatFee(match.fee) : "무료"}
+        </span>
       </div>
+      <h2 className="mt-3 text-lg font-bold tracking-tight text-[#092e27] wrap-anywhere">
+        {match.title}
+      </h2>
+      <MatchInfo match={match} />
+      <p className="mt-3 border-t border-[#e4ebe8] pt-3 text-sm text-[#50635d] wrap-anywhere">
+        모집자 {host?.nickname ?? "미등록"} · {getParticipationSummary(request)}
+      </p>
+      {request.status === "accepted" ? (
+        <p className="mt-2 text-sm font-semibold leading-6 break-keep text-[#225b46]">
+          모집자와 연락해 주세요. 모집자가 자리를 확정하면 알려드려요.
+        </p>
+      ) : null}
 
       {request.host_note ? (
-        <p className="surface-subcard mt-3 rounded-[1rem] px-3.5 py-3 text-[13px] leading-6 text-[#445149]">
+        <p className="surface-subcard mt-3 rounded-[1rem] px-3.5 py-3 text-sm leading-6 text-[#42574f] wrap-anywhere">
           {request.host_note}
         </p>
       ) : null}
 
       {contactActions.length > 0 || canWithdraw ? (
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 flex flex-wrap gap-2">
           {contactActions.map((action) => (
             <Button
               key={action.kind}
               asChild
-              className="flex-1"
+              className="min-h-11 flex-1 px-2"
               size="sm"
               variant="secondary"
             >
@@ -241,7 +205,7 @@ function MyJoinCard({
           ))}
           {canWithdraw ? (
             <Button
-              className={cn(contactActions.length === 0 && "flex-1")}
+              className={cn("min-h-11", contactActions.length === 0 && "flex-1")}
               size="sm"
               type="button"
               variant="secondary"
@@ -276,7 +240,7 @@ function ClosedRequestRow({
     <article
       className={cn(
         "surface-subcard rounded-[1rem] px-4 py-3.5 transition",
-        highlighted && "ring-2 ring-[#b8ff5a]",
+        highlighted && "ring-2 ring-[#579657]",
       )}
     >
       <div className="flex items-start justify-between gap-3">
@@ -286,19 +250,20 @@ function ClosedRequestRow({
               {getParticipationStatusLabel(request.status)}
             </Badge>
           </div>
-          <p className="mt-2 truncate text-sm font-semibold text-[#112317]">
+          <p className="mt-2 text-sm font-semibold text-[#092e27] wrap-anywhere">
             {match.title}
           </p>
-          <p className="mt-1 truncate text-[12px] text-[#66736a]">
-            {formatPrimaryMeta(match)}
+          <p className="mt-1 text-[13px] text-[#50635d]">
+            {formatStartAt(match.start_at)} · {formatFee(match.fee)}
           </p>
           {request.host_note ? (
-            <p className="mt-2 line-clamp-2 text-[12px] leading-5 text-[#55625a]">
+            <p className="mt-2 wrap-anywhere text-[13px] leading-5 text-[#50635d]">
               {request.host_note}
             </p>
           ) : null}
         </div>
         <Button
+          className="min-h-11 shrink-0 px-3"
           size="sm"
           type="button"
           variant="secondary"
@@ -333,24 +298,24 @@ function PendingRequestRow({
     <div className="surface-subcard rounded-[1rem] px-3.5 py-3.5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-[#112317]">
-            {requesterName} / {getParticipationSummary(request)}
+          <p className="text-[15px] font-bold text-[#092e27] wrap-anywhere">
+            {requesterName} · {getParticipationSummary(request)}
           </p>
           {requesterMeta ? (
-            <p className="mt-1 text-[12px] text-[#66736a]">{requesterMeta}</p>
+            <p className="mt-1 text-[13px] text-[#50635d]">{requesterMeta}</p>
           ) : null}
           {request.message ? (
-            <p className="mt-2 line-clamp-2 text-[12px] leading-5 text-[#55625a]">
+            <p className="mt-2 wrap-anywhere text-[13px] leading-5 text-[#50635d]">
               {request.message}
             </p>
           ) : null}
         </div>
-        <Badge variant="soon">{"\uC694\uCCAD"}</Badge>
+        <Badge variant="soon" className="shrink-0">요청</Badge>
       </div>
 
-      <div className="mt-3 flex gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
         <Button
-          className="flex-1"
+          className="min-h-11 flex-1 px-2"
           size="sm"
           type="button"
           onClick={onAccept}
@@ -362,7 +327,7 @@ function PendingRequestRow({
             : "\uC5F0\uB77D \uACF5\uC720"}
         </Button>
         <Button
-          className="flex-1"
+          className="min-h-11 flex-1 px-2"
           size="sm"
           type="button"
           variant="secondary"
@@ -408,22 +373,22 @@ function ConnectedRequestRow({
     <div className="surface-subcard rounded-[1rem] px-3.5 py-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-[#112317]">
-            {requesterName} / {getParticipationSummary(request)}
+          <p className="text-[15px] font-bold text-[#092e27] wrap-anywhere">
+            {requesterName} · {getParticipationSummary(request)}
           </p>
           {requesterMeta ? (
-            <p className="mt-1 text-[12px] text-[#66736a]">{requesterMeta}</p>
+            <p className="mt-1 text-[13px] text-[#50635d]">{requesterMeta}</p>
           ) : null}
         </div>
-        <Badge variant={request.status === "confirmed" ? "calm" : "soon"}>
+        <Badge variant={request.status === "confirmed" ? "success" : "soon"} className="shrink-0">
           {statusLabel}
         </Badge>
       </div>
 
       {request.status === "accepted" ? (
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 flex flex-wrap gap-2">
           <Button
-            className="flex-1"
+            className="min-h-11 flex-1 px-2"
             size="sm"
             type="button"
             onClick={onConfirm}
@@ -432,7 +397,7 @@ function ConnectedRequestRow({
             {confirmPending ? "\uC790\uB9AC \uD655\uC815 \uC911..." : "\uC790\uB9AC \uD655\uC815"}
           </Button>
           <Button
-            className="flex-1"
+            className="min-h-11 flex-1 px-2"
             size="sm"
             type="button"
             variant="secondary"
@@ -479,83 +444,63 @@ function HostSpotCard({
   const closedRequests = requests.filter((request) =>
     ["rejected", "withdrawn", "expired"].includes(request.status),
   );
-  const hasLockedRequest = requests.some((request) =>
-    ["accepted", "confirmed"].includes(request.status),
-  );
   const deletePending =
     pendingAction?.targetId === match.id && pendingAction.kind === "delete";
-  const canDelete = !hasLockedRequest && match.status === "open";
+  const canDelete = connectedRequests.length === 0 && match.status === "open";
   const isRecruitmentClosed = match.status !== "open";
 
   return (
     <article
       className={cn(
-        "surface-card rounded-[1.5rem] p-4 ring-1 ring-white/55 transition",
-        highlighted && "ring-2 ring-[#b8ff5a]",
+        "surface-card rounded-[20px] p-4 transition",
+        highlighted && "ring-2 ring-[#579657]",
       )}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge
-              variant={
-                isRecruitmentClosed ? "calm" : match.remaining_slots <= 1 ? "urgent" : "soon"
-              }
-            >
-              {isRecruitmentClosed
-                ? "\uBAA8\uC9D1 \uB9C8\uAC10"
-                : match.remaining_slots <= 1
-                  ? "1\uC790\uB9AC"
-                  : `${match.remaining_slots}\uC790\uB9AC`}
-            </Badge>
-            {pendingRequests.length > 0 ? (
-              <span className="surface-chip rounded-full px-2.5 py-1 text-[11px] font-bold">
-                {"\uC0C8 \uC694\uCCAD"} {pendingRequests.length}
-              </span>
-            ) : null}
-          </div>
-          <h3 className="mt-2 truncate text-[1.02rem] font-bold tracking-[-0.03em] text-[#112317]">
-            {match.title}
-          </h3>
-          <p className="mt-1 text-[13px] text-[#66736a]">
-            {formatStartAt(match.start_at)}
-          </p>
-        </div>
-        <Button
-          className="h-9 rounded-[1rem] px-3.5 text-[13px] font-semibold"
-          size="sm"
-          type="button"
-          variant="secondary"
-          onClick={onDelete}
-          disabled={!canDelete || deletePending}
-        >
-          {deletePending
-            ? "\uB9C8\uAC10 \uC911..."
-            : "\uBAA8\uC9D1 \uB9C8\uAC10"}
-        </Button>
+      <div className="flex min-h-11 flex-wrap items-center gap-2">
+        <Badge variant={isRecruitmentClosed ? "calm" : match.remaining_slots <= 1 ? "urgent" : "success"}>
+          {isRecruitmentClosed ? "모집 마감" : `${match.remaining_slots}자리`}
+        </Badge>
+        <span className="text-sm font-medium text-[#50635d]">
+          {formatSportType(match.sport_type ?? "futsal")}
+        </span>
+        {canDelete ? (
+          <Button
+            className="ml-auto min-h-11 px-2 text-sm font-semibold"
+            size="sm"
+            type="button"
+            variant="ghost"
+            onClick={onDelete}
+            disabled={Boolean(pendingAction)}
+          >
+            {deletePending ? "마감 중..." : "모집 마감"}
+          </Button>
+        ) : null}
       </div>
+      <h2 className="mt-2 text-lg font-bold tracking-tight text-[#092e27] wrap-anywhere">
+        {match.title}
+      </h2>
+      <MatchInfo match={match} />
 
-      <div className="mt-3 flex flex-wrap gap-2">
-        <span className="surface-chip rounded-full px-3 py-1.5 text-[12px] font-semibold">
-          {"\uC694\uCCAD"} {pendingRequests.length}
-        </span>
-        <span className="surface-chip rounded-full px-3 py-1.5 text-[12px] font-semibold">
-          {"\uC5F0\uB77D \uACF5\uC720"} {acceptedRequests.length}
-        </span>
-        <span className="surface-chip rounded-full px-3 py-1.5 text-[12px] font-semibold">
-          {"\uD655\uC815"} {confirmedRequests.length}
-        </span>
-        <span className="surface-chip rounded-full px-3 py-1.5 text-[12px] font-semibold">
-          {"\uC885\uB8CC"} {closedRequests.length}
-        </span>
-      </div>
+      {requests.length > 0 ? (
+        <dl className="mt-4 grid grid-cols-4 divide-x divide-[#dbe4df] border-y border-[#e4ebe8] py-3 text-center">
+          {[
+            { label: "새 요청", count: pendingRequests.length },
+            { label: "연락 공유", count: acceptedRequests.length },
+            { label: "확정", count: confirmedRequests.length },
+            { label: "종료", count: closedRequests.length },
+          ].map(({ label, count }) => (
+            <div key={label}>
+              <dt className="text-xs font-medium text-[#50635d]">{label}</dt>
+              <dd className="mt-1 text-lg font-bold text-[#092e27] tabular-nums">{count}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
 
-      {acceptedRequests.length > 0 ? (
-        <div className="surface-subcard mt-3 rounded-[1rem] px-4 py-3 text-[12px] leading-5 text-[#55625a]">
-          {
-            "\uC5F0\uB77D \uACF5\uC720\uB294 \uBA3C\uC800 \uB300\uD654\uB9CC \uC5F4\uC5B4 \uC8FC\uB294 \uB2E8\uACC4\uC785\uB2C8\uB2E4. \uB0A8\uC740 \uC790\uB9AC\uB294 '\uC790\uB9AC \uD655\uC815'\uC744 \uB20C\uB7EC\uC57C \uCC28\uAC10\uB429\uB2C8\uB2E4."
-          }
-        </div>
+      {pendingRequests.length > 0 || acceptedRequests.length > 0 ? (
+        <p className="mt-3 rounded-2xl bg-[#eaf6df] px-3.5 py-3 text-sm leading-5 break-keep text-[#214b39]">
+          연락을 나눈 뒤 <strong>자리 확정</strong>을 눌러야 남은 자리가 줄어들어요.
+        </p>
       ) : null}
 
       {pendingRequests.length > 0 ? (
@@ -587,7 +532,7 @@ function HostSpotCard({
           })}
         </div>
       ) : requests.length === 0 ? (
-        <div className="surface-subcard mt-3 rounded-[1rem] px-4 py-3 text-sm text-[#66736a]">
+        <div className="surface-subcard mt-3 rounded-[1rem] px-4 py-3 text-sm text-[#50635d]">
           {
             "\uC544\uC9C1 \uB4E4\uC5B4\uC628 \uC694\uCCAD\uC774 \uC5C6\uC2B5\uB2C8\uB2E4."
           }
@@ -596,7 +541,7 @@ function HostSpotCard({
 
       {connectedRequests.length > 0 ? (
         <div className="mt-3 space-y-2">
-          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6d786f]">
+          <p className="text-sm font-bold text-[#092e27]">
             {"\uC5F0\uB77D \uBC0F \uD655\uC815"}
           </p>
           {connectedRequests.map((request) => {
@@ -889,53 +834,57 @@ function ActivityScreenBody({
 
   return (
     <div className="space-y-4">
-      <ScreenHeader href="/home" ariaLabel="Go home" />
+      <ScreenHeader />
 
       {error ? (
-        <p className="rounded-[1.2rem] bg-[#f7ddd2] px-4 py-3 text-sm font-semibold text-[#8e3e32]">
+        <p role="alert" className="rounded-2xl bg-[#fbe9df] px-4 py-3 text-sm font-semibold text-[#823628]">
           {error}
         </p>
       ) : null}
 
-      {showDemoIdentitySwitcher ? <DemoIdentitySwitcher /> : null}
+      {showDemoIdentitySwitcher ? (
+        <details className="text-sm text-[#50635d]">
+          <summary className="cursor-pointer py-3 font-semibold">
+            데모 사용자 변경 · {getProfileById(state, state.currentProfileId)?.nickname}
+          </summary>
+          <DemoIdentitySwitcher />
+        </details>
+      ) : null}
 
-      <section className="surface-card space-y-2 rounded-[1.5rem] p-3 ring-1 ring-white/55">
+      <div className="space-y-3">
         <FlashBanner
           key={localFlashAt ?? flashAt ?? resolvedFlash ?? "activity-flash"}
           flash={resolvedFlash}
           placement="cta"
           durationMs={2800}
         />
-        <div className="grid grid-cols-2 gap-2">
-          <ActivityTabButton
+        <div role="group" aria-label="활동 선택" className="grid grid-cols-2 gap-2">
+          <ActivityFilterButton
             active={activeTab === "requests"}
             count={myRequests.length}
-            label="참여"
+            label="참가 신청"
             onClick={() => handleTabChange("requests")}
           />
-          <ActivityTabButton
+          <ActivityFilterButton
             active={activeTab === "listings"}
             count={hostedMatches.length}
-            label="모집"
+            label="내 모집"
             onClick={() => handleTabChange("listings")}
           />
         </div>
-      </section>
+      </div>
 
       {activeTab === "requests" ? (
         <section className="space-y-3">
           {openRequests.length === 0 &&
           dismissibleClosedRequests.length === 0 ? (
-            <section className="surface-card rounded-[1.5rem] p-5 ring-1 ring-white/55">
-              <p className="text-sm text-[#66736a]">
-                {
-                  "\uCC38\uC5EC \uC694\uCCAD\uD55C \uB9E4\uCE58\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4."
-                }
-              </p>
-              <Button asChild className="mt-4" size="sm">
-                <Link href="/home">{"\uB9E4\uCE58 \uCC3E\uAE30"}</Link>
-              </Button>
-            </section>
+            <EmptyActivity
+              icon={Search}
+              title="신청한 경기가 없어요"
+              hint="뛰고 싶은 경기를 찾아 참가를 신청해 보세요."
+            >
+              <Button asChild><Link href="/home">경기 찾기</Link></Button>
+            </EmptyActivity>
           ) : (
             openRequests.map((request) => {
               const match = state.matches.find(
@@ -967,9 +916,9 @@ function ActivityScreenBody({
           )}
 
           {dismissibleClosedRequests.length > 0 ? (
-            <section className="surface-card rounded-[1.5rem] p-4 ring-1 ring-white/55">
+            <section className="surface-card rounded-[20px] p-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold tracking-[-0.02em] text-[#112317]">
+                <h2 className="text-sm font-bold tracking-[-0.02em] text-[#092e27]">
                   {"\uC885\uB8CC\uB41C \uC694\uCCAD"}
                 </h2>
                 <span className="surface-chip rounded-full px-2.5 py-1 text-[11px] font-bold">
@@ -1010,18 +959,13 @@ function ActivityScreenBody({
       ) : (
         <section className="space-y-3">
           {hostedMatches.length === 0 ? (
-            <section className="surface-card rounded-[1.5rem] p-5 ring-1 ring-white/55">
-              <p className="text-sm text-[#66736a]">
-                {
-                  "\uC9C4\uD589 \uC911\uC778 \uBAA8\uC9D1\uC774 \uC5C6\uC2B5\uB2C8\uB2E4."
-                }
-              </p>
-              <Button asChild className="mt-4" size="sm">
-                <Link href="/create">
-                  {"\uC6A9\uBCD1 \uBAA8\uC9D1\uD558\uAE30"}
-                </Link>
-              </Button>
-            </section>
+            <EmptyActivity
+              icon={UsersRound}
+              title="모집 중인 경기가 없어요"
+              hint="경기 시간과 장소를 올리고 함께 뛸 선수를 찾아보세요."
+            >
+              <Button asChild><Link href="/create">용병 모집하기</Link></Button>
+            </EmptyActivity>
           ) : (
             hostedMatches.map((match) => (
               <HostSpotCard
@@ -1055,68 +999,50 @@ function SupabaseActivityScreen({
   highlight?: string;
   refreshKey?: string;
 }) {
-  const [stateSnapshot, setStateSnapshot] = useState<DemoAppState | null>(() =>
-    getCachedActivitySnapshot(),
-  );
+  const [stateSnapshot, setStateSnapshot] = useState<DemoAppState | null>(null);
   const [loadError, setLoadError] = useState("");
-  const [bootstrapping, setBootstrapping] = useState(
-    () => !getCachedActivitySnapshot(),
-  );
 
-  async function loadSnapshot({
-    keepExisting = true,
-    force = false,
-  }: {
-    keepExisting?: boolean;
-    force?: boolean;
-  } = {}) {
-    if (!keepExisting || !stateSnapshot) {
-      setBootstrapping(true);
-    }
+  const requestSequence = useRef(0);
 
-    setLoadError("");
-
-    try {
-      const nextState = await fetchActivitySnapshot({ force });
-      setStateSnapshot(nextState);
-    } catch (error) {
-      setLoadError(
-        getUserFacingErrorMessage(
-          error,
-          "\uD65C\uB3D9 \uC0C1\uD0DC\uB97C \uBD88\uB7EC\uC624\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.",
-        ),
-      );
-    } finally {
-      setBootstrapping(false);
-    }
+  function loadSnapshot({ force = false }: { force?: boolean } = {}) {
+    const sequence = ++requestSequence.current;
+    // Read the browser cache after hydration, then verify cached data remotely.
+    const cached = !force && getCachedActivitySnapshot();
+    return fetchActivitySnapshot({ force })
+      .then(async (first) => {
+        if (sequence !== requestSequence.current) return;
+        setStateSnapshot(first);
+        setLoadError("");
+        if (cached) {
+          const latest = await fetchActivitySnapshot({ force: true });
+          if (sequence === requestSequence.current) setStateSnapshot(latest);
+        }
+      })
+      .catch((error) => {
+        if (sequence !== requestSequence.current) return;
+        setLoadError(
+          getUserFacingErrorMessage(error, "내 활동을 불러오지 못했어요. 잠시 후 다시 시도해 주세요."),
+        );
+      });
   }
 
   useEffect(() => {
-    void loadSnapshot({
-      keepExisting: Boolean(stateSnapshot),
-      force: Boolean(stateSnapshot),
-    });
-    // refreshKey comes from the server page render, so router.refresh() remounts
-    // the client fetch path without forcing the initial route transition to wait.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void loadSnapshot();
+    return () => {
+      requestSequence.current += 1;
+    };
   }, [refreshKey]);
 
-  if (!stateSnapshot && bootstrapping) {
+  if (!stateSnapshot || loadError) {
     return (
       <ActivityLoadingState
         flash={flash}
-        initialTab={initialTab}
         loadError={loadError}
-      />
-    );
-  }
-
-  if (!stateSnapshot) {
-    return (
-      <ActivityLoadingState
-        flash={flash}
-        initialTab={initialTab}
-        loadError={loadError}
+        onRetry={() => {
+          setStateSnapshot(null);
+          setLoadError("");
+          void loadSnapshot({ force: true });
+        }}
       />
     );
   }

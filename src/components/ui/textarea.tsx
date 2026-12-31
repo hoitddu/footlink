@@ -7,7 +7,7 @@ export function Textarea({
   return (
     <textarea
       className={cn(
-        "surface-subcard flex min-h-28 w-full rounded-[1.15rem] px-4 py-3.5 text-[0.95rem] font-medium leading-6 text-[#162019] outline-none transition placeholder:text-[#7b867d] focus:bg-white/96 focus:ring-4 focus:ring-[#c7f36b]/18",
+        "flex min-h-28 w-full rounded-xl border border-[#becec7] bg-white px-3.5 py-3 text-base font-medium leading-6 text-[#092e27] outline-none transition placeholder:text-[#63736c] focus:border-[#087453] focus:ring-2 focus:ring-[#087453]/20",
         className,
       )}
       {...props}

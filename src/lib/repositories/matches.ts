@@ -2,6 +2,7 @@ import { unstable_cache } from "next/cache";
 
 import { REGION_OPTIONS } from "@/lib/constants";
 import { getFeedMatches } from "@/lib/feed";
+import { KST_DAY_MS, kstStartOfDay } from "@/lib/kst";
 import { scheduleMatchLifecycleMaintenance } from "@/lib/repositories/lifecycle";
 import { getCurrentProfile } from "@/lib/repositories/profiles";
 import { createAppStateSnapshot } from "@/lib/repositories/snapshots";
@@ -20,46 +21,25 @@ import {
 import type { FeedContext, FeedDataSource } from "@/lib/types";
 
 export const FEED_ROWS_CACHE_TAG = "feed-rows-v2";
-
-function endOfDayKst(date: Date) {
-  return new Date(
-    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}T23:59:59+09:00`,
-  );
-}
-
-function addDays(date: Date, days: number) {
-  const next = new Date(date);
-  next.setDate(next.getDate() + days);
-  return next;
-}
-
-function serializeFeedContext(context: FeedContext) {
-  return JSON.stringify({
-    regionSlug: context.regionSlug ?? "suwon",
-  });
-}
+const FEED_TIMEOUT_MS = 5_000;
 
 const getCachedFeedRows = unstable_cache(
-  async (serializedContext: string) => {
-    const context = JSON.parse(serializedContext) as Pick<FeedContext, "regionSlug">;
+  async (regionSlug: string, todayKst: number) => {
     const supabase = createPublicServerSupabaseClient();
-    const now = new Date();
-    const bounds = {
-      start: now.toISOString(),
-      end: endOfDayKst(addDays(now, 6)).toISOString(),
-    };
+    const endExclusive = new Date(todayKst + 7 * KST_DAY_MS);
 
     const query = supabase
       .from("matches")
       .select(MATCH_FEED_SELECT)
       .eq("status", "open")
       .eq("listing_type", "mercenary")
-      .eq("region_slug", context.regionSlug ?? "suwon")
+      .eq("region_slug", regionSlug)
       .gt("remaining_slots", 0)
-      .gte("start_at", bounds.start)
-      .lte("start_at", bounds.end)
+      .gt("start_at", new Date().toISOString())
+      .lt("start_at", endExclusive.toISOString())
       .order("start_at", { ascending: true })
-      .limit(120);
+      .limit(120)
+      .abortSignal(AbortSignal.timeout(FEED_TIMEOUT_MS));
 
     const { data, error } = await query.returns<FeedMatchRow[]>();
 
@@ -114,7 +94,8 @@ const getCachedPublicProfiles = unstable_cache(
 );
 
 export async function getFeedDataSource(context: FeedContext): Promise<FeedDataSource> {
-  const data = await getCachedFeedRows(serializeFeedContext(context));
+  // Start a new cache entry at Korean midnight when the seven-day window changes.
+  const data = await getCachedFeedRows(context.regionSlug ?? "suwon", kstStartOfDay(Date.now()));
 
   return {
     matches: (data ?? []).map(mapMatchRow),
