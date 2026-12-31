@@ -14,13 +14,8 @@ export function isSupabaseConfigured() {
 }
 
 export function getAppDataSource(): AppDataSource {
-  const configured = readConfiguredSource();
-
-  if (configured === "supabase" && isSupabaseConfigured()) {
-    return "supabase";
-  }
-
-  return "demo";
+  // Missing live credentials must surface as unavailable, never as a demo feed.
+  return readConfiguredSource();
 }
 
 export function isDemoDataSource() {

@@ -2,7 +2,7 @@
 
 import { Bell, CheckCheck } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { markNotificationsReadAction } from "@/app/actions/requests";
 import { NotificationCenter } from "@/components/activity/notification-center";
@@ -26,6 +26,7 @@ function NotificationsScreenBody({
 }) {
   const notifications = useMemo(() => getNotificationsForCurrentProfile(state), [state]);
   const [readError, setReadError] = useState(false);
+  const pendingReads = useRef(new Set<string>());
   const [optimisticReadIds, setOptimisticReadIds] = useState<string[]>([]);
   const [filter, setFilter] = useState<InboxFilter>(() =>
     notifications.some((notification) => !notification.read_at) ? "unread" : "all",
@@ -70,18 +71,19 @@ function NotificationsScreenBody({
   );
 
   async function handleMarkRead(notificationIds: string[]) {
-    if (notificationIds.length === 0) {
-      return;
-    }
-
+    const ids = notificationIds.filter((id) => !localReadIds.has(id) && !pendingReads.current.has(id));
+    if (!ids.length) return;
+    ids.forEach((id) => pendingReads.current.add(id));
     setReadError(false);
-    setOptimisticReadIds((current) => Array.from(new Set([...current, ...notificationIds])));
+    setOptimisticReadIds((current) => Array.from(new Set([...current, ...ids])));
     try {
-      await onMarkNotificationsRead?.(notificationIds);
+      await onMarkNotificationsRead?.(ids);
     } catch {
-      const failed = new Set(notificationIds);
+      const failed = new Set(ids);
       setOptimisticReadIds((current) => current.filter((id) => !failed.has(id)));
       setReadError(true);
+    } finally {
+      ids.forEach((id) => pendingReads.current.delete(id));
     }
   }
 
@@ -135,7 +137,7 @@ function NotificationsScreenBody({
         <EmptyActivity
           icon={Bell}
           title="아직 알림이 없어요"
-          hint="참가 신청과 모집에 새 소식이 생기면 알려드려요."
+          hint="참가 신청과 모집에 새 소식이 생기면 여기에 표시돼요."
         >
           <Button asChild><Link href="/home">경기 찾기</Link></Button>
         </EmptyActivity>

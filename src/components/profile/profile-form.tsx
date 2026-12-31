@@ -14,10 +14,12 @@ import { Button, ChoiceButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AppDataSource } from "@/lib/app-config";
 import { REGION_OPTIONS, SPORT_OPTIONS } from "@/lib/constants";
-import { DIRECT_CONTACT_OPTIONS } from "@/lib/contact";
-import { useCurrentProfile } from "@/lib/current-profile-context";
+import { DIRECT_CONTACT_OPTIONS, normalizeContactValue } from "@/lib/contact";
+import { ProfileLoadError } from "@/components/profile/profile-load-error";
+import { useCurrentProfileState } from "@/lib/current-profile-context";
 import { useDemoApp } from "@/lib/demo-state/provider";
 import { getUserFacingErrorMessage } from "@/lib/errors";
+import { validateProfile } from "@/lib/listing-validation";
 import type { DirectContactType, Profile, SportType } from "@/lib/types";
 
 type SaveProfileInput = {
@@ -46,7 +48,6 @@ function ProfileEditor({
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [resolvedProfile, setResolvedProfile] = useState(profile);
   const [nickname, setNickname] = useState(profile?.nickname ?? "");
   const [ageBand, setAgeBand] = useState<number>(profile?.age ?? 20);
   const [skillLevel, setSkillLevel] = useState<Profile["skill_level"]>(
@@ -81,7 +82,6 @@ function ProfileEditor({
     flashParam === "saved" ? "saved" : (localFlash ?? flash);
 
   useEffect(() => {
-    setResolvedProfile(profile);
     setNickname(profile?.nickname ?? "");
     setAgeBand(profile?.age ?? 20);
     setSkillLevel(profile?.skill_level ?? "mid");
@@ -103,25 +103,31 @@ function ProfileEditor({
       return;
     }
 
+    const draft: SaveProfileInput = {
+      nickname: nickname.trim(),
+      age: ageBand,
+      skill_level: skillLevel,
+      preferred_sport: preferredSport,
+      preferred_regions: [REGION_OPTIONS[0].label],
+      open_chat_link: openChatLink.trim(),
+      phone_number: phoneNumber.trim(),
+      default_contact_type: defaultContactType,
+    };
+    const validationError = validateProfile(draft);
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
     setError("");
     saveLockRef.current = true;
     setIsSaving(true);
 
     try {
-      const savedProfile = await onSaveProfile({
-        nickname: nickname.trim() || resolvedProfile?.nickname || "플레이어",
-        age: ageBand,
-        skill_level: skillLevel,
-        preferred_sport: preferredSport,
-        preferred_regions: [REGION_OPTIONS[0].label],
-        open_chat_link: openChatLink.trim(),
-        phone_number: phoneNumber.replace(/[^\d]/g, ""),
-        default_contact_type: defaultContactType,
+      await onSaveProfile({
+        ...draft,
+        phone_number: normalizeContactValue("phone", draft.phone_number),
       });
-
-      if (savedProfile) {
-        setResolvedProfile(savedProfile);
-      }
 
       if (returnTo) {
         router.push(returnTo);
@@ -150,9 +156,13 @@ function ProfileEditor({
   }
 
   return (
-    <div className="space-y-4 pb-4 text-[#092e27]">
+    <div className="space-y-4 pb-4 text-[#092e27]" onChange={() => setError("")}>
       <ScreenHeader href={returnTo ?? "/home"} ariaLabel={returnTo ? "이전 화면으로 돌아가기" : "홈으로 돌아가기"} />
-      {onReset ? <DemoIdentitySwitcher /> : null}
+      {onReset ? <DemoIdentitySwitcher /> : (
+        <p className="text-sm leading-5 text-[#50635d]">
+          지금은 이 브라우저에서만 프로필과 내 활동을 확인할 수 있어요. 쿠키를 지우면 다시 접근하기 어려워요.
+        </p>
+      )}
 
       <section className="surface-card space-y-5 rounded-[20px] p-4">
         <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight">
@@ -191,7 +201,7 @@ function ProfileEditor({
             <span className="text-sm font-medium text-[#50635d]">선택</span>
           </h2>
           <p className="mt-1.5 break-keep text-sm leading-5 text-[#50635d]">
-            자주 쓰는 연락처를 저장하면 모집할 때 자동으로 채워져요.
+            {onReset ? "미리보기에는 실제 연락처를 입력하지 마세요." : "자주 쓰는 연락처를 저장하면 모집할 때 자동으로 채워져요."}
           </p>
         </div>
         <fieldset>
@@ -213,7 +223,7 @@ function ProfileEditor({
           <Input
             value={openChatLink}
             onChange={(event) => setOpenChatLink(event.target.value)}
-            placeholder="https://open.kakao.com/..."
+            placeholder="https://open.kakao.com/o/..."
             inputMode="url"
             autoCapitalize="none"
             spellCheck={false}
@@ -223,7 +233,7 @@ function ProfileEditor({
           <span className="block text-sm font-bold">휴대폰 번호</span>
           <Input
             value={phoneNumber}
-            onChange={(event) => setPhoneNumber(event.target.value.replace(/[^\d]/g, ""))}
+            onChange={(event) => setPhoneNumber(event.target.value)}
             inputMode="tel"
             autoComplete="tel-national"
             placeholder="01012345678"
@@ -289,10 +299,20 @@ export function ProfileForm({
   flash?: "saved";
   dataSource?: AppDataSource;
 }) {
-  const shellProfile = useCurrentProfile();
+  const { profile: shellProfile, ready, failed } = useCurrentProfileState();
   const initialProfile = profile === undefined ? shellProfile : profile;
 
   if (dataSource === "supabase") {
+    if (profile === undefined && failed) return <ProfileLoadError />;
+    if (profile === undefined && !ready) {
+      return (
+        <div className="space-y-4">
+          <ScreenHeader href={returnTo ?? "/home"} />
+          <p role="status" className="surface-card rounded-2xl p-4 text-sm text-[#50635d]">프로필을 불러오고 있어요.</p>
+        </div>
+      );
+    }
+
     return (
       <ProfileEditor
         profile={initialProfile ?? null}

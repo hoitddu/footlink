@@ -40,7 +40,10 @@ export const getServerAuthUser = cache(async () => {
   const supabase = await createServerSupabaseClient();
   const {
     data: { user },
+    error,
   } = await supabase.auth.getUser();
-
+  if (error && error.name !== "AuthSessionMissingError" && !error.message.toLowerCase().includes("auth session missing")) {
+    throw error;
+  }
   return user;
 });

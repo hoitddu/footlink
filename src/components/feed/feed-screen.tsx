@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { Bell, ChevronDown, LocateFixed, MapPin, RefreshCw } from "lucide-react";
 
 import { Wordmark } from "@/components/app/wordmark";
@@ -21,7 +21,7 @@ const sortOptions: Record<FeedSort, string> = {
   recommended: "추천순",
   time: "시작 임박순",
   fee: "참가비 낮은순",
-  distance: "이동시간순",
+  distance: "거리순",
   closing: "남은 자리 적은순",
 };
 
@@ -33,11 +33,31 @@ function publicQuery(context: FeedContext) {
 }
 
 function FeedScreenView({
-  initialContext, initialReferenceNow: now, source, demo = false,
+  initialContext, initialReferenceNow, source, demo = false,
 }: FeedProps & { source: FeedDataSource; demo?: boolean }) {
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
   const [context, setContext] = useState(initialContext);
+  const [clock, setClock] = useState(initialReferenceNow);
+  const now = Math.max(clock, initialReferenceNow);
+  useEffect(() => {
+    let lastUpdate = Date.now();
+    function tick() {
+      if (document.hidden) return;
+      const current = Date.now();
+      if (kstDateId(current) !== kstDateId(lastUpdate) || current - lastUpdate > 90_000) {
+        startRefresh(() => router.refresh());
+      }
+      setClock(current);
+      lastUpdate = current;
+    }
+    const timer = window.setInterval(tick, 30_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [router]);
   const [position, setPosition] = useState<{ lat: number; lng: number }>();
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState(false);
@@ -46,11 +66,21 @@ function FeedScreenView({
   const date = context.selectedDateFrom;
   const outsideWeek = Boolean(date && (date < first || date > last));
   const hasPosition = Boolean(position || (context.lat !== undefined && context.lng !== undefined));
-  const filtered = context.sport !== "all" || Boolean(date) || context.window !== "all";
+  const filtered = Boolean(context.evening) || context.sport !== "all" || Boolean(date) || context.window !== "all";
   const items = useMemo(
     () => getFeedMatches(source, { ...context, ...position }, context.sort, now),
     [source, context, position, now],
   );
+  const counts = useMemo(() => {
+    const week = getFeedMatches(source, { ...context, window: "all", selectedDateFrom: undefined }, "time", now);
+    const days = new Map<string, number>();
+    for (const match of week) {
+      const id = kstDateId(Date.parse(match.start_at));
+      days.set(id, (days.get(id) ?? 0) + 1);
+    }
+    return days;
+  }, [source, context, now]);
+  const available = date && !items.length ? counts.keys().next().value : undefined;
   const query = publicQuery(context);
 
   function apply(next: Partial<FeedContext>) {
@@ -62,6 +92,7 @@ function FeedScreenView({
   function selectDate(id?: string, clearSport = false) {
     apply({
       sport: clearSport ? "all" : context.sport,
+      evening: clearSport ? false : context.evening,
       window: "all",
       selectedDateFrom: id,
       selectedDateTo: id,
@@ -126,15 +157,19 @@ function FeedScreenView({
             >{label}</button>
           ))}
         </div>
-        <DateFilterBar referenceNow={now} selected={date} onSelect={selectDate} />
+        <DateFilterBar counts={counts} referenceNow={now} selected={date} onSelect={selectDate} />
       </div>
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <p role="status" className="font-bold text-[#092e27]">모집 중 {items.length}건</p>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-1">
+        <p role="status" className="text-[15px] font-bold text-[#092e27]">모집 중 {items.length}건</p>
+        <button type="button" aria-pressed={Boolean(context.evening)} onClick={() => apply({ evening: !context.evening })}
+          className="ml-auto min-h-11 rounded-xl px-2 text-sm font-semibold text-[#42584e] aria-pressed:bg-[#d8efdf] aria-pressed:text-[#105340]">
+          18시 이후
+        </button>
         <div className="relative flex min-h-11 items-center">
           <select
             aria-label="경기 정렬" value={context.sort}
             onChange={(event) => apply({ sort: event.currentTarget.value as FeedSort })}
-            className="min-h-11 appearance-none bg-transparent pr-5 text-right text-[15px] font-semibold text-[#42584e]"
+            className="min-h-11 appearance-none bg-transparent pr-5 text-right text-sm font-semibold text-[#42584e]"
           >
             {Object.entries(sortOptions).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
@@ -144,7 +179,7 @@ function FeedScreenView({
       {context.sort === "distance" && (
         <div className="mb-3 rounded-2xl bg-[#e6efea] px-3 py-1.5 text-sm text-[#204c3e]">
           <div className="flex flex-wrap items-center justify-between gap-x-1">
-            <span>{hasPosition ? "내 위치" : "수원시청"} 기준 · 예상 이동시간순</span>
+            <span>{hasPosition ? "내 위치" : "수원시청"} 기준 · 직선거리순</span>
             <button type="button" onClick={toggleLocation} disabled={locating} className="inline-flex min-h-11 items-center gap-1 font-bold">
               <LocateFixed size={16} />{locating ? "확인 중" : hasPosition ? "위치 사용 끄기" : "내 위치 사용"}
             </button>
@@ -155,9 +190,14 @@ function FeedScreenView({
       {outsideWeek && <p className="mb-3 text-sm text-[#50635d]">오늘부터 7일 이내의 경기만 볼 수 있어요.</p>}
       <div aria-busy={refreshing} className={cn("mt-1 space-y-3", refreshing && "opacity-70")}>
         {items.length ? items.map((match) => (
-          <MatchCard key={match.id} match={match} showDate={!date} hasPosition={hasPosition} detailHref={`/match/${match.id}?${query}`} />
+          <MatchCard key={match.id} match={match} showDate={!date} hasPosition={hasPosition || context.sort === "distance"} detailHref={`/match/${match.id}?${query}`} />
         )) : (
-          <FeedEmpty filtered={filtered} onClear={() => selectDate(undefined, true)} />
+          <FeedEmpty filtered={filtered} onClear={() => selectDate(undefined, true)}
+            suggestion={available ? {
+              label: `${Number(available.slice(5, 7))}월 ${Number(available.slice(8))}일 경기 ${counts.get(available)}건 보기`,
+              select: () => selectDate(available),
+            } : undefined}
+          />
         )}
       </div>
     </div>

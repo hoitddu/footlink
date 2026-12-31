@@ -2,7 +2,7 @@
 
 import type { DemoAppState } from "@/lib/types";
 
-const STORAGE_KEY = "footlink:activity-snapshot";
+let revision = 0;
 const DEFAULT_MAX_AGE_MS = 15_000;
 
 type SnapshotEnvelope = {
@@ -17,50 +17,15 @@ function isFresh(envelope: SnapshotEnvelope | null, maxAgeMs: number) {
   return Boolean(envelope && Date.now() - envelope.cachedAt <= maxAgeMs);
 }
 
-function readPersistedEnvelope() {
-  if (typeof window === "undefined") {
-    return null;
-  }
-
-  try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY);
-
-    if (!raw) {
-      return null;
-    }
-
-    const parsed = JSON.parse(raw) as SnapshotEnvelope;
-
-    if (!parsed?.snapshot || typeof parsed.cachedAt !== "number") {
-      return null;
-    }
-
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-function persistEnvelope(envelope: SnapshotEnvelope) {
-  if (typeof window === "undefined") {
-    return;
-  }
-
-  try {
-    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(envelope));
-  } catch {
-    // Best-effort cache only.
-  }
-}
-
 function writeEnvelope(snapshot: DemoAppState) {
   const envelope = {
     snapshot,
     cachedAt: Date.now(),
   };
 
-  memoryEnvelope = envelope;
-  persistEnvelope(envelope);
+  memoryEnvelope = snapshot.participationRequests.some((request) => request.accepted_contact_link)
+    ? null : envelope;
+  revision++;
 
   return snapshot;
 }
@@ -68,13 +33,6 @@ function writeEnvelope(snapshot: DemoAppState) {
 export function getCachedActivitySnapshot(maxAgeMs = DEFAULT_MAX_AGE_MS) {
   if (isFresh(memoryEnvelope, maxAgeMs)) {
     return memoryEnvelope?.snapshot ?? null;
-  }
-
-  const persisted = readPersistedEnvelope();
-
-  if (isFresh(persisted, maxAgeMs)) {
-    memoryEnvelope = persisted;
-    return persisted?.snapshot ?? null;
   }
 
   return null;
@@ -97,6 +55,7 @@ export async function fetchActivitySnapshot({
     return inFlightSnapshotPromise;
   }
 
+  const sequence = ++revision;
   const request = fetch(`/api/activity-snapshot${force ? "?force=1" : ""}`, {
     cache: "no-store",
   })
@@ -106,7 +65,7 @@ export async function fetchActivitySnapshot({
       }
 
       const snapshot = (await response.json()) as DemoAppState;
-      return writeEnvelope(snapshot);
+      return sequence === revision ? writeEnvelope(snapshot) : memoryEnvelope?.snapshot ?? snapshot;
     });
 
   if (force) {

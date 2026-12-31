@@ -56,6 +56,10 @@ test("sport selection persists on reload and GPS is not included in links", asyn
   await page.getByRole("link", { name: "경기 찾기" }).click();
   await page.getByRole("article").filter({ hasText: "영통 실내구장" }).click();
   await page.getByRole("button", { name: "참여 요청", exact: true }).click();
+  const review = page.getByRole("dialog", { name: "참여 내용 확인" });
+  await review.getByRole("button", { name: "취소" }).click();
+  await page.getByRole("button", { name: "참여 요청", exact: true }).click();
+  await review.getByRole("button", { name: "참여 요청 보내기" }).click();
   await expect(page.getByText("참여 요청을 전송했어요")).toBeVisible();
 });
 
@@ -67,6 +71,54 @@ test("organizer can enter a Suwon venue and see the demo listing", async ({ page
   await page.getByLabel("경기장 주소").fill("경기도 수원시 테스트로");
   await page.getByRole("button", { name: "직접 입력한 장소 선택" }).click();
   await page.getByRole("button", { name: "용병 모집하기" }).click();
+  const review = page.getByRole("dialog", { name: "모집 내용 확인" });
+  await review.getByRole("button", { name: "수정하기" }).click();
+  await page.getByRole("button", { name: "용병 모집하기" }).click();
+  await review.getByRole("button", { name: "모집 글 올리기" }).click();
   await expect(page).toHaveURL(/activity\?tab=listings/);
   await expect(page.getByRole("article").filter({ hasText: "테스트 풋살장" })).toBeVisible();
+});
+
+test("evening selection survives reload and empty dates point to a real fixture", async ({ page }) => {
+  await enterDemo(page);
+  const evening = page.getByRole("button", { name: "18시 이후" });
+  await evening.click();
+  await page.reload();
+  await expect(evening).toHaveAttribute("aria-pressed", "true");
+  await evening.click();
+  await page.getByRole("group", { name: "경기 날짜" }).getByRole("button").last().click();
+  await page.getByRole("button", { name: /월 .*일 경기 .*건 보기/ }).click();
+  await expect(page.getByRole("article").first()).toBeVisible();
+});
+
+test("manual sharing only includes a clean match URL", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "share", { value: undefined });
+    Object.defineProperty(navigator, "clipboard", { value: undefined });
+  });
+  await enterDemo(page);
+  await page.getByRole("article").first().click();
+  await page.getByRole("button", { name: /경기 공유하기/ }).click();
+  const link = await page.getByLabel("경기 링크").inputValue();
+  expect(link).toBe(origin + new URL(page.url()).pathname);
+});
+
+test("organizer reviews contact release, then separately confirms a place", async ({ page }) => {
+  await enterDemo(page);
+  await page.getByRole("link", { name: "프로필" }).click();
+  await page.getByRole("button", { name: /준서팀장/ }).click();
+  await expect(page.getByLabel("닉네임")).toHaveValue("준서팀장");
+  await page.getByRole("link", { name: "내 활동" }).click();
+  await page.getByRole("button", { name: /내 모집/ }).click();
+  const card = page.getByRole("article").filter({ hasText: "인계 풋살존" });
+  const share = card.getByRole("button", { name: "연락 공유" });
+  const dialog = page.getByRole("dialog");
+  await share.click();
+  await dialog.getByRole("button", { name: "돌아가기" }).click();
+  await share.click();
+  await dialog.getByRole("button", { name: "연락처 공유하기" }).click();
+  await expect(card.getByText("2자리", { exact: true })).toBeVisible();
+  await card.getByRole("button", { name: "자리 확정" }).click();
+  await dialog.getByRole("button", { name: "참가 확정하기" }).click();
+  await expect(card.getByText("1자리", { exact: true })).toBeVisible();
 });

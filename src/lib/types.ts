@@ -14,6 +14,7 @@ export type DemoNotificationKind =
   | "host_request_received"
   | "request_accepted"
   | "request_confirmed"
+  | "request_expired"
   | "request_rejected";
 export type SkillLevel = "beginner" | "low" | "mid" | "high";
 export type SportType = "futsal" | "soccer";
@@ -123,6 +124,7 @@ export interface FeedContext {
   window: FeedTimeWindow;
   radiusKm?: number;
   onlyLastSpot: boolean;
+  evening?: boolean;
   sort: FeedSort;
   regionSlug?: string;
   regionLabel: string;

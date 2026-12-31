@@ -80,7 +80,9 @@ export function mapMatchRequestRow(row: MatchRequestRowLike): ParticipationReque
     entry_channel: row.entry_channel ?? "request_only",
     status: row.status,
     host_note: row.host_note ?? undefined,
-    accepted_contact_link: row.accepted_contact_link ?? null,
+    accepted_contact_link: row.status === "accepted" || row.status === "confirmed"
+      ? row.accepted_contact_link ?? null
+      : null,
     created_at: row.created_at,
     decided_at: row.decided_at ?? undefined,
     updated_at: row.updated_at,

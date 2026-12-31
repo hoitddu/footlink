@@ -1,4 +1,4 @@
-import { getRegionLabel } from "@/lib/constants";
+import { getRegionLabel, REGION_OPTIONS } from "@/lib/constants";
 import { KST_DAY_MS, kstDateId, kstStartOfDay, kstWeekday, normalizeKstDate } from "@/lib/kst";
 import type { FeedContext, FeedDataSource, FeedPreset, Match, MatchWithMeta } from "@/lib/types";
 import {
@@ -67,6 +67,8 @@ function isMatchVisible(
   }
 
   const startAt = Date.parse(match.start_at);
+  if (!Number.isFinite(startAt) || startAt >= kstStartOfDay(referenceNow) + 7 * KST_DAY_MS) return false;
+  if (context.evening && startAt - kstStartOfDay(startAt) < 18 * 3_600_000) return false;
   return startAt > referenceNow && startAt >= bounds.start && startAt < bounds.endExclusive;
 }
 
@@ -189,7 +191,7 @@ function getRecommendedScore(
 ) {
   const timeScore = getTimePriorityScore(minutesUntilStart);
   const closingScore = getClosingPriorityScore(match.remaining_slots);
-  const travelScore = getTravelPriorityScore(travelMinutes);
+  const travelScore = hasVenueCoordinates(match) ? getTravelPriorityScore(travelMinutes) : 0;
   const feeScore = getFeePriorityScore(match.fee, minFee, maxFee);
 
   let bonus = 0;
@@ -202,11 +204,22 @@ function getRecommendedScore(
     bonus += 4;
   }
 
-  if (travelMinutes >= 50) {
+  if (hasVenueCoordinates(match) && travelMinutes >= 50) {
     bonus -= 6;
   }
 
   return Math.round(timeScore * 0.4 + closingScore * 0.3 + travelScore * 0.2 + feeScore * 0.1 + bonus);
+}
+
+// A manual address uses the regional fallback, not a measured venue location.
+export function hasVenueCoordinates(match: Match) {
+  return Number.isFinite(match.lat) && Number.isFinite(match.lng) && match.lat > 0 && match.lng > 0 &&
+    !REGION_OPTIONS.some((region) => region.lat === match.lat && region.lng === match.lng);
+}
+
+function compareDistance(left: MatchWithMeta, right: MatchWithMeta) {
+  const known = Number(hasVenueCoordinates(right)) - Number(hasVenueCoordinates(left));
+  return known || (hasVenueCoordinates(left) ? left.distanceKm - right.distanceKm : 0);
 }
 
 function sortMatches(matchesWithMeta: MatchWithMeta[], preset: FeedPreset) {
@@ -226,18 +239,14 @@ function sortMatches(matchesWithMeta: MatchWithMeta[], preset: FeedPreset) {
         return left.remaining_slots - right.remaining_slots;
       }
 
-      return getShortestTravelEstimate(left.distanceKm).minutes - getShortestTravelEstimate(right.distanceKm).minutes;
+      return compareDistance(left, right);
     });
   }
 
   if (preset === "distance") {
     return items.sort((left, right) => {
-      const leftTravel = getShortestTravelEstimate(left.distanceKm).minutes;
-      const rightTravel = getShortestTravelEstimate(right.distanceKm).minutes;
-
-      if (leftTravel !== rightTravel) {
-        return leftTravel - rightTravel;
-      }
+      const byDistance = compareDistance(left, right);
+      if (byDistance) return byDistance;
 
       if (left.minutesUntilStart !== right.minutesUntilStart) {
         return left.minutesUntilStart - right.minutesUntilStart;
@@ -257,7 +266,7 @@ function sortMatches(matchesWithMeta: MatchWithMeta[], preset: FeedPreset) {
         return left.minutesUntilStart - right.minutesUntilStart;
       }
 
-      return getShortestTravelEstimate(left.distanceKm).minutes - getShortestTravelEstimate(right.distanceKm).minutes;
+      return compareDistance(left, right);
     });
   }
 
@@ -271,7 +280,7 @@ function sortMatches(matchesWithMeta: MatchWithMeta[], preset: FeedPreset) {
         return left.minutesUntilStart - right.minutesUntilStart;
       }
 
-      return getShortestTravelEstimate(left.distanceKm).minutes - getShortestTravelEstimate(right.distanceKm).minutes;
+      return compareDistance(left, right);
     });
   }
 
@@ -284,7 +293,7 @@ function sortMatches(matchesWithMeta: MatchWithMeta[], preset: FeedPreset) {
       return left.remaining_slots - right.remaining_slots;
     }
 
-    return getShortestTravelEstimate(left.distanceKm).minutes - getShortestTravelEstimate(right.distanceKm).minutes;
+    return compareDistance(left, right);
   });
 }
 

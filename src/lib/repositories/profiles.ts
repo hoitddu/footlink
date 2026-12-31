@@ -4,7 +4,7 @@ import { createServerSupabaseClient, getServerAuthUser } from "@/lib/supabase/se
 import { normalizePhoneNumber } from "@/lib/contact";
 import { mapProfileRow } from "@/lib/supabase/mappers";
 import type { Profile, UpdateProfileInput } from "@/lib/types";
-import { PROFILE_APP_SELECT, type AppProfileRow } from "@/lib/supabase/selects";
+import { PROFILE_APP_SELECT, PROFILE_DETAIL_SELECT, type AppProfileRow, type DetailProfileRow } from "@/lib/supabase/selects";
 
 type ServerSupabaseClient = Awaited<ReturnType<typeof createServerSupabaseClient>>;
 
@@ -125,9 +125,9 @@ export async function listProfilesByIdsWithSupabase(
 
   const { data, error } = await supabase
     .from("profiles")
-    .select(PROFILE_APP_SELECT)
+    .select(PROFILE_DETAIL_SELECT)
     .in("id", profileIds)
-    .returns<AppProfileRow[]>();
+    .returns<DetailProfileRow[]>();
 
   if (error) {
     throw error;

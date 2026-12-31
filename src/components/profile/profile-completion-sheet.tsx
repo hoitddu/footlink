@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { saveProfile } from "@/components/profile/profile-save";
@@ -9,8 +9,9 @@ import { PlayerFields } from "@/components/profile/player-fields";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { REGION_OPTIONS } from "@/lib/constants";
 import { createAppError, getUserFacingErrorMessage } from "@/lib/errors";
+import { validateProfile } from "@/lib/listing-validation";
 import { isProfileComplete } from "@/lib/profiles";
-import type { EntryMode, Profile } from "@/lib/types";
+import type { EntryMode, Profile, UpdateProfileInput } from "@/lib/types";
 
 type ProfileCompletionSheetProps = {
   open: boolean;
@@ -25,8 +26,11 @@ type ProfileCompletionSheetProps = {
   onCompleted?: (profile: Profile) => void;
 };
 
-export function ProfileCompletionSheet({
-  open,
+export function ProfileCompletionSheet(props: ProfileCompletionSheetProps) {
+  return props.open ? <ProfileEditorSheet {...props} /> : null;
+}
+
+function ProfileEditorSheet({
   onOpenChange,
   profile,
   title = "참여 전에 기본 정보를 입력해 주세요",
@@ -44,34 +48,32 @@ export function ProfileCompletionSheet({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    setNickname(profile?.nickname ?? "");
-    setAgeBand(profile?.age ?? 20);
-    setSkillLevel(profile?.skill_level ?? "mid");
-    setError("");
-    setIsSaving(false);
-  }, [open, profile]);
+  const lock = useRef(false);
 
   async function handleSave() {
+    if (lock.current) return;
+    const draft: UpdateProfileInput = {
+      nickname: nickname.trim(),
+      age: ageBand,
+      preferred_mode: preferredMode ?? profile?.preferred_mode ?? "solo",
+      preferred_sport: profile?.preferred_sport,
+      preferred_regions: profile?.preferred_regions.length ? profile.preferred_regions : [regionLabel],
+      skill_level: skillLevel,
+      open_chat_link: profile?.open_chat_link ?? null,
+      phone_number: profile?.phone_number ?? null,
+      default_contact_type: profile?.default_contact_type ?? null,
+    };
+    const validationError = validateProfile(draft);
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+    lock.current = true;
     setError("");
     setIsSaving(true);
 
     try {
-      const savedProfile = await saveProfile({
-        nickname: nickname.trim() || profile?.nickname || "플레이어",
-        age: ageBand,
-        preferred_mode: preferredMode ?? profile?.preferred_mode ?? "solo",
-        preferred_sport: profile?.preferred_sport,
-        preferred_regions: profile?.preferred_regions.length ? profile.preferred_regions : [regionLabel],
-        skill_level: skillLevel,
-        open_chat_link: profile?.open_chat_link ?? null,
-        phone_number: profile?.phone_number ?? null,
-        default_contact_type: profile?.default_contact_type ?? null,
-      });
+      const savedProfile = await saveProfile(draft);
 
       if (!isProfileComplete(savedProfile)) {
         throw createAppError("PROFILE_SAVE_INCOMPLETE");
@@ -86,12 +88,13 @@ export function ProfileCompletionSheet({
     } catch (saveError) {
       setError(getUserFacingErrorMessage(saveError, "프로필을 저장하지 못했습니다."));
     } finally {
+      lock.current = false;
       setIsSaving(false);
     }
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open onOpenChange={(next) => { if (!lock.current) onOpenChange(next); }}>
       <SheetContent>
         <div className="space-y-5">
           <div className="space-y-2">
@@ -103,7 +106,7 @@ export function ProfileCompletionSheet({
             </SheetDescription>
           </div>
 
-          <div className="space-y-5">
+          <div className="space-y-5" onChange={() => setError("")}>
             <PlayerFields
               nickname={nickname}
               setNickname={setNickname}
@@ -119,6 +122,9 @@ export function ProfileCompletionSheet({
               </p>
             ) : null}
 
+            <p className="text-sm leading-5 text-[#50635d]">
+              프로필과 내 활동은 같은 브라우저에서 확인하세요. 쿠키를 지우면 다시 접근하기 어려워요.
+            </p>
             <Button className="w-full" size="lg" type="button" disabled={isSaving} onClick={handleSave}>
               {isSaving ? "저장 중..." : confirmLabel}
             </Button>

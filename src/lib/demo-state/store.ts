@@ -125,8 +125,19 @@ function closeOpenRequests(state: DemoAppState, matchId: string, keptRequestId: 
       return request;
     }
 
+    const match = state.matches.find((item) => item.id === matchId);
+    pushNotification(state, {
+      profile_id: request.requester_profile_id,
+      kind: "request_expired",
+      title: "참가 신청이 종료됐어요",
+      body: `${match?.title ?? "경기"} 모집이 끝나 자리가 확정되지 않았어요.`,
+      href: `/activity?tab=requests&highlight=${request.id}`,
+      related_match_id: matchId,
+      related_request_id: request.id,
+    });
     return {
       ...request,
+      accepted_contact_link: null,
       status: "expired",
       decided_at: now,
       updated_at: now,

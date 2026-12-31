@@ -2,8 +2,7 @@
 
 import { CalendarDays, MapPin, Search, UsersRound } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 
 import { cancelMatchAction } from "@/app/actions/matches";
 import {
@@ -14,9 +13,11 @@ import {
   withdrawParticipationAction,
 } from "@/app/actions/requests";
 import { ActivityFilterButton, EmptyActivity } from "@/components/activity/activity-controls";
+import { ActivityDecision, describeDecision, type ActivityAction } from "@/components/activity/activity-decision";
 import { DemoIdentitySwitcher } from "@/components/app/demo-identity-switcher";
 import { FlashBanner } from "@/components/app/flash-banner";
 import { ScreenHeader } from "@/components/app/screen-header";
+import { ShareMatch } from "@/components/app/share-match";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { AppDataSource } from "@/lib/app-config";
@@ -33,12 +34,14 @@ import {
   formatSportType,
   formatStartAt,
   formatTimeRange,
+  getMatchEndDate,
 } from "@/lib/utils";
+import { kstDateId } from "@/lib/kst";
+import { buildContactActions, resolveContactType } from "@/lib/contact";
 import { useDemoApp } from "@/lib/demo-state/provider";
 import {
   getHostedMatches,
   getInboundRequestsForMatch,
-  getParticipationContactActions,
   getMyParticipationRequests,
   getParticipationStatusLabel,
   getParticipationStatusTone,
@@ -58,10 +61,16 @@ type ActivityFlash =
   | "withdrawn"
   | "cleared"
   | "deleted";
-type PendingActivityAction = {
-  targetId: string;
-  kind: "withdraw" | "accept" | "confirm" | "reject" | "delete" | "dismiss";
-} | null;
+type PendingActivityAction = ActivityAction | null;
+
+const actionResults = {
+  accept: "연락처를 공유했어요. 대화 후 자리를 확정해 주세요.",
+  confirm: "참가를 확정하고 남은 자리를 반영했어요.",
+  reject: "신청을 거절했어요.",
+  withdraw: "참가 신청을 취소했어요.",
+  dismiss: "내 활동에서 기록을 삭제했어요.",
+  delete: "모집을 마감했어요.",
+};
 
 function isOpenRequest(request: ParticipationRequest) {
   return ["pending", "accepted", "confirmed"].includes(request.status);
@@ -72,6 +81,8 @@ function isDismissibleRequest(request: ParticipationRequest) {
 }
 
 function MatchInfo({ match }: { match: Match }) {
+  const endTime = getMatchEndDate(match.start_at, match.duration_minutes);
+  const overnight = kstDateId(Date.parse(match.start_at)) !== kstDateId(endTime.getTime());
   const date = new Intl.DateTimeFormat("ko-KR", {
     timeZone: "Asia/Seoul",
     month: "numeric",
@@ -85,6 +96,7 @@ function MatchInfo({ match }: { match: Match }) {
         <CalendarDays aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
         <time dateTime={match.start_at} className="font-semibold tabular-nums text-[#092e27]">
           {date} {formatTimeRange(match.start_at, match.duration_minutes)}
+          {overnight && " (다음 날 종료)"}
         </time>
       </div>
       {match.address ? (
@@ -98,18 +110,15 @@ function MatchInfo({ match }: { match: Match }) {
 }
 
 function ActivityLoadingState({
-  flash,
   loadError,
   onRetry,
 }: {
-  flash?: ActivityFlash;
   loadError: string;
   onRetry: () => void;
 }) {
   return (
     <div className="space-y-4">
       <ScreenHeader />
-      <FlashBanner flash={flash} placement="cta" durationMs={2800} />
       {loadError ? (
         <section className="surface-card rounded-[20px] p-6 text-center">
           <p role="alert" className="mb-4 text-sm font-semibold text-[#823628]">
@@ -144,11 +153,21 @@ function MyJoinCard({
   withdrawPending: boolean;
 }) {
   const host = getProfileById(state, request.host_profile_id);
-  const contactActions = getParticipationContactActions(state, request);
   const canWithdraw = request.status === "pending";
+  const confirmed = request.status === "confirmed";
+  const shared = request.status === "accepted" || confirmed;
+  // Only a contact explicitly released for this request may be used.
+  const value = shared && (match.status === "open" || match.status === "matched")
+    ? request.accepted_contact_link
+    : null;
+  const contactActions = value
+    ? buildContactActions(resolveContactType(request.entry_channel, value), value)
+    : [];
+  const status = confirmed ? "참가 확정" : shared ? "연락처 공유 · 확정 대기" : "모집자 확인 대기";
 
   return (
     <article
+      data-activity-highlight={highlighted || undefined}
       className={cn(
         "surface-card rounded-[20px] p-4 transition",
         highlighted && "ring-2 ring-[#579657]",
@@ -156,7 +175,7 @@ function MyJoinCard({
     >
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={getParticipationStatusTone(request.status)}>
-          {getParticipationStatusLabel(request.status)}
+          {status}
         </Badge>
         <span className="text-sm font-medium text-[#50635d]">
           {formatSportType(match.sport_type ?? "futsal")}
@@ -172,9 +191,13 @@ function MyJoinCard({
       <p className="mt-3 border-t border-[#e4ebe8] pt-3 text-sm text-[#50635d] wrap-anywhere">
         모집자 {host?.nickname ?? "미등록"} · {getParticipationSummary(request)}
       </p>
-      {request.status === "accepted" ? (
+      {shared && !contactActions.length ? (
+        <p className="mt-2 text-sm leading-6 break-keep text-[#823628]">
+          공유된 연락처를 확인할 수 없어요. 내 활동을 다시 불러와 주세요.
+        </p>
+      ) : request.status === "accepted" ? (
         <p className="mt-2 text-sm font-semibold leading-6 break-keep text-[#225b46]">
-          모집자와 연락해 주세요. 모집자가 자리를 확정하면 알려드려요.
+          모집자와 연락해 주세요. 모집자가 자리를 확정해야 참가할 수 있어요.
         </p>
       ) : null}
 
@@ -190,12 +213,15 @@ function MyJoinCard({
             <Button
               key={action.kind}
               asChild
-              className="min-h-11 flex-1 px-2"
+              className="min-h-12 flex-1 px-2"
               size="sm"
               variant="secondary"
             >
               <a
                 href={action.href}
+                onClick={(event) => {
+                  if (Date.parse(match.start_at) <= Date.now()) event.preventDefault();
+                }}
                 rel={action.href.startsWith("http") ? "noreferrer" : undefined}
                 target={action.href.startsWith("http") ? "_blank" : undefined}
               >
@@ -238,6 +264,7 @@ function ClosedRequestRow({
 }) {
   return (
     <article
+      data-activity-highlight={highlighted || undefined}
       className={cn(
         "surface-subcard rounded-[1rem] px-4 py-3.5 transition",
         highlighted && "ring-2 ring-[#579657]",
@@ -310,12 +337,15 @@ function PendingRequestRow({
             </p>
           ) : null}
         </div>
-        <Badge variant="soon" className="shrink-0">요청</Badge>
+        <Badge variant="soon" className="shrink-0">확인 대기</Badge>
       </div>
 
+      {disabled && !pendingAction ? (
+        <p className="mt-2 text-sm text-[#823628]">신청 인원보다 남은 자리가 적어요.</p>
+      ) : null}
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
-          className="min-h-11 flex-1 px-2"
+          className="min-h-12 flex-1 px-2"
           size="sm"
           type="button"
           onClick={onAccept}
@@ -327,12 +357,12 @@ function PendingRequestRow({
             : "\uC5F0\uB77D \uACF5\uC720"}
         </Button>
         <Button
-          className="min-h-11 flex-1 px-2"
+          className="min-h-12 flex-1 px-2"
           size="sm"
           type="button"
           variant="secondary"
           onClick={onReject}
-          disabled={disabled}
+          disabled={Boolean(pendingAction)}
         >
           {pendingAction?.targetId === request.id &&
           pendingAction.kind === "reject"
@@ -349,6 +379,7 @@ function ConnectedRequestRow({
   requesterName,
   requesterMeta,
   pendingAction,
+  canConfirm,
   onConfirm,
   onReject,
 }: {
@@ -356,13 +387,11 @@ function ConnectedRequestRow({
   requesterName: string;
   requesterMeta: string | null;
   pendingAction: PendingActivityAction;
+  canConfirm: boolean;
   onConfirm: () => void;
   onReject: () => void;
 }) {
-  const statusLabel =
-    request.status === "confirmed"
-      ? "\uD655\uC815\uB428"
-      : "\uC5F0\uB77D \uACF5\uC720\uB428";
+  const statusLabel = request.status === "confirmed" ? "참가 확정" : "확정 대기";
   const confirmPending =
     pendingAction?.targetId === request.id && pendingAction.kind === "confirm";
   const rejectPending =
@@ -385,19 +414,22 @@ function ConnectedRequestRow({
         </Badge>
       </div>
 
+      {request.status === "accepted" && !canConfirm ? (
+        <p className="mt-2 text-sm text-[#823628]">신청 인원보다 남은 자리가 적어요.</p>
+      ) : null}
       {request.status === "accepted" ? (
         <div className="mt-3 flex flex-wrap gap-2">
           <Button
-            className="min-h-11 flex-1 px-2"
+            className="min-h-12 flex-1 px-2"
             size="sm"
             type="button"
             onClick={onConfirm}
-            disabled={actionDisabled}
+            disabled={actionDisabled || !canConfirm}
           >
             {confirmPending ? "\uC790\uB9AC \uD655\uC815 \uC911..." : "\uC790\uB9AC \uD655\uC815"}
           </Button>
           <Button
-            className="min-h-11 flex-1 px-2"
+            className="min-h-12 flex-1 px-2"
             size="sm"
             type="button"
             variant="secondary"
@@ -446,11 +478,12 @@ function HostSpotCard({
   );
   const deletePending =
     pendingAction?.targetId === match.id && pendingAction.kind === "delete";
-  const canDelete = connectedRequests.length === 0 && match.status === "open";
+  const canDelete = acceptedRequests.length === 0 && match.status === "open";
   const isRecruitmentClosed = match.status !== "open";
 
   return (
     <article
+      data-activity-highlight={highlighted || undefined}
       className={cn(
         "surface-card rounded-[20px] p-4 transition",
         highlighted && "ring-2 ring-[#579657]",
@@ -480,6 +513,11 @@ function HostSpotCard({
         {match.title}
       </h2>
       <MatchInfo match={match} />
+      {!isRecruitmentClosed && match.remaining_slots > 0 ? (
+        <div className="mt-3">
+          <ShareMatch matchId={match.id} title={match.title} />
+        </div>
+      ) : null}
 
       {requests.length > 0 ? (
         <dl className="mt-4 grid grid-cols-4 divide-x divide-[#dbe4df] border-y border-[#e4ebe8] py-3 text-center">
@@ -518,11 +556,11 @@ function HostSpotCard({
               <PendingRequestRow
                 key={request.id}
                 request={request}
-                requesterName={requester?.nickname ?? "\uCC38\uC5EC\uC790"}
+                requesterName={requester?.nickname ?? "참가자"}
                 requesterMeta={requesterMeta}
                 pendingAction={pendingAction}
                 disabled={
-                  Boolean(pendingAction) ||
+                  Boolean(pendingAction) || isRecruitmentClosed ||
                   match.remaining_slots < request.requested_count
                 }
                 onAccept={() => onAccept(request.id)}
@@ -557,9 +595,10 @@ function HostSpotCard({
               <ConnectedRequestRow
                 key={request.id}
                 request={request}
-                requesterName={requester?.nickname ?? "\uCC38\uC5EC\uC790"}
+                requesterName={requester?.nickname ?? "참가자"}
                 requesterMeta={requesterMeta}
                 pendingAction={pendingAction}
+                canConfirm={!isRecruitmentClosed && match.remaining_slots >= request.requested_count}
                 onConfirm={() => onConfirm(request.id)}
                 onReject={() => onReject(request.id)}
               />
@@ -596,250 +635,122 @@ function ActivityScreenBody({
   onDelete: (matchId: string) => Promise<void>;
   showDemoIdentitySwitcher: boolean;
 }) {
-  const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState<ActivityTab>(initialTab);
+  const [review, setReview] = useState<PendingActivityAction>(null);
+  const [pendingAction, setPendingAction] = useState<PendingActivityAction>(null);
   const [error, setError] = useState("");
-  const [pendingAction, setPendingAction] =
-    useState<PendingActivityAction>(null);
-  const [localFlash, setLocalFlash] = useState<ActivityFlash | undefined>(
-    undefined,
-  );
-  const [localFlashAt, setLocalFlashAt] = useState<string | undefined>(
-    undefined,
-  );
-  const [localHighlight, setLocalHighlight] = useState<string | undefined>(
-    highlight,
-  );
-  const flashParam = searchParams.get("flash");
-  const flashAt = searchParams.get("flashAt");
-  const resolvedFlash =
-    localFlash ??
-    ((flashParam &&
-    [
-      "created",
-      "requested",
-      "accepted",
-      "confirmed",
-      "rejected",
-      "withdrawn",
-      "cleared",
-      "deleted",
-    ].includes(flashParam)
-      ? flashParam
-      : flash) as ActivityFlash | undefined);
-  const resolvedHighlight = localHighlight ?? highlight;
-
-  const myRequests = useMemo(() => getMyParticipationRequests(state), [state]);
-  const hostedMatches = useMemo(() => getHostedMatches(state), [state]);
-  const openRequests = useMemo(
-    () => myRequests.filter(isOpenRequest),
-    [myRequests],
-  );
-  const closedRequests = useMemo(
-    () => myRequests.filter((request) => !isOpenRequest(request)),
-    [myRequests],
-  );
-  const dismissibleClosedRequests = useMemo(
-    () => closedRequests.filter(isDismissibleRequest),
-    [closedRequests],
-  );
+  const [feedback, setFeedback] = useState<ActivityAction | null>(null);
+  const [resolvedHighlight, setHighlight] = useState(highlight);
+  const inFlight = useRef(false);
+  const activity = useRef<HTMLDivElement>(null);
+  const [clockVersion, setClockVersion] = useState(0);
+  const decision = review ? describeDecision(state, review) : null;
+  const myRequests = getMyParticipationRequests(state);
+  const hostedMatches = getHostedMatches(state);
+  const openRequests = myRequests.filter(isOpenRequest);
+  const dismissibleClosedRequests = myRequests.filter(isDismissibleRequest);
 
   useEffect(() => {
     setActiveTab(initialTab);
-  }, [initialTab]);
+    setHighlight(highlight);
+  }, [initialTab, highlight]);
 
-  function replaceActivityQuery(next: Record<string, string | undefined>) {
-    const params = new URLSearchParams();
+  useEffect(() => {
+    if (!highlight) return;
+    activity.current?.querySelector("[data-activity-highlight]")?.scrollIntoView({ block: "nearest" });
+  }, [highlight, initialTab]);
 
-    Object.entries(next).forEach(([key, value]) => {
-      if (!value) {
-        return;
-      }
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = window.setTimeout(() => setFeedback(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
 
-      params.set(key, value);
-    });
+  // Remove expired listings and contact links even if the tab stays open.
+  useEffect(() => {
+    const now = Date.now();
+    const nextStart = state.matches.reduce((next, match) => {
+      const start = Date.parse(match.start_at);
+      return start > now && start < next ? start : next;
+    }, Infinity);
+    if (!Number.isFinite(nextStart)) return;
+    const tick = () => setClockVersion((previous) => previous + 1);
+    const timer = window.setTimeout(tick, Math.min(nextStart - now + 1, 2_147_483_647));
+    window.addEventListener("focus", tick);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", tick);
+    };
+  }, [state.matches, clockVersion]);
 
-    const query = params.toString();
-
-    if (typeof window !== "undefined") {
-      window.history.replaceState(
-        null,
-        "",
-        query ? `/activity?${query}` : "/activity",
-      );
-    }
-
-    setLocalFlash(next.flash as ActivityFlash | undefined);
-    setLocalFlashAt(String(Date.now()));
-    setLocalHighlight(next.highlight);
+  function updateActivity(tab: ActivityTab, nextHighlight?: string) {
+    setActiveTab(tab);
+    setHighlight(nextHighlight);
+    const params = new URLSearchParams({ tab });
+    if (nextHighlight) params.set("highlight", nextHighlight);
+    window.history.replaceState(null, "", `/activity?${params}`);
   }
 
-  function handleTabChange(nextTab: ActivityTab) {
-    setActiveTab(nextTab);
-
-    if (typeof window !== "undefined") {
-      window.history.replaceState(null, "", `/activity?tab=${nextTab}`);
-    }
+  function handleTabChange(tab: ActivityTab) {
+    setFeedback(null);
+    updateActivity(tab);
   }
 
-  async function handleWithdraw(requestId: string) {
+  function ask(action: ActivityAction) {
+    if (inFlight.current) return;
     setError("");
-    setPendingAction({ targetId: requestId, kind: "withdraw" });
-
-    try {
-      await onWithdraw(requestId);
-      setActiveTab("requests");
-      replaceActivityQuery({
-        tab: "requests",
-        highlight: requestId,
-        flash: "withdrawn",
-      });
-    } catch (withdrawError) {
-      setError(
-        getUserFacingErrorMessage(
-          withdrawError,
-          "\uC694\uCCAD\uC744 \uCDE8\uC18C\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.",
-        ),
-      );
-    } finally {
-      setPendingAction(null);
-    }
+    setFeedback(null);
+    setReview(action);
   }
 
-  async function handleAccept(requestId: string, matchId: string) {
-    setError("");
-    setPendingAction({ targetId: requestId, kind: "accept" });
-
-    try {
-      await onAccept(requestId);
-      setActiveTab("listings");
-      replaceActivityQuery({
-        tab: "listings",
-        highlight: matchId,
-        flash: "accepted",
-      });
-    } catch (acceptError) {
-      setError(
-        getUserFacingErrorMessage(
-          acceptError,
-          "\uCC38\uC5EC \uC694\uCCAD\uC744 \uC218\uB77D\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.",
-        ),
-      );
-    } finally {
-      setPendingAction(null);
-    }
-  }
-
-  async function handleConfirm(requestId: string, matchId: string) {
-    setError("");
-    setPendingAction({ targetId: requestId, kind: "confirm" });
-
-    try {
-      await onConfirm(requestId);
-      setActiveTab("listings");
-      replaceActivityQuery({
-        tab: "listings",
-        highlight: matchId,
-        flash: "confirmed",
-      });
-    } catch (confirmError) {
-      setError(
-        getUserFacingErrorMessage(
-          confirmError,
-          "\uCD5C\uC885 \uD655\uC815\uC744 \uCC98\uB9AC\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.",
-        ),
-      );
-    } finally {
-      setPendingAction(null);
-    }
-  }
-
-  async function handleReject(requestId: string, matchId: string) {
-    setError("");
-    setPendingAction({ targetId: requestId, kind: "reject" });
-
-    try {
-      await onReject(requestId);
-      setActiveTab("listings");
-      replaceActivityQuery({
-        tab: "listings",
-        highlight: matchId,
-        flash: "rejected",
-      });
-    } catch (rejectError) {
-      setError(
-        getUserFacingErrorMessage(
-          rejectError,
-          "\uCC38\uC5EC \uC694\uCCAD\uC744 \uAC70\uC808\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.",
-        ),
-      );
-    } finally {
-      setPendingAction(null);
-    }
-  }
-
-  async function handleDelete(matchId: string) {
-    if (
-      !window.confirm(
-        "\uC774 \uBAA8\uC9D1\uC744 \uB9C8\uAC10\uD560\uAE4C\uC694? \uB300\uAE30 \uC911\uC778 \uC694\uCCAD\uB3C4 \uD568\uAED8 \uC885\uB8CC\uB429\uB2C8\uB2E4.",
-      )
-    ) {
+  async function submitDecision() {
+    if (!review || !decision || inFlight.current || error) return;
+    if (review.kind !== "dismiss" && Date.parse(decision.startAt) <= Date.now()) {
+      setError("이미 시작한 경기예요. 내 활동을 다시 불러와 주세요.");
       return;
     }
-
-    setError("");
-    setPendingAction({ targetId: matchId, kind: "delete" });
-
+    const handlers = {
+      accept: onAccept,
+      confirm: onConfirm,
+      reject: onReject,
+      withdraw: onWithdraw,
+      delete: onDelete,
+      dismiss: onDismiss,
+    };
+    const { kind, targetId } = review;
+    inFlight.current = true;
+    setPendingAction(review);
     try {
-      await onDelete(matchId);
-      setActiveTab("listings");
-      replaceActivityQuery({
-        tab: "listings",
-        flash: "deleted",
-      });
-    } catch (deleteError) {
-      setError(
-        getUserFacingErrorMessage(
-          deleteError,
-          "\uBAA8\uC9D1\uC744 \uB9C8\uAC10\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.",
-        ),
-      );
+      await handlers[kind](targetId);
+      setFeedback(review);
+      setReview(null);
+      if (kind === "dismiss" || kind === "withdraw") {
+        updateActivity("requests", kind === "withdraw" ? targetId : undefined);
+      } else {
+        updateActivity("listings", kind !== "delete" ? decision.matchId : undefined);
+      }
+    } catch (actionError) {
+      setError(getUserFacingErrorMessage(
+        actionError,
+        "처리 결과를 확인하지 못했어요. 다시 시도하기 전에 내 활동을 새로 불러와 주세요.",
+      ));
     } finally {
-      setPendingAction(null);
-    }
-  }
-
-  async function handleDismiss(requestId: string) {
-    setError("");
-    setPendingAction({ targetId: requestId, kind: "dismiss" });
-
-    try {
-      await onDismiss(requestId);
-      setActiveTab("requests");
-      replaceActivityQuery({
-        tab: "requests",
-        flash: "cleared",
-      });
-    } catch (dismissError) {
-      setError(
-        getUserFacingErrorMessage(
-          dismissError,
-          "\uCC38\uC5EC \uC694\uCCAD \uAE30\uB85D\uC744 \uC0AD\uC81C\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.",
-        ),
-      );
-    } finally {
+      inFlight.current = false;
       setPendingAction(null);
     }
   }
 
   return (
-    <div className="space-y-4">
+    <div ref={activity} className="space-y-4">
       <ScreenHeader />
-
-      {error ? (
-        <p role="alert" className="rounded-2xl bg-[#fbe9df] px-4 py-3 text-sm font-semibold text-[#823628]">
-          {error}
-        </p>
+      {review ? (
+        <ActivityDecision
+          decision={decision}
+          pending={Boolean(pendingAction)}
+          error={error}
+          onCancel={() => setReview(null)}
+          onConfirm={() => void submitDecision()}
+        />
       ) : null}
 
       {showDemoIdentitySwitcher ? (
@@ -852,12 +763,13 @@ function ActivityScreenBody({
       ) : null}
 
       <div className="space-y-3">
-        <FlashBanner
-          key={localFlashAt ?? flashAt ?? resolvedFlash ?? "activity-flash"}
-          flash={resolvedFlash}
-          placement="cta"
-          durationMs={2800}
-        />
+        {feedback ? (
+          <p role="status" className="rounded-2xl bg-[#092e27] px-4 py-3 text-sm text-white">
+            {actionResults[feedback.kind]}
+          </p>
+        ) : flash === "created" || flash === "requested" ? (
+          <FlashBanner flash={flash} placement="cta" durationMs={2800} />
+        ) : null}
         <div role="group" aria-label="활동 선택" className="grid grid-cols-2 gap-2">
           <ActivityFilterButton
             active={activeTab === "requests"}
@@ -905,7 +817,7 @@ function ActivityScreenBody({
                     resolvedHighlight === request.id ||
                     resolvedHighlight === match.id
                   }
-                  onWithdraw={() => handleWithdraw(request.id)}
+                  onWithdraw={() => ask({ kind: "withdraw", targetId: request.id })}
                   withdrawPending={
                     pendingAction?.targetId === request.id &&
                     pendingAction.kind === "withdraw"
@@ -948,7 +860,7 @@ function ActivityScreenBody({
                         pendingAction?.targetId === request.id &&
                         pendingAction.kind === "dismiss"
                       }
-                      onDismiss={() => handleDismiss(request.id)}
+                      onDismiss={() => ask({ kind: "dismiss", targetId: request.id })}
                     />
                   );
                 })}
@@ -975,10 +887,10 @@ function ActivityScreenBody({
                 requests={getInboundRequestsForMatch(state, match.id)}
                 highlighted={resolvedHighlight === match.id}
                 pendingAction={pendingAction}
-                onAccept={(requestId) => handleAccept(requestId, match.id)}
-                onConfirm={(requestId) => handleConfirm(requestId, match.id)}
-                onReject={(requestId) => handleReject(requestId, match.id)}
-                onDelete={() => handleDelete(match.id)}
+                onAccept={(targetId) => ask({ kind: "accept", targetId })}
+                onConfirm={(targetId) => ask({ kind: "confirm", targetId })}
+                onReject={(targetId) => ask({ kind: "reject", targetId })}
+                onDelete={() => ask({ kind: "delete", targetId: match.id })}
               />
             ))
           )}
@@ -1028,7 +940,13 @@ function SupabaseActivityScreen({
 
   useEffect(() => {
     void loadSnapshot();
+    // Returning from a call or KakaoTalk can change the final decision.
+    function refreshOnReturn() {
+      if (document.visibilityState === "visible") void loadSnapshot({ force: true });
+    }
+    document.addEventListener("visibilitychange", refreshOnReturn);
     return () => {
+      document.removeEventListener("visibilitychange", refreshOnReturn);
       requestSequence.current += 1;
     };
   }, [refreshKey]);
@@ -1036,7 +954,6 @@ function SupabaseActivityScreen({
   if (!stateSnapshot || loadError) {
     return (
       <ActivityLoadingState
-        flash={flash}
         loadError={loadError}
         onRetry={() => {
           setStateSnapshot(null);

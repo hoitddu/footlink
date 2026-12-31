@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 
 import { REGION_OPTIONS } from "@/lib/constants";
+import { assertDatabaseId } from "@/lib/listing-validation";
 import { getFeedMatches } from "@/lib/feed";
 import { KST_DAY_MS, kstStartOfDay } from "@/lib/kst";
 import { scheduleMatchLifecycleMaintenance } from "@/lib/repositories/lifecycle";
@@ -89,7 +90,7 @@ const getCachedPublicProfiles = unstable_cache(
 
     return data ?? [];
   },
-  ["public-profiles-v2"],
+  ["public-profiles-v3"],
   { revalidate: 60 },
 );
 
@@ -125,6 +126,11 @@ export async function getMatchDetail(id: string) {
 }
 
 export async function getMatchDetailSnapshot(matchId: string) {
+  try {
+    assertDatabaseId(matchId);
+  } catch {
+    return null;
+  }
   // Housekeeping runs in the background; never block detail render.
   scheduleMatchLifecycleMaintenance();
 

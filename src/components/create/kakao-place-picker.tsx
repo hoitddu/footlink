@@ -5,6 +5,7 @@ import { LoaderCircle, Search } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { isSuwonPlace } from "@/lib/listing-validation";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 
 export type PlaceSearchResult = {
@@ -182,7 +183,7 @@ export function KakaoPlacePicker({
       return;
     }
 
-    if (!mapRef.current) {
+    try {
       const kakao = window.kakao;
       const center = new kakao.maps.LatLng(SUWON_CENTER.lat, SUWON_CENTER.lng);
 
@@ -192,6 +193,13 @@ export function KakaoPlacePicker({
       });
       placesRef.current = new kakao.maps.services.Places();
       infoWindowRef.current = new kakao.maps.InfoWindow({ zIndex: 3 });
+    } catch {
+      const timer = window.setTimeout(() => {
+        setManualEntryEnabled(true);
+        setIsMapReady(false);
+        setPlaceSearchError("지도를 열 수 없어요. 경기장을 직접 입력해 주세요.");
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
     return () => {
       markersRef.current.forEach((marker) => marker.setMap(null));
@@ -208,6 +216,10 @@ export function KakaoPlacePicker({
   }
 
   function handleSelectPlace(place: PlaceSearchResult) {
+    if (!isSuwonPlace(place)) {
+      setPlaceSearchError("수원시 경기장을 선택해 주세요. 직접 입력할 때는 주소를 수원시로 시작해 주세요.");
+      return;
+    }
     setPlaceResults([]);
     setPlaceSearchError("");
     onSelectPlace(place);
@@ -220,11 +232,6 @@ export function KakaoPlacePicker({
 
     if (!name || !address) {
       setPlaceSearchError("경기장 이름과 수원 주소를 모두 입력해 주세요.");
-      return;
-    }
-
-    if (!address.includes("수원")) {
-      setPlaceSearchError("수원 주소만 직접 입력할 수 있습니다.");
       return;
     }
 

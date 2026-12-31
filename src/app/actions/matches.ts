@@ -6,6 +6,7 @@ import { invalidateActivitySnapshotServerCache } from "@/lib/activity-snapshot-s
 import { createAppError, isAppError, toUserFacingError } from "@/lib/errors";
 import { FEED_ROWS_CACHE_TAG } from "@/lib/repositories/matches";
 import { normalizeContactValue } from "@/lib/contact";
+import { assertDatabaseId, validateListing } from "@/lib/listing-validation";
 import { requireCurrentProfile } from "@/lib/repositories/profiles";
 import { mapMatchRow } from "@/lib/supabase/mappers";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -14,22 +15,18 @@ import {
   type CreateMatchReturnRow,
 } from "@/lib/supabase/selects";
 import type { CreateMatchInput } from "@/lib/types";
-import { isPastKoreaDateTime } from "@/lib/utils";
 
 export async function createMatchAction(input: CreateMatchInput) {
   try {
+    const errorMessage = validateListing(input);
+    if (errorMessage) {
+      throw new Error(errorMessage);
+    }
+
     const currentProfile = await requireCurrentProfile();
-
-    if (isPastKoreaDateTime(input.start_at)) {
-      throw createAppError("MATCH_START_IN_PAST");
-    }
-
     const normalizedContactValue = normalizeContactValue(input.contact_type, input.contact_link);
-
-    if (!normalizedContactValue) {
-      throw createAppError("CONTACT_LINK_REQUIRED");
-    }
-
+    const title = input.title.trim();
+    const address = input.address.trim();
     const supabase = await createServerSupabaseClient();
     const now = new Date().toISOString();
     const duplicateCutoff = new Date(Date.now() - 15_000).toISOString();
@@ -40,8 +37,8 @@ export async function createMatchAction(input: CreateMatchInput) {
       .eq("creator_profile_id", currentProfile.id)
       .eq("listing_type", input.listing_type)
       .eq("sport_type", input.sport_type)
-      .eq("title", input.title)
-      .eq("address", input.address)
+      .eq("title", title)
+      .eq("address", address)
       .eq("start_at", input.start_at)
       .eq("duration_minutes", input.duration_minutes)
       .eq("fee", input.fee)
@@ -67,7 +64,25 @@ export async function createMatchAction(input: CreateMatchInput) {
     }
 
     const payload = {
-      ...input,
+      title,
+      address,
+      lat: input.lat,
+      lng: input.lng,
+      region_slug: input.region_slug,
+      sport_type: input.sport_type,
+      futsal_format: input.futsal_format ?? null,
+      mode: input.mode,
+      listing_type: input.listing_type,
+      start_at: input.start_at,
+      duration_minutes: input.duration_minutes,
+      fee: input.fee,
+      total_slots: input.total_slots,
+      remaining_slots: input.remaining_slots,
+      min_group_size: input.min_group_size,
+      max_group_size: input.max_group_size,
+      skill_level: input.skill_level,
+      position_targets: input.position_targets,
+      contact_type: input.contact_type,
       creator_profile_id: currentProfile.id,
       contact_link: normalizedContactValue,
       note: input.note.trim() || null,
@@ -107,6 +122,7 @@ export async function createMatchAction(input: CreateMatchInput) {
 
 export async function cancelMatchAction(matchId: string) {
   try {
+    assertDatabaseId(matchId);
     const currentProfile = await requireCurrentProfile();
     const supabase = await createServerSupabaseClient();
     const { error } = await supabase.rpc("cancel_host_match", {

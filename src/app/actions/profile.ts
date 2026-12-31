@@ -4,11 +4,16 @@ import { revalidatePath } from "next/cache";
 
 import { invalidateActivitySnapshotServerCache } from "@/lib/activity-snapshot-server-cache";
 import { isAppError, toUserFacingError } from "@/lib/errors";
+import { validateProfile } from "@/lib/listing-validation";
 import { upsertCurrentProfile } from "@/lib/repositories/profiles";
 import type { UpdateProfileInput } from "@/lib/types";
 
 export async function upsertProfileAction(input: UpdateProfileInput) {
   try {
+    const errorMessage = validateProfile(input);
+    if (errorMessage) {
+      throw new Error(errorMessage);
+    }
     const profile = await upsertCurrentProfile(input);
 
     invalidateActivitySnapshotServerCache(profile.id);

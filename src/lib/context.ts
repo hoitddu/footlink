@@ -50,7 +50,7 @@ function normalizeSort(value?: string): FeedSort {
 }
 
 export function parseFeedContext(searchParams: Record<string, string | undefined>) {
-  const regionSlug = searchParams.region ?? "suwon";
+  const regionSlug = REGION_OPTIONS[0].slug;
   const regionLabel = getRegionLabel(regionSlug);
   const lat = parseNumber(searchParams.lat);
   const lng = parseNumber(searchParams.lng);
@@ -62,6 +62,7 @@ export function parseFeedContext(searchParams: Record<string, string | undefined
     window: normalizeWindow(searchParams.window),
     radiusKm: parseNumber(searchParams.radiusKm),
     onlyLastSpot: parseBoolean(searchParams.onlyLastSpot),
+    evening: parseBoolean(searchParams.evening),
     sort: normalizeSort(searchParams.sort),
     regionSlug,
     regionLabel,
@@ -88,6 +89,8 @@ export function buildContextQuery(context: FeedContext) {
     sport: context.sport,
     sort: context.sort,
   });
+
+  if (context.evening) params.set("evening", "1");
 
   if (context.regionSlug) {
     params.set("region", context.regionSlug);

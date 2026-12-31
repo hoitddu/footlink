@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { Plus, RotateCcw } from "lucide-react";
 
-export function FeedEmpty({ filtered, onClear }: { filtered: boolean; onClear: () => void }) {
+export function FeedEmpty({ filtered, onClear, suggestion }: {
+  filtered: boolean;
+  onClear: () => void;
+  suggestion?: { label: string; select: () => void };
+}) {
   const button = "mt-6 inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#092e27] px-6 font-bold text-white hover:bg-[#105340]";
   return (
     <section className="surface-card flex flex-col items-center rounded-[20px] px-4 py-9 text-center">
@@ -21,8 +25,9 @@ export function FeedEmpty({ filtered, onClear }: { filtered: boolean; onClear: (
       </svg>
       <h2 className="mt-3 text-[19px] font-bold">{filtered ? "이 조건에 맞는 경기가 없어요" : "아직 모집 중인 경기가 없어요"}</h2>
       <p className="mt-2 text-[15px] text-[#50635d]">{filtered ? "다른 날짜와 종목도 함께 살펴보세요." : "경기가 잡혔다면 함께 뛸 용병을 구해 보세요."}</p>
+      {suggestion && <button type="button" className={button} onClick={suggestion.select}>{suggestion.label}</button>}
       {filtered
-        ? <button type="button" onClick={onClear} className={button}><RotateCcw size={17} />전체 경기 보기</button>
+        ? <button type="button" onClick={onClear} className={suggestion ? "mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold" : button}><RotateCcw size={17} />전체 경기 보기</button>
         : <Link href="/create" prefetch={false} className={button}><Plus size={19} />용병 모집하기</Link>}
     </section>
   );

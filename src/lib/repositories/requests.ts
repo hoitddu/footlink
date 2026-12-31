@@ -1,4 +1,4 @@
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createServerSupabaseClient, getServerAuthUser } from "@/lib/supabase/server";
 import { getCachedActivitySnapshotServer } from "@/lib/activity-snapshot-server-cache";
 import { mapMatchRequestRow, mapMatchRow } from "@/lib/supabase/mappers";
 import {
@@ -15,6 +15,7 @@ import {
 import {
   MATCH_ACTIVITY_SELECT,
   MATCH_REQUEST_ACTIVITY_SELECT,
+  MATCH_REQUEST_NOTIFICATION_SELECT,
   NOTIFICATION_READ_SELECT,
   type ActivityMatchRequestRow,
   type ActivityMatchRow,
@@ -25,10 +26,6 @@ export type ActivitySnapshotTab = "requests" | "listings";
 
 function dedupeById<T extends { id: string }>(items: T[]) {
   return Array.from(new Map(items.map((item) => [item.id, item])).values());
-}
-
-function isNotificationReadStorageMissing(error: { code?: string; message?: string }) {
-  return error.code === "42P01" || error.message?.includes("notification_reads");
 }
 
 type SupabaseClient = Awaited<ReturnType<typeof createServerSupabaseClient>>;
@@ -121,9 +118,9 @@ async function listInboundRequestsByMatchIds(supabase: SupabaseClient, matchIds:
 async function listRequesterNotifications(supabase: SupabaseClient, currentProfileId: string) {
   const { data, error } = await supabase
     .from("match_requests")
-    .select(MATCH_REQUEST_ACTIVITY_SELECT)
+    .select(MATCH_REQUEST_NOTIFICATION_SELECT)
     .eq("requester_profile_id", currentProfileId)
-    .in("status", ["accepted", "confirmed", "rejected"])
+    .in("status", ["accepted", "confirmed", "rejected", "expired"])
     .order("created_at", { ascending: false })
     .limit(20)
     .returns<ActivityMatchRequestRow[]>();
@@ -138,7 +135,7 @@ async function listRequesterNotifications(supabase: SupabaseClient, currentProfi
 async function listPendingHostNotifications(supabase: SupabaseClient, hostProfileId: string) {
   const { data, error } = await supabase
     .from("match_requests")
-    .select(MATCH_REQUEST_ACTIVITY_SELECT)
+    .select(MATCH_REQUEST_NOTIFICATION_SELECT)
     .eq("host_profile_id", hostProfileId)
     .eq("status", "pending")
     .order("created_at", { ascending: false })
@@ -169,10 +166,6 @@ async function listNotificationReads(
     .returns<NotificationReadSelectRow[]>();
 
   if (error) {
-    if (isNotificationReadStorageMissing(error)) {
-      return [] satisfies NotificationReadSelectRow[];
-    }
-
     throw error;
   }
 
@@ -197,9 +190,7 @@ export async function getActivitySnapshot({
   force?: boolean;
 } = {}) {
   const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getServerAuthUser();
 
   if (!user) {
     return createAppStateSnapshot({ currentProfile: null });
@@ -342,9 +333,6 @@ export async function getNotificationsSnapshot() {
 
   return createAppStateSnapshot({
     currentProfile,
-    profiles,
-    matches,
-    requests,
     notifications: notificationsWithReads,
   });
 }
@@ -375,9 +363,8 @@ export async function getUnreadNotificationCount() {
 export async function markNotificationsRead(notificationIds: string[]) {
   const currentProfile = await getCurrentProfile();
 
-  if (!currentProfile || notificationIds.length === 0) {
-    return;
-  }
+  if (!notificationIds.length) return;
+  if (!currentProfile) throw new Error("AUTH_REQUIRED");
 
   const supabase = await createServerSupabaseClient();
   const readAt = new Date().toISOString();
@@ -393,10 +380,6 @@ export async function markNotificationsRead(notificationIds: string[]) {
     .upsert(rows, { onConflict: "profile_id,notification_id" });
 
   if (error) {
-    if (isNotificationReadStorageMissing(error)) {
-      return;
-    }
-
     throw error;
   }
 }

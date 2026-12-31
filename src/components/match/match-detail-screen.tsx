@@ -2,12 +2,14 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, MapPin, MessageCircleMore, Phone, UserRound } from "lucide-react";
 
 import { ensureAnonymousSessionAction } from "@/app/actions/auth";
 import { submitParticipationAction } from "@/app/actions/requests";
 import { ScreenHeader } from "@/components/app/screen-header";
+import { ShareMatch } from "@/components/app/share-match";
+import { MatchReviewSheet } from "@/components/match/match-review-sheet";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -30,8 +32,8 @@ import {
   getCurrentProfile,
   getMatchMetaForState,
 } from "@/lib/demo-state/selectors";
+import { canViewSharedContact } from "@/lib/shared-contact";
 import { getUserFacingErrorMessage } from "@/lib/errors";
-import { kstDateId } from "@/lib/kst";
 import { getMatchFormatLabel } from "@/lib/match-format";
 import { isProfileComplete } from "@/lib/profiles";
 import {
@@ -39,10 +41,9 @@ import {
   formatDistanceValue,
   formatFee,
   formatSportType,
-  formatTimeRange,
   formatRelativeStart,
   cn,
-  getMatchEndDate,
+  formatTimeRange,
 } from "@/lib/utils";
 import type { DemoAppState, Profile } from "@/lib/types";
 
@@ -127,15 +128,29 @@ function MatchDetailBody({
   const [personalizationReady, setPersonalizationReady] =
     useState(!hydratePersonalState);
   const [profileSheetOpen, setProfileSheetOpen] = useState(false);
-  const [submitAfterProfile, setSubmitAfterProfile] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const joinLock = useRef(false);
+  const [clock, setClock] = useState(referenceNow);
   const [successSheetOpen, setSuccessSheetOpen] = useState(false);
   const [successRequestId, setSuccessRequestId] = useState<string | null>(null);
   const [joinSubmitPending, setJoinSubmitPending] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    const refreshClock = () => setClock(Date.now());
+    const frame = window.requestAnimationFrame(refreshClock);
+    const interval = window.setInterval(refreshClock, 60_000);
+    document.addEventListener("visibilitychange", refreshClock);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", refreshClock);
+    };
+  }, []);
+
   const match = useMemo(
-    () => getMatchMetaForState(state, matchId, referenceNow),
-    [matchId, referenceNow, state],
+    () => getMatchMetaForState(state, matchId, clock),
+    [matchId, clock, state],
   );
   const backContext = parseFeedContext(searchParams);
   const backHref = `/home?${buildContextQuery({ ...backContext, lat: undefined, lng: undefined })}`;
@@ -143,15 +158,22 @@ function MatchDetailBody({
   const activeRequest = match
     ? getActiveParticipationForMatch(state, match.id, resolvedProfile?.id ?? "")
     : undefined;
-  const rawContactValue = activeRequest?.accepted_contact_link || null;
+  const connected = activeRequest?.status === "accepted" || activeRequest?.status === "confirmed";
+  const rawContactValue = connected && canViewSharedContact(resolvedProfile?.id, activeRequest, match, clock)
+    ? activeRequest.accepted_contact_link
+    : null;
   const rawContactType =
     activeRequest?.entry_channel || match?.contact_type || "request_only";
   const contactType = resolveContactType(rawContactType, rawContactValue);
   const contactActions = buildContactActions(contactType, rawContactValue);
   const contactHref = buildContactHref(contactType, rawContactValue);
   const contactDescription = contactHref
-    ? "아래 버튼으로 모집자에게 연락할 수 있어요."
-    : getContactDescription(match?.contact_type ?? "request_only");
+    ? activeRequest?.status === "confirmed"
+      ? "참여가 확정됐어요. 경기 전 모집자에게 연락하세요."
+      : "모집자에게 연락한 뒤 내 활동에서 자리 확정을 확인하세요."
+    : connected
+      ? "모집자의 연락처를 확인할 수 없어요. 내 활동에서 진행 상태를 확인해 주세요."
+      : getContactDescription(match?.contact_type ?? "request_only");
 
   useEffect(() => {
     if (!hydratePersonalState) {
@@ -183,45 +205,56 @@ function MatchDetailBody({
     };
   }, [hydratePersonalState, matchId]);
 
-  async function submitJoin(profileOverride?: Profile | null) {
-    if (
-      !match ||
-      joinSubmitPending ||
-      activeRequest ||
-      match.status !== "open" ||
-      match.remaining_slots <= 0
-    ) {
+  function reviewJoin() {
+    if (!match || !personalizationReady || joinLock.current || activeRequest) return;
+    const now = Date.now();
+    setClock(now);
+    setError("");
+    if (match.status !== "open" || match.remaining_slots <= 0 || Date.parse(match.start_at) <= now) {
+      setError("모집이 끝난 경기예요. 다른 경기를 확인해 주세요.");
+      return;
+    }
+    if (profileCompletionEnabled && !isProfileComplete(resolvedProfile)) {
+      setProfileSheetOpen(true);
+      return;
+    }
+    setReviewOpen(true);
+  }
+
+  async function submitJoin() {
+    if (!match || !reviewOpen || joinLock.current || activeRequest || !resolvedProfile) return;
+    const now = Date.now();
+    setClock(now);
+    if (match.status !== "open" || match.remaining_slots <= 0 || Date.parse(match.start_at) <= now) {
+      setReviewOpen(false);
+      setError("모집이 끝난 경기예요. 다른 경기를 확인해 주세요.");
       return;
     }
 
-    const currentProfile = profileOverride ?? resolvedProfile;
+    joinLock.current = true;
     setError("");
     setJoinSubmitPending(true);
 
     try {
       const requestId = await onSubmitParticipation();
-      const now = new Date().toISOString();
-
-      if (currentProfile) {
-        setState((currentState) => ({
-          ...currentState,
-          participationRequests: [
-            {
-              id: requestId,
-              match_id: match.id,
-              requester_profile_id: currentProfile.id,
-              host_profile_id: match.creator_profile_id,
-              entry_channel: match.contact_type,
-              requested_count: 1,
-              message: "",
-              status: "pending",
-              created_at: now,
-            },
-            ...currentState.participationRequests,
-          ],
-        }));
-      }
-
+      const createdAt = new Date().toISOString();
+      setState((currentState) => ({
+        ...currentState,
+        participationRequests: [
+          {
+            id: requestId,
+            match_id: match.id,
+            requester_profile_id: resolvedProfile.id,
+            host_profile_id: match.creator_profile_id,
+            entry_channel: match.contact_type,
+            requested_count: 1,
+            message: "",
+            status: "pending",
+            created_at: createdAt,
+          },
+          ...currentState.participationRequests,
+        ],
+      }));
       setSuccessRequestId(requestId);
       setSuccessSheetOpen(true);
     } catch (submitError) {
@@ -232,51 +265,46 @@ function MatchDetailBody({
         ),
       );
     } finally {
+      joinLock.current = false;
+      setReviewOpen(false);
       setJoinSubmitPending(false);
     }
-  }
-
-  async function handleSubmitJoin() {
-    if (
-      !match ||
-      joinSubmitPending ||
-      activeRequest ||
-      match.status !== "open" ||
-      match.remaining_slots <= 0
-    ) {
-      return;
-    }
-
-    if (profileCompletionEnabled && !isProfileComplete(resolvedProfile)) {
-      setSubmitAfterProfile(true);
-      setProfileSheetOpen(true);
-      return;
-    }
-
-    await submitJoin(resolvedProfile);
   }
 
   if (!match) return <MissingMatch href={backHref} />;
 
   const isHost = resolvedProfile?.id === match.creator_profile_id;
   const startTime = Date.parse(match.start_at);
-  const isClosed = match.status !== "open" || match.remaining_slots <= 0 || startTime <= referenceNow;
+  const unsupported = match.listing_type !== "mercenary" || match.mode !== "solo";
+  const hasStarted = startTime <= clock;
+  const isClosed = unsupported || match.status !== "open" || match.remaining_slots <= 0 || hasStarted;
   const spotLabel = isClosed ? "마감" : `${match.remaining_slots}자리 남음`;
-  const endTime = getMatchEndDate(match.start_at, match.duration_minutes).getTime();
-  const crossesMidnight = kstDateId(startTime) !== kstDateId(endTime);
   const successDateLabel = matchDay.format(startTime);
+  const direct = !searchParams.region && !searchParams.sort && !searchParams.sport;
+  const schedule = formatTimeRange(match.start_at, match.duration_minutes);
   const formatLabel = getMatchFormatLabel(match);
   const requestLabel = activeRequest?.status === "confirmed"
-    ? "참여 확정"
+    ? "참가 확정"
     : activeRequest?.status === "accepted"
-      ? "연락처 공유됨"
-      : activeRequest ? "참여 요청 중" : null;
+      ? "연락처 공유 · 확정 대기"
+      : activeRequest ? "모집자 확인 대기" : null;
   const actionCount = contactActions.length + 1;
   const compactActionButtons = actionCount === 3;
 
   return (
     <div className="space-y-3 pb-24 text-[#092e27]">
       <ScreenHeader href={backHref} ariaLabel="홈으로 돌아가기" />
+      {(direct || !profileCompletionEnabled || isClosed) && (
+        <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-[#50635d]">
+          <p className="min-w-0 leading-5">
+            {unsupported ? "현재는 개인 용병 모집만 지원해요." :
+              hasStarted ? "이미 시작된 경기예요." :
+                isClosed ? "이 경기는 모집이 끝났어요." :
+                  !profileCompletionEnabled ? "미리보기용 예시 경기입니다." : "풋링크 · 수원 개인 용병 모집"}
+          </p>
+          {direct && <Link className="inline-flex min-h-11 items-center font-bold text-[#092e27] underline underline-offset-4" href="/home">경기 목록 보기</Link>}
+        </div>
+      )}
       <section className="shell-card rounded-[20px] p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm font-semibold text-[#dcebe6]">
@@ -295,11 +323,10 @@ function MatchDetailBody({
           <div>
             <p className="text-[15px] font-semibold">{successDateLabel}</p>
             <time dateTime={match.start_at} className="mt-0.5 block text-xl font-bold tabular-nums">
-              {formatTimeRange(match.start_at, match.duration_minutes)}
+              {schedule}
             </time>
             <p className="mt-1 flex flex-wrap gap-x-2 text-sm text-[#dcebe6]">
               <span>{formatDurationMinutes(match.duration_minutes)} 경기</span>
-              {crossesMidnight && <span>다음 날 종료</span>}
               {!isClosed && match.minutesUntilStart <= 120 && (
                 <span className="font-semibold text-[#c5fb5c]">{formatRelativeStart(match.minutesUntilStart)} 시작</span>
               )}
@@ -334,6 +361,11 @@ function MatchDetailBody({
             )}
           </div>
         </div>
+        {!isClosed && (
+          <div className="mt-3 border-t border-[#e1e9e4] pt-2 empty:hidden">
+            <ShareMatch matchId={match.id} title={match.title} />
+          </div>
+        )}
       </section>
 
       <section className="surface-card rounded-[20px] p-4">
@@ -343,7 +375,8 @@ function MatchDetailBody({
           {requestLabel && <span className="rounded-lg bg-[#e3f7c2] px-2 py-1 text-sm font-bold">{requestLabel}</span>}
         </div>
         <p className="mt-2 text-sm leading-6 text-[#50635d]">
-          {isHost ? "내가 올린 경기예요. 내 활동에서 참여 요청을 확인하세요." : contactDescription}
+          {isHost ? "내가 올린 경기예요. 내 활동에서 참여 요청을 확인하세요."
+            : isClosed && !activeRequest ? "다른 경기의 모집 정보를 확인해 주세요." : contactDescription}
         </p>
         {match.note && (
           <div className="mt-4 border-t border-[#e1e9e4] pt-4">
@@ -402,13 +435,26 @@ function MatchDetailBody({
               size="lg"
               type="button"
               disabled={joinSubmitPending || !personalizationReady}
-              onClick={handleSubmitJoin}
+              aria-haspopup="dialog"
+              onClick={reviewJoin}
             >
               {joinSubmitPending ? "요청 중..." : "참여 요청"}
             </Button>
           )}
         </div>
       </div>
+
+      {reviewOpen && resolvedProfile && (
+        <MatchReviewSheet
+          kind="join"
+          match={match}
+          profile={resolvedProfile}
+          demo={!profileCompletionEnabled}
+          pending={joinSubmitPending}
+          onCancel={() => setReviewOpen(false)}
+          onConfirm={submitJoin}
+        />
+      )}
 
       <Sheet open={successSheetOpen} onOpenChange={setSuccessSheetOpen}>
         <SheetContent>
@@ -418,7 +464,7 @@ function MatchDetailBody({
                 참여 요청을 전송했어요
               </SheetTitle>
               <SheetDescription className="mt-2 text-sm leading-6 text-[#50635d]">
-                모집자가 요청을 수락하면 연락처가 공개돼요. 자리가 확정됐는지는 내 활동에서 확인하세요.
+                모집자가 요청을 수락하면 연락처를 확인할 수 있어요. 연락한 뒤 내 활동에서 자리 확정을 확인하세요.
               </SheetDescription>
             </div>
 
@@ -428,7 +474,7 @@ function MatchDetailBody({
                 <span>{successDateLabel}</span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  {formatTimeRange(match.start_at, match.duration_minutes)}
+                  {schedule}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>참가비 {formatFee(match.fee)}</span>
@@ -478,17 +524,13 @@ function MatchDetailBody({
         onOpenChange={setProfileSheetOpen}
         profile={resolvedProfile}
         title="참여하려면 기본 정보가 필요해요"
-        description="닉네임, 연령대, 실력만 입력하면 바로 요청을 이어서 보낼 수 있습니다."
-        confirmLabel="저장하고 참여 요청하기"
+        description="모집자에게 닉네임과 연령대, 실력이 표시돼요. 저장 후 참여 내용을 확인하세요."
         onCompleted={(profile) => {
           setState((currentState) =>
             mergePersonalizedState(currentState, profile, null),
           );
 
-          if (submitAfterProfile) {
-            setSubmitAfterProfile(false);
-            void submitJoin(profile);
-          }
+          setReviewOpen(true);
         }}
       />
     </div>
@@ -505,7 +547,7 @@ function DemoMatchDetailScreen(props: {
   return (
     <MatchDetailBody
       {...props}
-      key={hydrated ? "ready" : "initial"}
+      key={props.matchId + (hydrated ? "-ready" : "-initial")}
       initialState={state}
       onSubmitParticipation={async () => {
         const request = actions.submitParticipation({
@@ -541,6 +583,7 @@ export function MatchDetailScreen({
   if (stateSnapshot) {
     return (
       <MatchDetailBody
+        key={matchId}
         matchId={matchId}
         searchParams={searchParams}
         referenceNow={referenceNow}

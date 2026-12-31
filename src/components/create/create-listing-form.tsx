@@ -19,6 +19,7 @@ import { createMatchAction } from "@/app/actions/matches";
 import type { PlaceSearchResult } from "@/components/create/kakao-place-picker";
 import { FlashBanner } from "@/components/app/flash-banner";
 import { ScreenHeader } from "@/components/app/screen-header";
+import { MatchReviewSheet } from "@/components/match/match-review-sheet";
 import { Button, ChoiceButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -35,7 +36,8 @@ import {
   getContactFieldPlaceholder,
   getProfileContactValue,
   getProfileDefaultContactType,
-  normalizePhoneNumber,
+  getContactError,
+  normalizeContactValue,
 } from "@/lib/contact";
 import {
   getMatchPositionLabel,
@@ -43,9 +45,11 @@ import {
   SPORT_OPTIONS,
 } from "@/lib/constants";
 import { getUserFacingErrorMessage, requiresProfileSetup } from "@/lib/errors";
-import { useCurrentProfile } from "@/lib/current-profile-context";
+import { ProfileLoadError } from "@/components/profile/profile-load-error";
+import { useCurrentProfileState } from "@/lib/current-profile-context";
 import { useDemoApp } from "@/lib/demo-state/provider";
-import { kstDateId } from "@/lib/kst";
+import { KST_DAY_MS, kstDateId } from "@/lib/kst";
+import { isSuwonPlace, MAX_NOTE_LENGTH, validateListing, validateListingStart } from "@/lib/listing-validation";
 import { formatMatchFormatLabel } from "@/lib/match-format";
 import { isProfileComplete } from "@/lib/profiles";
 import {
@@ -54,8 +58,6 @@ import {
   formatDurationMinutes,
   formatTimeOnly,
   formatTimeRange,
-  haversineDistance,
-  isPastKoreaDateTime,
 } from "@/lib/utils";
 import type {
   CreateMatchInput,
@@ -85,7 +87,6 @@ const KakaoPlacePicker = dynamic(
   { loading: () => null, ssr: false },
 );
 
-const SUWON_CENTER = { lat: 37.2636, lng: 127.0286 };
 const QUICK_DURATION_OPTIONS = [60, 120, 180] as const;
 const DURATION_HOUR_OPTIONS = [0, 1, 2, 3, 4, 5] as const;
 const DURATION_MINUTE_OPTIONS = [0, 30] as const;
@@ -104,21 +105,6 @@ function inKorea(timestamp: number) {
 function getDefaultSchedule(now: number) {
   const interval = 30 * MINUTE_MS;
   return inKorea(Math.ceil((now + DEFAULT_START_BUFFER_MINUTES * MINUTE_MS) / interval) * interval);
-}
-
-function isPlaceInSuwon(place: PlaceSearchResult) {
-  if (place.address.includes("수원")) {
-    return true;
-  }
-
-  return (
-    haversineDistance(
-      SUWON_CENTER.lat,
-      SUWON_CENTER.lng,
-      place.lat,
-      place.lng,
-    ) <= 18
-  );
 }
 
 function splitDuration(durationMinutes: number) {
@@ -337,10 +323,11 @@ function CreateListingFormBody({
   const [error, setError] = useState("");
   const [createdId, setCreatedId] = useState<string>();
   const [profileSheetOpen, setProfileSheetOpen] = useState(false);
-  const [submitAfterProfile, setSubmitAfterProfile] = useState(false);
+  const [review, setReview] = useState<CreateMatchInput | null>(null);
   const submitLockRef = useRef(false);
   const redirectTimerRef = useRef<number | null>(null);
   const earliest = clock == null ? null : inKorea(clock + MINUTE_MS);
+  const lastDate = clock == null ? undefined : kstDateId(clock + 6 * KST_DAY_MS);
   const minimumTime = date === earliest?.date ? earliest.time : undefined;
   const start = date && time ? buildKoreaDateTime(date, time) : null;
   const validStart = start && Number.isFinite(Date.parse(start)) ? start : null;
@@ -417,8 +404,7 @@ function CreateListingFormBody({
 
   function editContact(value: string) {
     setChosenContact(contactType);
-    const next = contactType === "phone" ? normalizePhoneNumber(value) : value;
-    setContactDrafts((drafts) => ({ ...drafts, [contactType]: next }));
+    setContactDrafts((drafts) => ({ ...drafts, [contactType]: value }));
   }
 
   function togglePositionTarget(position: MatchPosition) {
@@ -433,110 +419,111 @@ function CreateListingFormBody({
     });
   }
 
-  async function submitListing(profile = resolvedProfile) {
-    if (submitLockRef.current) {
-      return;
-    }
+  function reviewListing(profile = resolvedProfile) {
+    if (submitLockRef.current) return;
 
     setError("");
-    const startAt = validStart;
-    if (!startAt) {
+    if (!validStart) {
       setError("경기 날짜와 시작 시간을 선택해 주세요.");
       (date ? timeInput : dateInput).current?.focus();
       return;
     }
 
-    if (isPastKoreaDateTime(startAt)) {
-      timeInput.current?.focus();
-      setError("현재 시각보다 지난 경기 시간으로는 모집할 수 없습니다.");
+    const scheduleError = validateListingStart(validStart);
+    if (scheduleError) {
+      setError(scheduleError);
+      (date === earliest?.date ? timeInput : dateInput).current?.focus();
       return;
     }
 
-    if (!selectedPlace) {
+    if (!selectedPlace || !isSuwonPlace(selectedPlace)) {
       placeButton.current?.focus();
-      setError("경기장을 먼저 선택해 주세요.");
+      setError(selectedPlace ? "현재는 수원 지역 경기만 등록할 수 있어요." : "경기장을 먼저 선택해 주세요.");
       return;
     }
 
-    if (!isPlaceInSuwon(selectedPlace)) {
-      placeButton.current?.focus();
-      setError("현재는 수원 지역 경기만 등록할 수 있어요.");
-      return;
-    }
-
-    const normalizedContactValue =
-      contactType === "phone"
-        ? normalizePhoneNumber(contactValue)
-        : contactValue.trim();
-
-    if (!normalizedContactValue) {
+    const contactError = getContactError(contactType, contactValue);
+    if (contactError) {
       contactPanel.current?.querySelector("input")?.focus();
-      setError("연락 정보를 입력해 주세요.");
+      setError(contactError);
       return;
     }
 
+    const draft: CreateMatchInput = {
+      sport_type: sport,
+      futsal_format: sport === "futsal" ? futsalFormat : null,
+      mode: "solo",
+      listing_type: "mercenary",
+      title: selectedPlace.name,
+      region_slug: "suwon",
+      address: selectedPlace.address,
+      lat: selectedPlace.lat,
+      lng: selectedPlace.lng,
+      start_at: validStart,
+      duration_minutes: durationMinutes,
+      fee,
+      total_slots: neededCount,
+      remaining_slots: neededCount,
+      min_group_size: 1,
+      max_group_size: 1,
+      skill_level: profile?.skill_level ?? "mid",
+      position_targets: positionTargets,
+      contact_type: contactType,
+      contact_link: normalizeContactValue(contactType, contactValue),
+      note: note.trim(),
+    };
+    const validationError = validateListing(draft);
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
     if (profileCompletionEnabled && !isProfileComplete(profile)) {
-      setSubmitAfterProfile(true);
       setProfileSheetOpen(true);
+      return;
+    }
+
+    setReview(draft);
+  }
+
+  async function submitListing() {
+    if (!review || submitLockRef.current) return;
+    // Revalidate the reviewed snapshot in case the start time passed with the sheet open.
+    const validationError = validateListing(review);
+    if (validationError) {
+      setReview(null);
+      setError(validationError);
       return;
     }
 
     submitLockRef.current = true;
     setIsSubmitting(true);
-
     try {
-      const createdMatch = await onCreateListing({
-        sport_type: sport,
-        futsal_format: sport === "futsal" ? futsalFormat : null,
-        mode: "solo",
-        listing_type: "mercenary",
-        title: selectedPlace.name,
-        region_slug: "suwon",
-        address: selectedPlace.address,
-        lat: selectedPlace.lat,
-        lng: selectedPlace.lng,
-        start_at: startAt,
-        duration_minutes: durationMinutes,
-        fee,
-        total_slots: neededCount,
-        remaining_slots: neededCount,
-        min_group_size: 1,
-        max_group_size: 1,
-        skill_level: profile?.skill_level ?? "mid",
-        position_targets: positionTargets,
-        contact_type: contactType,
-        contact_link: normalizedContactValue,
-        note: note.trim(),
-      });
-
+      const createdMatch = await onCreateListing(review);
+      setReview(null);
       setCreatedId(createdMatch.id);
-
       redirectTimerRef.current = window.setTimeout(() => {
-        router.push(
-          `/activity?tab=listings&highlight=${createdMatch.id}`,
-        );
-      }, 1200);
+        router.replace(`/activity?tab=listings&highlight=${createdMatch.id}`);
+      }, 900);
     } catch (createError) {
-      if (requiresProfileSetup(createError)) {
-        setSubmitAfterProfile(true);
+      setReview(null);
+      if (profileCompletionEnabled && requiresProfileSetup(createError)) {
         setProfileSheetOpen(true);
       } else {
-        setError(
-          getUserFacingErrorMessage(
-            createError,
-            "공석을 등록하지 못했습니다. 잠시 후 다시 시도해 주세요.",
-          ),
-        );
+        setError(getUserFacingErrorMessage(createError, "모집 글을 올리지 못했어요. 잠시 후 다시 시도해 주세요."));
       }
       submitLockRef.current = false;
       setIsSubmitting(false);
-      return;
     }
   }
 
   return (
     <div className="space-y-4 pb-24 text-[#092e27]" onChange={() => setError("")}>
       <ScreenHeader href="/home" ariaLabel="홈으로 돌아가기" />
+      <p className="text-sm leading-5 text-[#50635d]">
+        {profileCompletionEnabled
+          ? "오늘부터 7일 안에 열리는 수원 경기를 올릴 수 있어요. 신청은 한 명씩 받아요."
+          : "미리보기용 모집이에요. 실제 연락처는 입력하지 마세요."}
+      </p>
       <section className={FORM_PANEL_CLASS}>
         <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight">
           <UsersRound aria-hidden="true" className="h-5 w-5" />
@@ -631,6 +618,7 @@ function CreateListingFormBody({
               value={date}
               onChange={(event) => setDate(event.target.value)}
               min={earliest?.date}
+              max={lastDate}
               aria-label="경기 날짜 선택"
               className="h-12 w-full min-w-0 scroll-my-40 rounded-xl border border-[#becec7] bg-white px-2 text-base font-semibold"
             />
@@ -739,10 +727,12 @@ function CreateListingFormBody({
           <span className={FORM_LABEL_CLASS}>메모 <span className="font-medium text-[#50635d]">선택</span></span>
           <Textarea
             value={note}
+            maxLength={MAX_NOTE_LENGTH}
             onChange={(event) => setNote(event.target.value)}
             placeholder="검정 상의를 입고 경기 시작 10분 전에 와 주세요."
             className="min-h-24 scroll-my-40"
           />
+          <span className="block text-sm leading-5 text-[#50635d]">공개되는 메모에는 연락처를 적지 마세요.</span>
         </label>
       </section>
 
@@ -759,13 +749,26 @@ function CreateListingFormBody({
             size="lg"
             type="button"
             disabled={isSubmitting}
-            onClick={() => void submitListing()}
+            aria-haspopup="dialog"
+            onClick={() => reviewListing()}
           >
-            <span>{isSubmitting ? "등록 중..." : "용병 모집하기"}</span>
+            <span>{createdId ? "등록 완료" : isSubmitting ? "등록 중..." : "용병 모집하기"}</span>
             <ChevronRight aria-hidden="true" className="h-5 w-5" />
           </Button>
         </div>
       </div>
+
+      {review && (
+        <MatchReviewSheet
+          kind="create"
+          match={review}
+          profile={resolvedProfile}
+          demo={!profileCompletionEnabled}
+          pending={isSubmitting}
+          onCancel={() => setReview(null)}
+          onConfirm={submitListing}
+        />
+      )}
 
       {isPlacePickerOpen ? (
         <KakaoPlacePicker
@@ -856,14 +859,10 @@ function CreateListingFormBody({
         onOpenChange={setProfileSheetOpen}
         profile={resolvedProfile}
         title="모집 전에 선수 정보를 입력해 주세요"
-        description="닉네임과 연령대, 실력을 저장하면 모집 글이 등록돼요."
-        confirmLabel="저장하고 등록 계속하기"
+        description="닉네임과 실력이 모집 글에 표시돼요. 저장 후 게시할 내용을 확인하세요."
         onCompleted={(profile) => {
           setCompletedProfile(profile);
-          if (submitAfterProfile) {
-            setSubmitAfterProfile(false);
-            void submitListing(profile);
-          }
+          reviewListing(profile);
         }}
       />
     </div>
@@ -891,11 +890,15 @@ export function CreateListingForm({
   currentProfile?: Profile | null;
   dataSource?: AppDataSource;
 }) {
-  const shellProfile = useCurrentProfile();
+  const { profile: shellProfile, ready, failed } = useCurrentProfileState();
   const initialProfile =
     currentProfile === undefined ? shellProfile : currentProfile;
 
   if (dataSource === "supabase") {
+    if (currentProfile === undefined && failed) return <ProfileLoadError />;
+    if (currentProfile === undefined && !ready) {
+      return <p role="status" className="p-4 text-sm text-[#50635d]">프로필을 불러오고 있어요.</p>;
+    }
     return (
       <CreateListingFormBody
         currentProfile={initialProfile ?? null}

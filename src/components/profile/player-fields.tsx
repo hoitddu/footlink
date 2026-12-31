@@ -1,6 +1,7 @@
 import { ChoiceButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AGE_BANDS, SKILL_LEVELS, getAgeBandLabel, getSkillLevelLabel } from "@/lib/constants";
+import { MAX_NICKNAME_LENGTH } from "@/lib/listing-validation";
 import type { SkillLevel } from "@/lib/types";
 
 type PlayerFieldsProps = {
@@ -28,6 +29,8 @@ export function PlayerFields({
           value={nickname}
           onChange={(event) => setNickname(event.target.value)}
           autoComplete="nickname"
+          maxLength={MAX_NICKNAME_LENGTH}
+          required
           placeholder="앱에서 보일 이름"
         />
       </label>

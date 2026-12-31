@@ -71,7 +71,6 @@ export const MATCH_ACTIVITY_SELECT = joinColumns([
   "fee",
   "remaining_slots",
   "contact_type",
-  "contact_link",
   "status",
 ]);
 
@@ -93,7 +92,6 @@ export const MATCH_CREATE_RETURN_SELECT = joinColumns([
   "fee",
   "remaining_slots",
   "contact_type",
-  "contact_link",
   "min_group_size",
   "max_group_size",
   "skill_level",
@@ -130,8 +128,7 @@ export const PROFILE_APP_SELECT = joinColumns([
 export const PROFILE_DETAIL_SELECT = joinColumns([
   "id",
   "nickname",
-  "preferred_sport",
-  "preferred_regions",
+  "skill_level",
   "age",
 ]);
 
@@ -148,6 +145,10 @@ export const MATCH_REQUEST_ACTIVITY_SELECT = joinColumns([
   "accepted_contact_link",
   "created_at",
   "decided_at",
+]);
+
+export const MATCH_REQUEST_NOTIFICATION_SELECT = joinColumns([
+  "id", "match_id", "requester_profile_id", "host_profile_id", "status", "created_at", "decided_at", "updated_at",
 ]);
 
 export const MATCH_REQUEST_PERSONALIZATION_SELECT = joinColumns([
@@ -218,7 +219,6 @@ export type ActivityMatchRow = PartialRow<
   | "fee"
   | "remaining_slots"
   | "contact_type"
-  | "contact_link"
   | "status"
 >;
 
@@ -237,7 +237,6 @@ export type CreateMatchReturnRow = PartialRow<
   | "fee"
   | "remaining_slots"
   | "contact_type"
-  | "contact_link"
   | "status"
 >;
 

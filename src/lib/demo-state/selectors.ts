@@ -1,7 +1,7 @@
+import { canViewSharedContact } from "@/lib/shared-contact";
 import { getMatchById } from "@/lib/feed";
 import {
   buildContactActions,
-  getProfileContactValue,
   resolveContactType,
 } from "@/lib/contact";
 import { getRegionLabel, getSkillLevelLabel } from "@/lib/constants";
@@ -176,43 +176,11 @@ export function getParticipationContactActions(
 ) {
   const match = getMatch(state, request.match_id);
 
-  if (!match || !["accepted", "confirmed"].includes(request.status)) {
+  if (!match || !canViewSharedContact(state.currentProfileId, request, match, Date.now())) {
     return [];
   }
-
-  const baseContactType = request.entry_channel || match.contact_type;
-
-  if (request.accepted_contact_link) {
-    const contactType = resolveContactType(
-      baseContactType,
-      request.accepted_contact_link,
-    );
-    const actions = buildContactActions(
-      contactType,
-      request.accepted_contact_link,
-    );
-
-    if (actions.length > 0) {
-      return actions;
-    }
-  }
-
-  if (match.contact_link) {
-    const contactType = resolveContactType(baseContactType, match.contact_link);
-    const actions = buildContactActions(contactType, match.contact_link);
-
-    if (actions.length > 0) {
-      return actions;
-    }
-  }
-
-  const host = getProfileById(state, request.host_profile_id);
-  const fallbackContactValue = getProfileContactValue(
-    host,
-    baseContactType === "phone" ? "phone" : "openchat",
-  );
-  const contactType = resolveContactType(baseContactType, fallbackContactValue);
-  return buildContactActions(contactType, fallbackContactValue);
+  const contactType = resolveContactType(request.entry_channel || match.contact_type, request.accepted_contact_link);
+  return buildContactActions(contactType, request.accepted_contact_link);
 }
 
 export function getParticipationContactLink(

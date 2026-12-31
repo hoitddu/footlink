@@ -1,3 +1,4 @@
+import { canViewSharedContact } from "@/lib/shared-contact";
 import { REGION_OPTIONS, getRegionLabel } from "@/lib/constants";
 import type { AppNotification, DemoAppState, Match, ParticipationRequest, Profile } from "@/lib/types";
 
@@ -25,6 +26,10 @@ export function getDerivedNotificationId(
     return `confirmed-${request.id}`;
   }
 
+  if (request.status === "expired") {
+    return `expired-${request.id}`;
+  }
+
   if (request.status === "rejected") {
     return `rejected-${request.id}`;
   }
@@ -45,14 +50,28 @@ export function createAppStateSnapshot({
   requests?: ParticipationRequest[];
   notifications?: AppNotification[];
 }): DemoAppState {
-  const mergedProfiles = dedupeById([...(currentProfile ? [currentProfile] : []), ...(profiles ?? [])]);
+  const viewer = currentProfile?.id;
+  const mergedProfiles = dedupeById([...(profiles ?? []), ...(currentProfile ? [currentProfile] : [])]);
+  const visibleMatches = dedupeById(matches ?? []).map((match) => ({ ...match, contact_link: "" }));
+  const byId = new Map(visibleMatches.map((match) => [match.id, match]));
+  const visibleRequests = dedupeById(requests ?? []).filter((request) =>
+    viewer && (request.requester_profile_id === viewer || request.host_profile_id === viewer),
+  );
+  const now = Date.now();
 
   return {
     currentProfileId: currentProfile?.id ?? "",
-    profiles: mergedProfiles,
-    matches: dedupeById(matches ?? []),
-    participationRequests: dedupeById(requests ?? []),
-    notifications,
+    // Profile settings and organizer contacts do not belong in page or activity payloads.
+    profiles: mergedProfiles.map(({ id, nickname, role, age, skill_level }) => ({
+      id, nickname, role, age: Math.floor(age / 10) * 10, skill_level, preferred_regions: [],
+    })),
+    matches: visibleMatches,
+    participationRequests: visibleRequests.map((request) => ({
+      ...request,
+      accepted_contact_link: canViewSharedContact(viewer, request, byId.get(request.match_id), now)
+        ? request.accepted_contact_link : null,
+    })),
+    notifications: notifications.filter((notification) => notification.profile_id === viewer),
     regions: REGION_OPTIONS,
   };
 }
@@ -118,6 +137,20 @@ export function deriveNotificationsFromRequests(
         body: `${host?.nickname ?? getRegionLabel(match.region_slug)}님이 ${match.title} 참가를 최종 확정했어요.`,
         href: `/activity?tab=requests&highlight=${request.id}&flash=confirmed`,
         created_at: request.decided_at ?? request.created_at,
+        related_match_id: match.id,
+        related_request_id: request.id,
+      });
+    }
+
+    if (request.status === "expired") {
+      notifications.push({
+        id: getDerivedNotificationId(currentProfileId, request) ?? request.id,
+        profile_id: currentProfileId,
+        kind: "request_expired",
+        title: "참가 신청이 종료됐어요",
+        body: `${match.title} 모집이 끝나 자리가 확정되지 않았어요.`,
+        href: `/activity?tab=requests&highlight=${request.id}`,
+        created_at: request.decided_at ?? request.updated_at ?? request.created_at,
         related_match_id: match.id,
         related_request_id: request.id,
       });

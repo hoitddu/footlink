@@ -42,13 +42,16 @@ function loadEnvFile(filePath: string) {
   return env;
 }
 
-const env = loadEnvFile(path.join(process.cwd(), ".env.local"));
+// This suite creates records. Require an explicit opt-in and a dedicated test environment.
+const enabled = process.env.FOOTLINK_E2E_WRITE === "staging";
+test.skip(!enabled, "Requires a disposable staging project and FOOTLINK_E2E_WRITE=staging");
+const env: EnvMap = enabled ? loadEnvFile(path.join(process.cwd(), ".env.test.local")) : {};
 const APP_URL = process.env.FOOTLINK_E2E_BASE_URL ?? "http://127.0.0.1:3100";
 const SUPABASE_URL = env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_ANON_KEY = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-  throw new Error(".env.local is missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY");
+if (enabled && (!SUPABASE_URL || !SUPABASE_ANON_KEY)) {
+  throw new Error(".env.test.local is missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY");
 }
 
 function decodeSessionCookie(value: string): HostSession {
@@ -171,7 +174,7 @@ test("host can accept and confirm two 2-slot requests in sequence", async ({
   try {
     await page.goto(`${APP_URL}/profile`, { waitUntil: "networkidle" });
     await page.locator("input").first().fill(`e2e-host-${stamp}`);
-    await page.locator("button").last().click();
+    await page.getByRole("button", { name: "저장하기" }).click();
     await page.waitForURL(/flash=saved/);
 
     const cookies = await context.cookies(APP_URL);
@@ -180,20 +183,21 @@ test("host can accept and confirm two 2-slot requests in sequence", async ({
     expect(sessionCookie).toBeTruthy();
 
     const session = decodeSessionCookie(sessionCookie!.value);
-    const hostProfile = (await page.evaluate(() =>
-      JSON.parse(window.sessionStorage.getItem("footlink.current-profile.v1") ?? "null"),
-    )) as HostProfile | null;
-
-    expect(hostProfile?.id).toBeTruthy();
-
     hostClient = createNodeSupabaseClient();
 
-    const { error: sessionError } = await hostClient.auth.setSession({
+    const { data: sessionData, error: sessionError } = await hostClient.auth.setSession({
       access_token: session.access_token,
       refresh_token: session.refresh_token,
     });
 
     expect(sessionError).toBeNull();
+    const { data: hostProfile, error: profileError } = await hostClient
+      .from("profiles")
+      .select("id, nickname")
+      .eq("auth_user_id", sessionData.user!.id)
+      .single<HostProfile>();
+    expect(profileError).toBeNull();
+    expect(hostProfile?.id).toBeTruthy();
 
     const { data: match, error: matchError } = await hostClient
       .from("matches")
@@ -277,10 +281,12 @@ test("host can accept and confirm two 2-slot requests in sequence", async ({
     await expect(contactButtons).toHaveCount(2);
 
     await contactButtons.first().click();
+    await activityPage.getByRole("dialog").getByRole("button", { name: "연락처 공유하기" }).click();
     await expect(hostCard.locator("button").filter({ hasText: CONTACT_SHARE_LABEL })).toHaveCount(1);
     await expect(hostCard.locator("button").filter({ hasText: CONFIRM_SLOT_LABEL })).toHaveCount(1);
 
     await hostCard.locator("button").filter({ hasText: CONTACT_SHARE_LABEL }).first().click();
+    await activityPage.getByRole("dialog").getByRole("button", { name: "연락처 공유하기" }).click();
     await expect(hostCard.locator("button").filter({ hasText: CONTACT_SHARE_LABEL })).toHaveCount(0);
     await expect(hostCard.locator("button").filter({ hasText: CONFIRM_SLOT_LABEL })).toHaveCount(2);
 
@@ -294,10 +300,12 @@ test("host can accept and confirm two 2-slot requests in sequence", async ({
       .toEqual(["accepted", "accepted"]);
 
     await hostCard.locator("button").filter({ hasText: CONFIRM_SLOT_LABEL }).first().click();
+    await activityPage.getByRole("dialog").getByRole("button", { name: "참가 확정하기" }).click();
     await expect(hostCard.getByText(ONE_SLOT_LABEL)).toBeVisible();
     await expect(hostCard.locator("button").filter({ hasText: CONFIRM_SLOT_LABEL })).toHaveCount(1);
 
     await hostCard.locator("button").filter({ hasText: CONFIRM_SLOT_LABEL }).first().click();
+    await activityPage.getByRole("dialog").getByRole("button", { name: "참가 확정하기" }).click();
     await expect(hostCard.getByText(CLOSED_LABEL)).toBeVisible();
     await expect(hostCard.locator("button").filter({ hasText: CONFIRM_SLOT_LABEL })).toHaveCount(0);
 

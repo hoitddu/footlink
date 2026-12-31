@@ -4,6 +4,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 
 import { invalidateActivitySnapshotServerCache } from "@/lib/activity-snapshot-server-cache";
 import { createAppError, isAppError, toUserFacingError } from "@/lib/errors";
+import { assertDatabaseId, assertRequestAction, validateParticipation } from "@/lib/listing-validation";
 import { ensureMatchLifecycleMaintenance } from "@/lib/repositories/lifecycle";
 import { FEED_ROWS_CACHE_TAG } from "@/lib/repositories/matches";
 import { requireCurrentProfile } from "@/lib/repositories/profiles";
@@ -42,16 +43,28 @@ async function runMatchLifecycleMaintenance() {
 
 export async function submitParticipationAction(input: SubmitParticipationInput) {
   try {
+    const errorMessage = validateParticipation(input);
+    if (errorMessage) {
+      throw new Error(errorMessage);
+    }
+    assertDatabaseId(input.matchId);
     const currentProfile = await requireCurrentProfile();
     const supabase = await runMatchLifecycleMaintenance();
     const { data: matchRow, error: matchError } = await supabase
       .from("matches")
       .select(MATCH_REQUEST_VALIDATION_SELECT)
       .eq("id", input.matchId)
-      .single();
+      .eq("region_slug", "suwon")
+      .eq("mode", "solo")
+      .eq("listing_type", "mercenary")
+      .maybeSingle();
 
     if (matchError) {
       throw matchError;
+    }
+
+    if (!matchRow) {
+      throw createAppError("MATCH_CLOSED");
     }
 
     const match = matchRow as unknown as MatchRequestValidationRow;
@@ -64,7 +77,7 @@ export async function submitParticipationAction(input: SubmitParticipationInput)
       throw createAppError("MATCH_CLOSED");
     }
 
-    if (new Date(match.start_at).getTime() <= Date.now()) {
+    if (!(Date.parse(match.start_at) > Date.now())) {
       throw createAppError("MATCH_CLOSED");
     }
 
@@ -111,6 +124,7 @@ export async function submitParticipationAction(input: SubmitParticipationInput)
 
 export async function acceptParticipationAction(requestId: string, hostNote?: string) {
   try {
+    assertRequestAction(requestId, hostNote);
     const supabase = await runMatchLifecycleMaintenance();
     const { error } = await supabase.rpc("accept_match_request", {
       p_request_id: requestId,
@@ -147,6 +161,7 @@ export async function acceptParticipationAction(requestId: string, hostNote?: st
 
 export async function confirmParticipationAction(requestId: string, hostNote?: string) {
   try {
+    assertRequestAction(requestId, hostNote);
     const supabase = await runMatchLifecycleMaintenance();
     const { error } = await supabase.rpc("confirm_match_request", {
       p_request_id: requestId,
@@ -185,6 +200,7 @@ export async function confirmParticipationAction(requestId: string, hostNote?: s
 
 export async function cancelParticipationConfirmationAction(requestId: string, hostNote?: string) {
   try {
+    assertRequestAction(requestId, hostNote);
     const supabase = await runMatchLifecycleMaintenance();
     const { error } = await supabase.rpc("cancel_match_request_confirmation", {
       p_request_id: requestId,
@@ -215,6 +231,7 @@ export async function cancelParticipationConfirmationAction(requestId: string, h
 
 export async function rejectParticipationAction(requestId: string, hostNote?: string) {
   try {
+    assertRequestAction(requestId, hostNote);
     const supabase = await runMatchLifecycleMaintenance();
     const { error } = await supabase.rpc("reject_match_request", {
       p_request_id: requestId,
@@ -243,6 +260,7 @@ export async function rejectParticipationAction(requestId: string, hostNote?: st
 
 export async function withdrawParticipationAction(requestId: string) {
   try {
+    assertRequestAction(requestId);
     const supabase = await createServerSupabaseClient();
     const { error } = await supabase.rpc("withdraw_match_request", {
       p_request_id: requestId,
@@ -270,6 +288,7 @@ export async function withdrawParticipationAction(requestId: string) {
 
 export async function dismissParticipationRequestAction(requestId: string) {
   try {
+    assertRequestAction(requestId);
     const currentProfile = await requireCurrentProfile();
     const supabase = await createServerSupabaseClient();
     const { data: request, error: requestError } = await supabase
@@ -319,7 +338,16 @@ export async function dismissParticipationRequestAction(requestId: string) {
 
 export async function markNotificationsReadAction(notificationIds: string[]) {
   try {
-    await markNotificationsRead(notificationIds);
+    if (!Array.isArray(notificationIds) || notificationIds.length > 40) {
+      throw new Error("알림 목록을 새로고침해 주세요.");
+    }
+    for (const id of notificationIds) {
+      if (typeof id !== "string" || !/^(host|accepted|confirmed|rejected|expired)-/.test(id)) {
+        throw new Error("알림 목록을 새로고침해 주세요.");
+      }
+      assertDatabaseId(id.slice(id.indexOf("-") + 1));
+    }
+    await markNotificationsRead([...new Set(notificationIds)]);
 
     revalidatePath("/notifications");
   } catch (error) {

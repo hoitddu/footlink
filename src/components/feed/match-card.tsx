@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowUpRight, MapPin } from "lucide-react";
 import { getMatchPositionLabel, getSkillLevelLabel, getSportLabel } from "@/lib/constants";
+import { hasVenueCoordinates } from "@/lib/feed";
 import { getMatchFormatLabel } from "@/lib/match-format";
 import type { MatchWithMeta } from "@/lib/types";
 import { cn, formatDistanceValue, formatFee, formatTimeRange } from "@/lib/utils";
@@ -21,15 +22,15 @@ export function MatchCard({
   const specs = [sport, getMatchFormatLabel(match), getSkillLevelLabel(match.skill_level),
     ...match.position_targets.map(getMatchPositionLabel)].filter(Boolean);
   const lastSpot = match.remaining_slots === 1;
-  // Manually entered addresses share the regional fallback and have no exact location.
-  const located = !(match.lat === 37.2636 && match.lng === 127.0286);
+  const timeRange = formatTimeRange(match.start_at, match.duration_minutes);
+  const located = hasVenueCoordinates(match);
   return (
     <Link href={detailHref} prefetch={false} className="group block rounded-[20px] transition active:scale-[.99]">
       <article className="surface-card rounded-[20px] px-4 py-4 transition group-hover:border-[#91ae9f]">
         <div className="flex items-center justify-between gap-2">
           <time dateTime={match.start_at} className="flex flex-wrap items-center gap-x-2 font-bold tabular-nums">
             {showDate && <span className="text-sm text-[#50635d]">{schedule.format(new Date(match.start_at))}</span>}
-            <span className="text-[17px] text-[#092e27]">{formatTimeRange(match.start_at, match.duration_minutes)}</span>
+            <span className={timeRange.includes("다음 날") ? "text-sm" : "text-[17px] text-[#092e27]"}>{timeRange}</span>
           </time>
           <span className={cn("shrink-0 rounded-lg px-2.5 py-1 text-[13px] font-bold", lastSpot ? "bg-[#c5fb5c] text-[#092e27]" : "bg-[#edf5f0] text-[#15583f]")}>
             {match.remaining_slots}자리 남음

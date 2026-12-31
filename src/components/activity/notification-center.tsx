@@ -7,6 +7,14 @@ import { Button } from "@/components/ui/button";
 import type { DemoNotification } from "@/lib/types";
 import { cn, formatStartAt } from "@/lib/utils";
 
+function activityHref(notification: DemoNotification) {
+  const forHost = notification.kind === "host_request_received";
+  const params = new URLSearchParams({ tab: forHost ? "listings" : "requests" });
+  const target = forHost ? notification.related_match_id : notification.related_request_id;
+  if (target) params.set("highlight", target);
+  return `/activity?${params}`;
+}
+
 function getNotificationIcon(notification: DemoNotification) {
   switch (notification.kind) {
     case "host_request_received":
@@ -59,7 +67,7 @@ export function NotificationCenter({
           return (
             <li key={notification.id} className="border-t border-[#e4ebe8]">
               <Link
-                href={notification.href}
+                href={activityHref(notification)}
                 className="-mx-2 flex items-start gap-3 rounded-xl px-2 py-4 hover:bg-[#f5f7f6]"
                 onClick={() => {
                   if (!read) void onMarkRead?.(notification.id);
@@ -74,8 +82,13 @@ export function NotificationCenter({
                   <Icon className="size-5" aria-hidden="true" />
                 </span>
                 <div className="min-w-0 flex-1 wrap-anywhere">
-                  <p className="font-bold leading-6 text-[#092e27]">{notification.title}</p>
-                  <p className="mt-1 text-sm leading-5 text-[#42574f]">{notification.body}</p>
+                  <p className="font-bold leading-6 text-[#092e27]">
+                    {notification.kind === "request_accepted" ? "모집자가 연락처를 공유했어요" : notification.title}
+                  </p>
+                  <p className="mt-1 text-sm leading-5 text-[#42574f]">
+                    {notification.body}
+                    {notification.kind === "request_accepted" && " 참가 확정 여부는 내 활동에서 확인하세요."}
+                  </p>
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#50635d]">
                     {read ? (
                       <span>읽음</span>
