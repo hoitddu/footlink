@@ -1,3 +1,4 @@
+import { trackBeta } from "@/lib/beta-events";
 import Link from "next/link";
 import { ArrowUpRight, MapPin } from "lucide-react";
 import { getMatchPositionLabel, getSkillLevelLabel, getSportLabel } from "@/lib/constants";
@@ -20,12 +21,13 @@ export function MatchCard({
 }) {
   const sport = getSportLabel(match.sport_type ?? "futsal");
   const specs = [sport, getMatchFormatLabel(match), getSkillLevelLabel(match.skill_level),
+    match.setting === "indoor" ? "실내" : match.setting === "outdoor" ? "실외" : "",
     ...match.position_targets.map(getMatchPositionLabel)].filter(Boolean);
   const lastSpot = match.remaining_slots === 1;
   const timeRange = formatTimeRange(match.start_at, match.duration_minutes);
   const located = hasVenueCoordinates(match);
   return (
-    <Link href={detailHref} prefetch={false} className="group block rounded-[20px] transition active:scale-[.99]">
+    <Link href={detailHref} onClick={() => { void trackBeta("card_click"); }} prefetch={false} className="group block rounded-[20px] transition active:scale-[.99]">
       <article className="surface-card rounded-[20px] px-4 py-4 transition group-hover:border-[#91ae9f]">
         <div className="flex items-center justify-between gap-2">
           <time dateTime={match.start_at} className="flex flex-wrap items-center gap-x-2 font-bold tabular-nums">

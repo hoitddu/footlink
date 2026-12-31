@@ -11,6 +11,7 @@ export const MATCH_FEED_SELECT = joinColumns([
   "creator_profile_id",
   "mode",
   "listing_type",
+  "setting",
   "sport_type",
   "futsal_format",
   "position_targets",
@@ -52,6 +53,7 @@ export const MATCH_DETAIL_SELECT = joinColumns([
   "max_group_size",
   "skill_level",
   "note",
+  "venue_confirmed", "setting", "cancel_policy", "settlement", "venue_rules",
   "status",
 ]);
 
@@ -96,6 +98,7 @@ export const MATCH_CREATE_RETURN_SELECT = joinColumns([
   "max_group_size",
   "skill_level",
   "note",
+  "venue_confirmed", "setting", "cancel_policy", "settlement", "venue_rules",
   "status",
 ]);
 
@@ -142,13 +145,15 @@ export const MATCH_REQUEST_ACTIVITY_SELECT = joinColumns([
   "entry_channel",
   "status",
   "host_note",
-  "accepted_contact_link",
+  "shared_at",
+  "cancellation_requested_at",
   "created_at",
   "decided_at",
 ]);
 
 export const MATCH_REQUEST_NOTIFICATION_SELECT = joinColumns([
   "id", "match_id", "requester_profile_id", "host_profile_id", "status", "created_at", "decided_at", "updated_at",
+  "shared_at", "cancellation_requested_at",
 ]);
 
 export const MATCH_REQUEST_PERSONALIZATION_SELECT = joinColumns([
@@ -159,7 +164,9 @@ export const MATCH_REQUEST_PERSONALIZATION_SELECT = joinColumns([
   "requested_count",
   "entry_channel",
   "status",
-  "accepted_contact_link",
+  "shared_at",
+  "decided_at",
+  "cancellation_requested_at",
   "created_at",
   "updated_at",
 ]);

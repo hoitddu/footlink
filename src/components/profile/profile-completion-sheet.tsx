@@ -52,6 +52,10 @@ function ProfileEditorSheet({
 
   async function handleSave() {
     if (lock.current) return;
+    if (ageBand < 19) {
+      setError("만 19세 이상만 초대 베타에 참여할 수 있어요. 연령대를 확인해 주세요.");
+      return;
+    }
     const draft: UpdateProfileInput = {
       nickname: nickname.trim(),
       age: ageBand,
@@ -73,7 +77,7 @@ function ProfileEditorSheet({
     setIsSaving(true);
 
     try {
-      const savedProfile = await saveProfile(draft);
+      const savedProfile = await saveProfile(draft, profile?.id ?? null);
 
       if (!isProfileComplete(savedProfile)) {
         throw createAppError("PROFILE_SAVE_INCOMPLETE");
@@ -123,7 +127,7 @@ function ProfileEditorSheet({
             ) : null}
 
             <p className="text-sm leading-5 text-[#50635d]">
-              프로필과 내 활동은 같은 브라우저에서 확인하세요. 쿠키를 지우면 다시 접근하기 어려워요.
+              익명 계정은 쿠키를 지우면 복구하기 어려워요. 프로필의 계정 관리에서 이메일을 연결할 수 있어요.
             </p>
             <Button className="w-full" size="lg" type="button" disabled={isSaving} onClick={handleSave}>
               {isSaving ? "저장 중..." : confirmLabel}

@@ -23,7 +23,7 @@ function writeEnvelope(snapshot: DemoAppState) {
     cachedAt: Date.now(),
   };
 
-  memoryEnvelope = snapshot.participationRequests.some((request) => request.accepted_contact_link)
+  memoryEnvelope = snapshot.participationRequests.some((request) => request.contact_released || request.accepted_contact_link)
     ? null : envelope;
   revision++;
 

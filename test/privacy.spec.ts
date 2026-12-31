@@ -21,23 +21,25 @@ test("public projections omit profile settings and listing contacts", () => {
   expect(snapshot.matches.every((item) => item.contact_link === "")).toBe(true);
 });
 
-test("only the current requester can receive a released contact before kickoff", () => {
+test("snapshots only reveal a release flag to the requester before kickoff", () => {
   const seed = createDemoSeed();
   const match = seed.matches[0];
-  const request = { ...seed.participationRequests[0], status: "accepted" as const, accepted_contact_link: "released" };
+  const request = { ...seed.participationRequests[0], status: "accepted" as const, accepted_contact_link: "01012345678", contact_released: true };
   const viewer = seed.profiles.find((profile) => profile.id === request.requester_profile_id)!;
   const host = seed.profiles.find((profile) => profile.id === match.creator_profile_id)!;
   const base = { currentProfile: viewer, matches: [match], requests: [request] };
-  expect(createAppStateSnapshot(base).participationRequests[0].accepted_contact_link).toBe("released");
-  expect(createAppStateSnapshot({ ...base, currentProfile: host }).participationRequests[0].accepted_contact_link).toBeNull();
+  const result = createAppStateSnapshot(base);
+  expect(result.participationRequests[0]).toMatchObject({ accepted_contact_link: null, contact_released: true });
+  expect(JSON.stringify(result)).not.toContain(request.accepted_contact_link);
+  expect(createAppStateSnapshot({ ...base, currentProfile: host }).participationRequests[0]).toMatchObject({ accepted_contact_link: null, contact_released: false });
   expect(createAppStateSnapshot({ ...base, currentProfile: null }).participationRequests).toHaveLength(0);
   for (const status of ["pending", "rejected", "expired", "withdrawn"] as const) {
     const result = createAppStateSnapshot({ ...base, requests: [{ ...request, status }] });
-    expect(result.participationRequests[0].accepted_contact_link).toBeNull();
+    expect(result.participationRequests[0]).toMatchObject({ accepted_contact_link: null, contact_released: false });
   }
   for (const changed of [{ status: "closed" as const }, { creator_profile_id: "another" }, { start_at: new Date(0).toISOString() }]) {
     const result = createAppStateSnapshot({ ...base, matches: [{ ...match, ...changed }] });
-    expect(result.participationRequests[0].accepted_contact_link).toBeNull();
+    expect(result.participationRequests[0]).toMatchObject({ accepted_contact_link: null, contact_released: false });
   }
 });
 

@@ -9,7 +9,7 @@ import {
   cancelParticipationConfirmation,
   confirmParticipation,
   createMatch,
-  rejectParticipation,
+  requestCancellation,
   submitParticipation,
   switchProfile,
   withdrawParticipation,
@@ -180,10 +180,13 @@ test("filling two spots expires surplus applications and undo restores one spot"
   const extra = state.participationRequests.find((request) => request.id === ids[2])!;
   expect(extra.status).toBe("expired");
   expect(getParticipationContactActions(switchProfile(state, extra.requester_profile_id), extra)).toEqual([]);
-  const undo = cancelParticipationConfirmation(state, ids[1]);
-  expect(undo.request.status).toBe("accepted");
+  expect(() => cancelParticipationConfirmation(state, ids[1])).toThrow();
+  const requesterId = state.participationRequests.find((row) => row.id === ids[1])!.requester_profile_id;
+  const requested = requestCancellation(switchProfile(state, requesterId), ids[1]);
+  const undo = cancelParticipationConfirmation(switchProfile(requested.state, seed.currentProfileId), ids[1]);
+  expect(undo.request.status).toBe("withdrawn");
   expect(undo.state.matches[0]).toMatchObject({ status: "open", remaining_slots: 1 });
-  state = rejectParticipation(undo.state, ids[1]).state;
+  state = undo.state;
   const closed = cancelMatch(state, created.match.id);
   expect(closed.match.status).toBe("matched");
   expect(closed.state.participationRequests.find((request) => request.id === ids[0])?.status).toBe("confirmed");

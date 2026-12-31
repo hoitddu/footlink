@@ -1,23 +1,37 @@
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import type { DemoAppState } from "@/lib/types";
+import { contactWindow } from "@/lib/lifecycle";
 import { formatStartAt } from "@/lib/utils";
 
 export type ActivityAction = {
   targetId: string;
-  kind: "withdraw" | "accept" | "confirm" | "reject" | "delete" | "dismiss";
+  kind: "withdraw" | "accept" | "confirm" | "reject" | "delete" | "dismiss" | "requestCancel" | "approveCancel" | "cancelGame";
 };
 
 // Scope the decision to the current viewer and the latest activity snapshot.
 // The server still checks ownership, status and capacity during each write.
-export function describeDecision(state: DemoAppState, action: ActivityAction) {
+export function describeDecision(state: DemoAppState, action: ActivityAction, now = Date.now()) {
   const { kind, targetId } = action;
   const request = state.participationRequests.find((item) => item.id === targetId);
-  const matchId = kind === "delete" ? targetId : request?.match_id;
+  const matchId = kind === "delete" || kind === "cancelGame" ? targetId : request?.match_id;
   const match = state.matches.find((item) => item.id === matchId);
   if (!match || !state.currentProfileId) return null;
   const context = { matchId: match.id, name: match.title, startAt: match.start_at };
 
+  if (kind !== "dismiss" && !(Date.parse(match.start_at) > now)) return null;
+  if (kind === "cancelGame") {
+    if (state.currentProfileId !== match.creator_profile_id || !["open", "matched"].includes(match.status)) return null;
+    const participants = state.participationRequests.filter((row) => row.match_id === match.id &&
+      ["pending", "accepted", "confirmed"].includes(row.status));
+    const confirmed = participants.filter((row) => row.status === "confirmed").length;
+    return {
+      ...context,
+      title: "경기 전체를 취소할까요?",
+      description: `확정 ${confirmed}명과 미확정 ${participants.length - confirmed}명의 신청이 모두 종료돼요. 취소 사실은 앱 알림에 표시돼요. 이미 받은 참가비가 있다면 직접 환불해야 해요. 이 작업은 되돌릴 수 없어요.`,
+      label: "경기 전체 취소",
+    };
+  }
   if (kind === "delete") {
     if (state.currentProfileId !== match.creator_profile_id || match.status !== "open") return null;
     const requests = state.participationRequests.filter((item) => item.match_id === match.id);
@@ -31,13 +45,37 @@ export function describeDecision(state: DemoAppState, action: ActivityAction) {
   }
 
   if (!request) return null;
+  if (kind === "requestCancel") {
+    if (state.currentProfileId !== request.requester_profile_id || request.status !== "confirmed" ||
+        request.cancellation_requested_at || !["open", "matched"].includes(match.status)) return null;
+    return {
+      ...context,
+      title: "참가 취소를 요청할까요?",
+      description: "모집자가 승인할 때까지 참가 확정 상태가 유지돼요. 시작 전까지 답이 없으면 운영자에게 문의해 주세요.",
+      label: "취소 요청 보내기",
+    };
+  }
+  if (kind === "approveCancel") {
+    if (state.currentProfileId !== match.creator_profile_id || request.host_profile_id !== state.currentProfileId ||
+        request.status !== "confirmed" || !request.cancellation_requested_at ||
+        !["open", "matched"].includes(match.status)) return null;
+    const name = state.profiles.find((item) => item.id === request.requester_profile_id)?.nickname ?? "참가자";
+    const reopen = match.status === "open" || match.remaining_slots === 0;
+    return {
+      ...context,
+      title: `${name}님의 취소를 승인할까요?`,
+      description: `참가 확정이 취소돼요. ${reopen ? `모집 가능한 자리가 ${match.remaining_slots + request.requested_count}개로 늘어나요.` : "이미 마감한 모집은 다시 열리지 않아요."} 참가비는 자동 환불되지 않아요.`,
+      label: "참가 취소 승인",
+    };
+  }
+  if (request.status === "accepted" && contactWindow(request, match).deadline <= now) return null;
   if (kind === "withdraw" || kind === "dismiss") {
     if (request.requester_profile_id !== state.currentProfileId) return null;
-    if (kind === "withdraw" && request.status === "pending") {
+    if (kind === "withdraw" && ["pending", "accepted"].includes(request.status)) {
       return {
         ...context,
         title: "참가 신청을 취소할까요?",
-        description: "모집자가 이 신청을 수락할 수 없게 돼요.",
+        description: "이 신청이 종료되고 공유된 연락처는 앱에서 더 이상 볼 수 없어요.",
         label: "신청 취소하기",
       };
     }
@@ -80,7 +118,7 @@ export function describeDecision(state: DemoAppState, action: ActivityAction) {
     return {
       ...context,
       title: `${participant}에게 연락처를 공유할까요?`,
-      description: `신청자가 ${contact}를 볼 수 있어요. 연락 후 자리 확정을 눌러야 참가가 확정돼요.`,
+      description: `신청자가 ${contact}를 볼 수 있어요. 공유 후 60분 또는 경기 시작 중 더 이른 시각까지 자리를 확정해 주세요. 기한이 지나면 신청이 종료돼요.`,
       label: "연락처 공유하기",
     };
   }

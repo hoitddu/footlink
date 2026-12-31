@@ -8,7 +8,6 @@ import { MessageCircle, UserRound } from "lucide-react";
 import { PlayerFields } from "@/components/profile/player-fields";
 import { saveProfile } from "@/components/profile/profile-save";
 import { FlashBanner } from "@/components/app/flash-banner";
-import { ScreenHeader } from "@/components/app/screen-header";
 import { DemoIdentitySwitcher } from "@/components/app/demo-identity-switcher";
 import { Button, ChoiceButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -103,6 +102,11 @@ function ProfileEditor({
       return;
     }
 
+    if (ageBand < 19) {
+      setError("만 19세 이상만 초대 베타에 참여할 수 있어요. 연령대를 확인해 주세요.");
+      return;
+    }
+
     const draft: SaveProfileInput = {
       nickname: nickname.trim(),
       age: ageBand,
@@ -157,12 +161,7 @@ function ProfileEditor({
 
   return (
     <div className="space-y-4 pb-4 text-[#092e27]" onChange={() => setError("")}>
-      <ScreenHeader href={returnTo ?? "/home"} ariaLabel={returnTo ? "이전 화면으로 돌아가기" : "홈으로 돌아가기"} />
-      {onReset ? <DemoIdentitySwitcher /> : (
-        <p className="text-sm leading-5 text-[#50635d]">
-          지금은 이 브라우저에서만 프로필과 내 활동을 확인할 수 있어요. 쿠키를 지우면 다시 접근하기 어려워요.
-        </p>
-      )}
+      {onReset ? <DemoIdentitySwitcher /> : null}
 
       <section className="surface-card space-y-5 rounded-[20px] p-4">
         <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight">
@@ -303,11 +302,10 @@ export function ProfileForm({
   const initialProfile = profile === undefined ? shellProfile : profile;
 
   if (dataSource === "supabase") {
-    if (profile === undefined && failed) return <ProfileLoadError />;
+    if (profile === undefined && failed) return <ProfileLoadError hideHeader />;
     if (profile === undefined && !ready) {
       return (
         <div className="space-y-4">
-          <ScreenHeader href={returnTo ?? "/home"} />
           <p role="status" className="surface-card rounded-2xl p-4 text-sm text-[#50635d]">프로필을 불러오고 있어요.</p>
         </div>
       );
@@ -330,7 +328,7 @@ export function ProfileForm({
             open_chat_link: input.open_chat_link || null,
             phone_number: input.phone_number || null,
             default_contact_type: input.default_contact_type,
-          });
+          }, initialProfile?.id ?? null);
         }}
       />
     );

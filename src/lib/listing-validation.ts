@@ -2,6 +2,7 @@ import { getMatchPositionOptions, REGION_OPTIONS, SKILL_LEVELS } from "@/lib/con
 import { getContactError } from "@/lib/contact";
 import { KST_DAY_MS, kstStartOfDay, normalizeKstDate } from "@/lib/kst";
 import type { CreateMatchInput, SubmitParticipationInput, UpdateProfileInput } from "@/lib/types";
+import { containsContact } from "@/lib/public-text";
 import { haversineDistance } from "@/lib/utils";
 
 export const MAX_NICKNAME_LENGTH = 30;
@@ -43,6 +44,36 @@ export function validateListingStart(startAt: string, now = Date.now()): string 
   return null;
 }
 
+type VenueTerms = Pick<CreateMatchInput, "venue_confirmed" | "setting" | "settlement" | "venue_rules" | "cancel_policy" | "fee">;
+
+export function validateVenueTerms(input: VenueTerms): string | null {
+  if (input.setting !== "indoor" && input.setting !== "outdoor") {
+    return "실내 또는 실외를 선택해 주세요.";
+  }
+  if (input.venue_confirmed !== true) {
+    return "해당 날짜와 시간에 구장 예약이 확정됐는지 확인해 주세요.";
+  }
+  if (input.settlement !== "onsite" && input.settlement !== "advance") {
+    return "참가비를 정산할 시점을 선택해 주세요.";
+  }
+  if (!validInteger(input.fee, 0, 2_147_483_647)) {
+    return "1인 참가비를 0원 이상의 정수로 입력해 주세요.";
+  }
+  if (input.fee === 0 && input.settlement !== "onsite") {
+    return "무료 경기에는 사전 정산을 설정할 수 없어요.";
+  }
+  if (!validText(input.venue_rules, 200, true)) {
+    return "비용과 구장 이용 안내를 200자 이내로 입력해 주세요.";
+  }
+  if (!validText(input.cancel_policy, 200, true)) {
+    return "취소·환불 기준을 200자 이내로 입력해 주세요.";
+  }
+  if (containsContact(input.venue_rules) || containsContact(input.cancel_policy)) {
+    return "공개되는 구장 안내와 취소 기준에 연락처나 링크를 넣을 수 없어요.";
+  }
+  return null;
+}
+
 export function validateListing(input: CreateMatchInput, now = Date.now()): string | null {
   if (!input || input.mode !== "solo" || input.listing_type !== "mercenary" ||
     input.min_group_size !== 1 || input.max_group_size !== 1) {
@@ -63,7 +94,7 @@ export function validateListing(input: CreateMatchInput, now = Date.now()): stri
     return "종목에 맞는 모집 포지션을 선택해 주세요.";
   }
   if (!SKILL_LEVELS.includes(input.skill_level)) {
-    return "프로필에서 실력을 선택해 주세요.";
+    return "경기 난이도를 선택해 주세요.";
   }
   if (!validInteger(input.total_slots, 1, 9) || input.total_slots !== input.remaining_slots) {
     return "모집 인원은 1명부터 9명까지 선택할 수 있어요.";
@@ -84,6 +115,14 @@ export function validateListing(input: CreateMatchInput, now = Date.now()): stri
   if (!validText(input.note, MAX_NOTE_LENGTH)) {
     return `메모는 ${MAX_NOTE_LENGTH}자 이내로 입력해 주세요.`;
   }
+  if ([input.title, input.address, input.note].some((text) => containsContact(text))) {
+    return "공개되는 경기장 이름·주소·메모에는 연락처나 링크를 넣을 수 없어요.";
+  }
+  // Legacy demo fixtures predate venue terms. New writes also call validateVenueTerms directly.
+  if (["venue_confirmed", "setting", "settlement", "venue_rules", "cancel_policy"].some((key) => key in input)) {
+    const error = validateVenueTerms(input);
+    if (error) return error;
+  }
   return getContactError(input.contact_type, input.contact_link);
 }
 
@@ -91,7 +130,10 @@ export function validateProfile(input: UpdateProfileInput): string | null {
   if (!input || !validText(input.nickname, MAX_NICKNAME_LENGTH, true)) {
     return `닉네임을 1자부터 ${MAX_NICKNAME_LENGTH}자까지 입력해 주세요.`;
   }
-  if (!validInteger(input.age, 10, 99) || !SKILL_LEVELS.includes(input.skill_level)) {
+  if (containsContact(input.nickname)) {
+    return "닉네임에 연락처나 링크를 넣을 수 없어요.";
+  }
+  if (!validInteger(input.age, 19, 99) || !SKILL_LEVELS.includes(input.skill_level)) {
     return "연령대와 실력을 확인해 주세요.";
   }
   if (input.preferred_sport != null && !["soccer", "futsal"].includes(input.preferred_sport)) {
@@ -120,6 +162,9 @@ export function validateParticipation(input: SubmitParticipationInput): string |
   }
   if (!validText(input.message, MAX_NOTE_LENGTH)) {
     return `참가 메시지는 ${MAX_NOTE_LENGTH}자 이내로 입력해 주세요.`;
+  }
+  if (containsContact(input.message)) {
+    return "참가 메시지에 연락처나 링크를 넣을 수 없어요.";
   }
   return null;
 }

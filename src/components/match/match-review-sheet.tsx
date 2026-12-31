@@ -1,5 +1,6 @@
 "use client";
 
+import { VenueTerms } from "@/components/match/venue-terms";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { getAgeBandLabel, getMatchPositionLabel, getSkillLevelLabel, getSportLabel } from "@/lib/constants";
@@ -65,6 +66,7 @@ export function MatchReviewSheet(props: Review) {
             <span className="text-sm text-[#456055]">1인 참가비</span>
             <strong className="text-lg">{match.fee === 0 ? "무료" : formatFee(match.fee)}</strong>
           </div>
+          <VenueTerms match={match} />
         </section>
 
         {attendee ? (

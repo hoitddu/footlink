@@ -1,9 +1,9 @@
 "use client";
 
 import { createBrowserClient } from "@supabase/ssr";
-import type { User } from "@supabase/supabase-js";
 
 import { getAppDataSource } from "@/lib/app-config";
+import { withReleasedContacts } from "@/lib/supabase/released";
 import { mapMatchRequestRow, mapProfileRow } from "@/lib/supabase/mappers";
 import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/config";
 import {
@@ -23,53 +23,18 @@ export function createBrowserSupabaseClient() {
   return browserClient;
 }
 
-export async function ensureAnonymousSession() {
-  if (getAppDataSource() !== "supabase") {
-    return null;
-  }
-
-  const supabase = createBrowserSupabaseClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (user) {
-    return user;
-  }
-
-  if (userError && !userError.message.toLowerCase().includes("auth session missing")) {
-    throw userError;
-  }
-
-  const { data, error } = await supabase.auth.signInAnonymously();
-
-  if (error) {
-    throw error;
-  }
-
-  return data.user as User | null;
+export async function getBrowserAuthUser() {
+  if (getAppDataSource() !== "supabase") return null;
+  const { data: { user }, error } = await createBrowserSupabaseClient().auth.getUser();
+  if (error && error.name !== "AuthSessionMissingError" &&
+      !error.message.toLowerCase().includes("auth session missing")) throw error;
+  return user;
 }
 
 export async function getBrowserCurrentProfile() {
-  if (getAppDataSource() !== "supabase") {
-    return null;
-  }
-
+  const user = await getBrowserAuthUser();
+  if (!user) return null;
   const supabase = createBrowserSupabaseClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    if (userError && !userError.message.toLowerCase().includes("auth session missing")) {
-      throw userError;
-    }
-
-    return null;
-  }
-
   const { data, error } = await supabase
     .from("profiles")
     .select(PROFILE_APP_SELECT)
@@ -109,6 +74,6 @@ export async function getBrowserMatchPersonalization(matchId: string) {
 
   return {
     currentProfile,
-    myRequest: data ? mapMatchRequestRow(data as unknown as ActivityMatchRequestRow) : null,
+    myRequest: data ? (await withReleasedContacts(supabase, [mapMatchRequestRow(data as unknown as ActivityMatchRequestRow)]))[0] : null,
   };
 }

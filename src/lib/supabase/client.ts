@@ -1,1 +1,1 @@
-export { createBrowserSupabaseClient, ensureAnonymousSession } from "@/lib/supabase/browser";
+export { createBrowserSupabaseClient } from "@/lib/supabase/browser";

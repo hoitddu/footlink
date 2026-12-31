@@ -1,339 +1,188 @@
 "use server";
 
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidatePath } from "next/cache";
 
 import { invalidateActivitySnapshotServerCache } from "@/lib/activity-snapshot-server-cache";
-import { createAppError, isAppError, toUserFacingError } from "@/lib/errors";
+import { safeAction, createAppError, getAppErrorCode, isAppError, toUserFacingError } from "@/lib/errors";
 import { assertDatabaseId, assertRequestAction, validateParticipation } from "@/lib/listing-validation";
+import { containsContact } from "@/lib/public-text";
 import { ensureMatchLifecycleMaintenance } from "@/lib/repositories/lifecycle";
-import { FEED_ROWS_CACHE_TAG } from "@/lib/repositories/matches";
 import { requireCurrentProfile } from "@/lib/repositories/profiles";
 import { markNotificationsRead } from "@/lib/repositories/requests";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { SubmitParticipationInput } from "@/lib/types";
-import {
-  MATCH_REQUEST_PATH_SELECT,
-  MATCH_REQUEST_VALIDATION_SELECT,
-  type MatchRequestValidationRow,
-  type RequestPathRow,
-} from "@/lib/supabase/selects";
 
-async function getRequestRow(requestId: string) {
-  const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase
-    .from("match_requests")
-    .select("id, match_id, requester_profile_id, host_profile_id")
-    .eq("id", requestId)
-    .single();
+type WorkflowRPC =
+  | "submit_match_request"
+  | "accept_match_request"
+  | "confirm_match_request"
+  | "withdraw_match_request"
+  | "reject_match_request"
+  | "request_match_cancellation"
+  | "cancel_match_request_confirmation";
 
-  if (error) {
-    throw error;
+function refreshMatch(matchId: string, capacityChanged: boolean) {
+  if (capacityChanged) {
+    revalidatePath("/home");
   }
-
-  return data as unknown as RequestPathRow & {
-    requester_profile_id: string;
-    host_profile_id: string;
-  };
+  revalidatePath("/activity");
+  revalidatePath("/notifications");
+  revalidatePath(`/match/${matchId}`);
 }
 
-async function runMatchLifecycleMaintenance() {
-  await ensureMatchLifecycleMaintenance();
-  return createServerSupabaseClient();
+async function transition(name: WorkflowRPC, parameters: Record<string, string | number | null>) {
+  const supabase = await createServerSupabaseClient();
+  const { data: id, error } = await supabase.rpc(name, parameters);
+  if (error) {
+    const code = getAppErrorCode(error);
+    if (code) throw createAppError(code);
+    switch (error.message) {
+      case "MATCH_NOT_OPEN":
+        throw createAppError("MATCH_CLOSED");
+      case "REQUEST_EXPIRED":
+        throw new Error("연락 기한이 끝났어요. 내 활동을 새로 불러와 주세요.");
+      default:
+        throw new Error("처리 결과를 확인하려면 내 활동을 새로 불러와 주세요.");
+    }
+  }
+
+  const { data: request, error: readError } = await supabase.from("match_requests")
+    .select("id, match_id, requester_profile_id, host_profile_id").eq("id", id).single();
+  if (readError || !request) throw new Error("처리 결과를 내 활동에서 다시 확인해 주세요.");
+  const capacityChanged = name === "confirm_match_request" || name === "cancel_match_request_confirmation";
+  const affected = [request.requester_profile_id, request.host_profile_id];
+  if (name === "confirm_match_request") {
+    // The last confirmation can simultaneously expire several other requests.
+    const { data } = await supabase.from("match_requests").select("requester_profile_id")
+      .eq("match_id", request.match_id).eq("status", "expired");
+    for (const row of data ?? []) affected.push(row.requester_profile_id);
+  }
+  invalidateActivitySnapshotServerCache(affected);
+  refreshMatch(request.match_id, capacityChanged);
+  return { id: String(request.id), match_id: String(request.match_id) };
 }
 
 export async function submitParticipationAction(input: SubmitParticipationInput) {
-  try {
-    const errorMessage = validateParticipation(input);
-    if (errorMessage) {
-      throw new Error(errorMessage);
-    }
+  return safeAction(async () => {
+    const error = validateParticipation(input);
+    if (error) throw new Error(error);
     assertDatabaseId(input.matchId);
-    const currentProfile = await requireCurrentProfile();
-    const supabase = await runMatchLifecycleMaintenance();
-    const { data: matchRow, error: matchError } = await supabase
-      .from("matches")
-      .select(MATCH_REQUEST_VALIDATION_SELECT)
-      .eq("id", input.matchId)
-      .eq("region_slug", "suwon")
-      .eq("mode", "solo")
-      .eq("listing_type", "mercenary")
-      .maybeSingle();
+    return transition("submit_match_request", {
+      p_match_id: input.matchId, p_requested_count: input.requestedCount, p_message: input.message.trim() || null,
+    });
+  });
+}
 
-    if (matchError) {
-      throw matchError;
-    }
-
-    if (!matchRow) {
-      throw createAppError("MATCH_CLOSED");
-    }
-
-    const match = matchRow as unknown as MatchRequestValidationRow;
-
-    if (match.creator_profile_id === currentProfile.id) {
-      throw createAppError("OWN_MATCH_REQUEST_FORBIDDEN");
-    }
-
-    if (match.status !== "open" || match.remaining_slots <= 0) {
-      throw createAppError("MATCH_CLOSED");
-    }
-
-    if (!(Date.parse(match.start_at) > Date.now())) {
-      throw createAppError("MATCH_CLOSED");
-    }
-
-    if (input.requestedCount > match.remaining_slots) {
-      throw createAppError("REQUEST_COUNT_EXCEEDS_REMAINING");
-    }
-
-    const now = new Date().toISOString();
-    const { data, error } = await supabase
-      .from("match_requests")
-      .insert({
-        match_id: match.id,
-        requester_profile_id: currentProfile.id,
-        host_profile_id: match.creator_profile_id,
-        requested_count: input.requestedCount,
-        message: input.message.trim() || null,
-        entry_channel: match.contact_type,
-        status: "pending",
-        created_at: now,
-        updated_at: now,
-      })
-      .select(MATCH_REQUEST_PATH_SELECT)
-      .single();
-
-    if (error) {
-      throw error;
-    }
-
-    const request = data as unknown as RequestPathRow;
-    invalidateActivitySnapshotServerCache([currentProfile.id, match.creator_profile_id]);
-
-    revalidatePath("/activity");
-    revalidatePath(`/match/${input.matchId}`);
-
-    return request;
-  } catch (error) {
-    if (isAppError(error)) {
-      throw error;
-    }
-
-    throw toUserFacingError(error, "참여 요청을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.");
-  }
+function decision(requestId: string, hostNote?: string) {
+  assertRequestAction(requestId, hostNote);
+  if (hostNote && containsContact(hostNote)) throw createAppError("PRIVATE_TEXT");
+  return { p_request_id: requestId, p_host_note: hostNote?.trim() || null };
 }
 
 export async function acceptParticipationAction(requestId: string, hostNote?: string) {
-  try {
-    assertRequestAction(requestId, hostNote);
-    const supabase = await runMatchLifecycleMaintenance();
-    const { error } = await supabase.rpc("accept_match_request", {
-      p_request_id: requestId,
-      p_host_note: hostNote?.trim() || null,
-    });
-
-    if (error) {
-      if (error.message === "INSUFFICIENT_REMAINING_SLOTS") {
-        throw createAppError("INSUFFICIENT_REMAINING_SLOTS");
-      }
-
-      if (error.message === "MATCH_NOT_OPEN") {
-        throw createAppError("MATCH_CLOSED");
-      }
-
-      throw error;
-    }
-
-    const request = await getRequestRow(requestId);
-    invalidateActivitySnapshotServerCache([request.requester_profile_id, request.host_profile_id]);
-
-    revalidatePath("/activity");
-    revalidatePath(`/match/${request.match_id}`);
-
-    return request;
-  } catch (error) {
-    if (isAppError(error)) {
-      throw error;
-    }
-
-    throw toUserFacingError(error, "참여 요청을 수락하지 못했습니다. 잠시 후 다시 시도해 주세요.");
-  }
+  return safeAction(async () => {
+    return transition("accept_match_request", decision(requestId, hostNote));
+  });
 }
 
 export async function confirmParticipationAction(requestId: string, hostNote?: string) {
-  try {
-    assertRequestAction(requestId, hostNote);
-    const supabase = await runMatchLifecycleMaintenance();
-    const { error } = await supabase.rpc("confirm_match_request", {
-      p_request_id: requestId,
-      p_host_note: hostNote?.trim() || null,
-    });
-
-    if (error) {
-      if (error.message === "INSUFFICIENT_REMAINING_SLOTS") {
-        throw createAppError("INSUFFICIENT_REMAINING_SLOTS");
-      }
-
-      if (error.message === "MATCH_NOT_OPEN") {
-        throw createAppError("MATCH_CLOSED");
-      }
-
-      throw error;
-    }
-
-    const request = await getRequestRow(requestId);
-    invalidateActivitySnapshotServerCache([request.requester_profile_id, request.host_profile_id]);
-
-    revalidateTag(FEED_ROWS_CACHE_TAG, "max");
-    revalidatePath("/home");
-    revalidatePath("/activity");
-    revalidatePath(`/match/${request.match_id}`);
-
-    return request;
-  } catch (error) {
-    if (isAppError(error)) {
-      throw error;
-    }
-
-    throw toUserFacingError(error, "최종 확정을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.");
-  }
+  return safeAction(async () => {
+    return transition("confirm_match_request", decision(requestId, hostNote));
+  });
 }
 
 export async function cancelParticipationConfirmationAction(requestId: string, hostNote?: string) {
-  try {
-    assertRequestAction(requestId, hostNote);
-    const supabase = await runMatchLifecycleMaintenance();
-    const { error } = await supabase.rpc("cancel_match_request_confirmation", {
-      p_request_id: requestId,
-      p_host_note: hostNote?.trim() || null,
-    });
+  return safeAction(async () => {
+    return transition("cancel_match_request_confirmation", decision(requestId, hostNote));
+  });
+}
 
-    if (error) {
-      throw error;
-    }
-
-    const request = await getRequestRow(requestId);
-    invalidateActivitySnapshotServerCache([request.requester_profile_id, request.host_profile_id]);
-
-    revalidateTag(FEED_ROWS_CACHE_TAG, "max");
-    revalidatePath("/home");
-    revalidatePath("/activity");
-    revalidatePath(`/match/${request.match_id}`);
-
-    return request;
-  } catch (error) {
-    if (isAppError(error)) {
-      throw error;
-    }
-
-    throw toUserFacingError(error, "확정 취소를 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.");
-  }
+export async function requestCancellationAction(requestId: string) {
+  return safeAction(async () => {
+    assertRequestAction(requestId);
+    return transition("request_match_cancellation", { p_request_id: requestId });
+  });
 }
 
 export async function rejectParticipationAction(requestId: string, hostNote?: string) {
-  try {
-    assertRequestAction(requestId, hostNote);
-    const supabase = await runMatchLifecycleMaintenance();
-    const { error } = await supabase.rpc("reject_match_request", {
-      p_request_id: requestId,
-      p_host_note: hostNote?.trim() || null,
-    });
-
-    if (error) {
-      throw error;
-    }
-
-    const request = await getRequestRow(requestId);
-    invalidateActivitySnapshotServerCache([request.requester_profile_id, request.host_profile_id]);
-
-    revalidatePath("/activity");
-    revalidatePath(`/match/${request.match_id}`);
-
-    return request;
-  } catch (error) {
-    if (isAppError(error)) {
-      throw error;
-    }
-
-    throw toUserFacingError(error, "참여 요청을 거절하지 못했습니다. 잠시 후 다시 시도해 주세요.");
-  }
+  return safeAction(async () => {
+    return transition("reject_match_request", decision(requestId, hostNote));
+  });
 }
 
 export async function withdrawParticipationAction(requestId: string) {
-  try {
+  return safeAction(async () => {
     assertRequestAction(requestId);
+    return transition("withdraw_match_request", { p_request_id: requestId });
+  });
+}
+
+export async function cancelEntireMatchAction(matchId: string) {
+  return safeAction(async () => {
+    assertDatabaseId(matchId);
     const supabase = await createServerSupabaseClient();
-    const { error } = await supabase.rpc("withdraw_match_request", {
-      p_request_id: requestId,
-    });
-
-    if (error) {
-      throw error;
-    }
-
-    const request = await getRequestRow(requestId);
-    invalidateActivitySnapshotServerCache([request.requester_profile_id, request.host_profile_id]);
-
-    revalidatePath("/activity");
-    revalidatePath(`/match/${request.match_id}`);
-
-    return request;
-  } catch (error) {
-    if (isAppError(error)) {
-      throw error;
-    }
-
-    throw toUserFacingError(error, "참여 요청을 취소하지 못했습니다. 잠시 후 다시 시도해 주세요.");
-  }
+    const { error } = await supabase.rpc("cancel_entire_match", { p_match_id: matchId });
+    if (error) throw new Error("경기를 취소하지 못했어요. 모집 상태와 경기 시간을 확인해 주세요.");
+    const { data } = await supabase.from("match_requests")
+      .select("requester_profile_id, host_profile_id").eq("match_id", matchId);
+    const profile = await requireCurrentProfile();
+    invalidateActivitySnapshotServerCache([profile.id, ...(data ?? []).map((row) => row.requester_profile_id)]);
+    refreshMatch(matchId, true);
+  });
 }
 
 export async function dismissParticipationRequestAction(requestId: string) {
-  try {
-    assertRequestAction(requestId);
-    const currentProfile = await requireCurrentProfile();
-    const supabase = await createServerSupabaseClient();
-    const { data: request, error: requestError } = await supabase
-      .from("match_requests")
-      .select("id, match_id, requester_profile_id, status")
-      .eq("id", requestId)
-      .returns<{ id: string; match_id: string; requester_profile_id: string; status: string }[]>()
-      .single();
+  return safeAction(async () => {
+    try {
+      assertRequestAction(requestId);
+      const currentProfile = await requireCurrentProfile();
+      // The client may already display an expiry that happened while the page was open.
+      await ensureMatchLifecycleMaintenance();
+      const supabase = await createServerSupabaseClient();
+      const { data: request, error: requestError } = await supabase
+        .from("match_requests")
+        .select("id, match_id, requester_profile_id, status")
+        .eq("id", requestId)
+        .returns<{ id: string; match_id: string; requester_profile_id: string; status: string }[]>()
+        .single();
 
-    if (requestError) {
-      throw requestError;
+      if (requestError) {
+        throw requestError;
+      }
+
+      if (request.requester_profile_id !== currentProfile.id) {
+        throw new Error("본인의 참여 요청만 삭제할 수 있습니다.");
+      }
+
+      if (!["rejected", "withdrawn", "expired"].includes(request.status)) {
+        throw new Error("이미 종료된 요청만 삭제할 수 있습니다.");
+      }
+
+      const { error: dismissError } = await supabase.from("request_activity_dismissals").upsert(
+        {
+          profile_id: currentProfile.id,
+          request_id: request.id,
+          dismissed_at: new Date().toISOString(),
+        },
+        { onConflict: "profile_id,request_id" },
+      );
+
+      if (dismissError) {
+        throw dismissError;
+      }
+
+      invalidateActivitySnapshotServerCache(currentProfile.id);
+      revalidatePath("/activity");
+
+      return request.id;
+    } catch (error) {
+      if (isAppError(error)) {
+        throw error;
+      }
+
+      throw toUserFacingError(error, "참여 요청 기록을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.");
     }
-
-    if (request.requester_profile_id !== currentProfile.id) {
-      throw new Error("본인의 참여 요청만 삭제할 수 있습니다.");
-    }
-
-    if (!["rejected", "withdrawn", "expired"].includes(request.status)) {
-      throw new Error("이미 종료된 요청만 삭제할 수 있습니다.");
-    }
-
-    const { error: dismissError } = await supabase.from("request_activity_dismissals").upsert(
-      {
-        profile_id: currentProfile.id,
-        request_id: request.id,
-        dismissed_at: new Date().toISOString(),
-      },
-      { onConflict: "profile_id,request_id" },
-    );
-
-    if (dismissError) {
-      throw dismissError;
-    }
-
-    invalidateActivitySnapshotServerCache(currentProfile.id);
-    revalidatePath("/activity");
-
-    return request.id;
-  } catch (error) {
-    if (isAppError(error)) {
-      throw error;
-    }
-
-    throw toUserFacingError(error, "참여 요청 기록을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.");
-  }
+  });
 }
 
 export async function markNotificationsReadAction(notificationIds: string[]) {
@@ -342,7 +191,7 @@ export async function markNotificationsReadAction(notificationIds: string[]) {
       throw new Error("알림 목록을 새로고침해 주세요.");
     }
     for (const id of notificationIds) {
-      if (typeof id !== "string" || !/^(host|accepted|confirmed|rejected|expired)-/.test(id)) {
+      if (typeof id !== "string" || !/^(host|accepted|confirmed|rejected|expired|cancelreq|withdrawn|reminder)-/.test(id)) {
         throw new Error("알림 목록을 새로고침해 주세요.");
       }
       assertDatabaseId(id.slice(id.indexOf("-") + 1));

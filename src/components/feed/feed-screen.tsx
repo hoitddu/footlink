@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Bell, ChevronDown, LocateFixed, MapPin, RefreshCw } from "lucide-react";
 
 import { Wordmark } from "@/components/app/wordmark";
 import { DateFilterBar } from "@/components/feed/date-filter-bar";
 import { FeedEmpty } from "@/components/feed/feed-empty";
 import { MatchCard } from "@/components/feed/match-card";
+import { MatchFeedback } from "@/components/feed/match-feedback";
+import { trackBeta } from "@/lib/beta-events";
 import { FEED_SPORT_OPTIONS } from "@/lib/constants";
 import { buildContextQuery } from "@/lib/context";
 import { useDemoApp } from "@/lib/demo-state/provider";
@@ -80,11 +82,27 @@ function FeedScreenView({
     }
     return days;
   }, [source, context, now]);
-  const available = date && !items.length ? counts.keys().next().value : undefined;
+  const available = date && !items.length
+    ? [...counts.keys()].sort((a, b) => Math.abs(Date.parse(a) - Date.parse(date)) - Math.abs(Date.parse(b) - Date.parse(date)))[0]
+    : undefined;
+  const hasSupply = items.length > 0 || counts.size > 0 || (filtered && getFeedMatches(source, {
+    ...context, sport: "all", evening: false, window: "all", selectedDateFrom: undefined, selectedDateTo: undefined,
+  }, "time", now).length > 0);
   const query = publicQuery(context);
+  const emptyReason = items.length ? undefined : hasSupply ? "filters" : "no_supply";
+  const lastView = useRef("");
+  useEffect(() => {
+    const key = query + "|" + (emptyReason ?? "results");
+    if (demo || lastView.current === key) return;
+    lastView.current = key;
+    trackBeta(emptyReason ? "feed_empty" : "feed_ok", undefined, emptyReason);
+  }, [demo, emptyReason, query]);
+  const [limit, setLimit] = useState(24);
 
   function apply(next: Partial<FeedContext>) {
     const updated = { ...context, ...next };
+    if (!demo && (publicQuery(updated) !== query || updated.window !== context.window)) trackBeta("filter");
+    setLimit(24);
     setContext(updated);
     window.history.replaceState(null, "", `/home?${publicQuery(updated)}`);
   }
@@ -189,10 +207,10 @@ function FeedScreenView({
       )}
       {outsideWeek && <p className="mb-3 text-sm text-[#50635d]">오늘부터 7일 이내의 경기만 볼 수 있어요.</p>}
       <div aria-busy={refreshing} className={cn("mt-1 space-y-3", refreshing && "opacity-70")}>
-        {items.length ? items.map((match) => (
+        {items.length ? items.slice(0, limit).map((match) => (
           <MatchCard key={match.id} match={match} showDate={!date} hasPosition={hasPosition || context.sort === "distance"} detailHref={`/match/${match.id}?${query}`} />
         )) : (
-          <FeedEmpty filtered={filtered} onClear={() => selectDate(undefined, true)}
+          <FeedEmpty filtered={filtered && hasSupply} onClear={() => selectDate(undefined, true)}
             suggestion={available ? {
               label: `${Number(available.slice(5, 7))}월 ${Number(available.slice(8))}일 경기 ${counts.get(available)}건 보기`,
               select: () => selectDate(available),
@@ -200,6 +218,13 @@ function FeedScreenView({
           />
         )}
       </div>
+      {items.length > limit && (
+        <button type="button" className="mt-4 min-h-12 w-full rounded-2xl bg-white font-semibold text-[#092e27]"
+          onClick={() => setLimit((value) => value + 24)}>
+          경기 더 보기 · {limit}/{items.length}
+        </button>
+      )}
+      {hasSupply && <MatchFeedback demo={demo} />}
     </div>
   );
 }

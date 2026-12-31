@@ -1,5 +1,7 @@
 "use client";
 
+import { unwrapAction } from "@/lib/errors";
+
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -14,9 +16,9 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 
-import { ensureAnonymousSessionAction } from "@/app/actions/auth";
 import { createMatchAction } from "@/app/actions/matches";
 import type { PlaceSearchResult } from "@/components/create/kakao-place-picker";
+import { trackBeta } from "@/lib/beta-events";
 import { FlashBanner } from "@/components/app/flash-banner";
 import { ScreenHeader } from "@/components/app/screen-header";
 import { MatchReviewSheet } from "@/components/match/match-review-sheet";
@@ -42,6 +44,8 @@ import {
 import {
   getMatchPositionLabel,
   getMatchPositionOptions,
+  getSkillLevelLabel,
+  SKILL_LEVELS,
   SPORT_OPTIONS,
 } from "@/lib/constants";
 import { getUserFacingErrorMessage, requiresProfileSetup } from "@/lib/errors";
@@ -49,7 +53,7 @@ import { ProfileLoadError } from "@/components/profile/profile-load-error";
 import { useCurrentProfileState } from "@/lib/current-profile-context";
 import { useDemoApp } from "@/lib/demo-state/provider";
 import { KST_DAY_MS, kstDateId } from "@/lib/kst";
-import { isSuwonPlace, MAX_NOTE_LENGTH, validateListing, validateListingStart } from "@/lib/listing-validation";
+import { isSuwonPlace, MAX_NOTE_LENGTH, validateListing, validateListingStart, validateVenueTerms } from "@/lib/listing-validation";
 import { formatMatchFormatLabel } from "@/lib/match-format";
 import { isProfileComplete } from "@/lib/profiles";
 import {
@@ -65,6 +69,7 @@ import type {
   FutsalFormatOption,
   MatchPosition,
   Profile,
+  SkillLevel,
   SportType,
 } from "@/lib/types";
 
@@ -314,6 +319,22 @@ function CreateListingFormBody({
   );
   const [isPlacePickerOpen, setIsPlacePickerOpen] = useState(false);
   const [fee, setFee] = useState(10000);
+  const [level, setLevel] = useState<SkillLevel>("mid");
+  const [setting, setSetting] = useState<CreateMatchInput["setting"]>();
+  const [settlement, setSettlement] = useState<"onsite" | "advance">("onsite");
+  const [inclusions, setInclusions] = useState("대관료");
+  const [rules, setRules] = useState("구장에 맞는 신발을 착용하고 위험한 태클은 삼가 주세요.");
+  const [policy, setPolicy] = useState("취소 시 사전에 연락해 주세요. 우천 등으로 경기가 취소되면 선납액을 전액 환불해요.");
+  const [confirmedSlot, setConfirmedSlot] = useState("");
+  const settingPanel = useRef<HTMLFieldSetElement>(null);
+  const booking = useRef<HTMLInputElement>(null);
+  const started = useRef(false);
+  useEffect(() => {
+    if (profileCompletionEnabled && !started.current) {
+      started.current = true;
+      trackBeta("create_start");
+    }
+  }, [profileCompletionEnabled]);
   const [chosenContact, setChosenContact] = useState<DirectContactType | null>(null);
   const [contactDrafts, setContactDrafts] = useState<Partial<Record<DirectContactType, string>>>({});
   const contactType = chosenContact ?? getProfileDefaultContactType(resolvedProfile);
@@ -331,6 +352,10 @@ function CreateListingFormBody({
   const minimumTime = date === earliest?.date ? earliest.time : undefined;
   const start = date && time ? buildKoreaDateTime(date, time) : null;
   const validStart = start && Number.isFinite(Date.parse(start)) ? start : null;
+  const slot = selectedPlace && validStart
+    ? JSON.stringify([selectedPlace.name, selectedPlace.address, validStart, durationMinutes])
+    : "";
+  const venueConfirmed = Boolean(slot && confirmedSlot === slot);
   const placeButton = useRef<HTMLButtonElement>(null);
   const dateInput = useRef<HTMLInputElement>(null);
   const timeInput = useRef<HTMLInputElement>(null);
@@ -442,6 +467,20 @@ function CreateListingFormBody({
       return;
     }
 
+    if (!setting) {
+      settingPanel.current?.querySelector("button")?.focus();
+      setError("경기장이 실내인지 실외인지 선택해 주세요.");
+      return;
+    }
+    if (!venueConfirmed) {
+      booking.current?.focus();
+      setError("선택한 장소와 시간에 구장 예약이 확정됐는지 확인해 주세요.");
+      return;
+    }
+    if ((fee > 0 && !inclusions.trim()) || !rules.trim()) {
+      setError("참가비 포함 항목과 구장 이용 수칙을 확인해 주세요.");
+      return;
+    }
     const contactError = getContactError(contactType, contactValue);
     if (contactError) {
       contactPanel.current?.querySelector("input")?.focus();
@@ -466,13 +505,18 @@ function CreateListingFormBody({
       remaining_slots: neededCount,
       min_group_size: 1,
       max_group_size: 1,
-      skill_level: profile?.skill_level ?? "mid",
+      skill_level: level,
+      setting,
+      settlement: fee > 0 ? settlement : "onsite",
+      venue_confirmed: venueConfirmed,
+      venue_rules: `참가비 포함 항목 · ${fee > 0 ? inclusions.trim() : "무료"}\n구장 이용 · ${rules.trim()}`,
+      cancel_policy: policy.trim(),
       position_targets: positionTargets,
       contact_type: contactType,
       contact_link: normalizeContactValue(contactType, contactValue),
       note: note.trim(),
     };
-    const validationError = validateListing(draft);
+    const validationError = validateVenueTerms(draft) ?? validateListing(draft);
     if (validationError) {
       setError(validationError);
       return;
@@ -488,7 +532,7 @@ function CreateListingFormBody({
   async function submitListing() {
     if (!review || submitLockRef.current) return;
     // Revalidate the reviewed snapshot in case the start time passed with the sheet open.
-    const validationError = validateListing(review);
+    const validationError = validateVenueTerms(review) ?? validateListing(review);
     if (validationError) {
       setReview(null);
       setError(validationError);
@@ -578,6 +622,17 @@ function CreateListingFormBody({
           />
         </div>
 
+        <fieldset>
+          <legend className="mb-2 text-sm font-bold">경기 난이도</legend>
+          <div className="grid grid-cols-4 gap-1.5">
+            {SKILL_LEVELS.map((value) => (
+              <ChoiceButton key={value} selected={level === value} onClick={() => setLevel(value)}>
+                {getSkillLevelLabel(value)}
+              </ChoiceButton>
+            ))}
+          </div>
+          <p className="mt-2 text-sm text-[#50635d]">모집자 개인 실력과 별도로 경기 수준을 알려주세요.</p>
+        </fieldset>
         <fieldset>
           <legend className="mb-2 text-sm font-bold">모집 포지션</legend>
           <div className={cn("grid gap-1.5", sport === "futsal" ? "grid-cols-2" : "grid-cols-2 min-[420px]:grid-cols-4")}>
@@ -681,6 +736,60 @@ function CreateListingFormBody({
             <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0" />
           </button>
         </div>
+        <fieldset ref={settingPanel}>
+          <legend className="mb-2 text-sm font-bold">구장 환경</legend>
+          <div className="grid grid-cols-2 gap-2">
+            <ChoiceButton selected={setting === "indoor"} onClick={() => { setSetting("indoor"); setError(""); }}>실내</ChoiceButton>
+            <ChoiceButton selected={setting === "outdoor"} onClick={() => { setSetting("outdoor"); setError(""); }}>실외</ChoiceButton>
+          </div>
+        </fieldset>
+        <label className="flex min-h-12 items-center gap-3 rounded-xl bg-[#eff6f2] px-3 py-3 text-[15px] font-semibold">
+          <input type="checkbox" className="size-5 shrink-0 scroll-my-40 accent-[#092e27]"
+            ref={booking} checked={venueConfirmed} disabled={!slot}
+            onChange={(event) => setConfirmedSlot(event.target.checked ? slot : "")} />
+          구장 예약을 확인했습니다
+        </label>
+      </section>
+
+      <section className={FORM_PANEL_CLASS}>
+        <h2 className="text-lg font-bold tracking-tight">정산과 구장 이용 조건</h2>
+        {fee > 0 ? (
+          <>
+            <fieldset>
+              <legend className="mb-2 text-sm font-bold">1인 {formatFeeLabel(fee)} 정산 시점</legend>
+              <div className="grid grid-cols-2 gap-2">
+                <ChoiceButton selected={settlement === "onsite"} onClick={() => setSettlement("onsite")}>
+                  현장 정산
+                </ChoiceButton>
+                <ChoiceButton selected={settlement === "advance"} onClick={() => setSettlement("advance")}>
+                  사전 정산
+                </ChoiceButton>
+              </div>
+              <p className="mt-2 text-sm leading-5 text-[#50635d]">
+                현장 정산을 권장해요. 풋링크에서는 결제나 환불을 처리하지 않아요.
+              </p>
+            </fieldset>
+            <label className="block space-y-2">
+              <span className={FORM_LABEL_CLASS}>참가비 포함 항목</span>
+              <Input value={inclusions} maxLength={50} onChange={(event) => setInclusions(event.target.value)} />
+            </label>
+          </>
+        ) : (
+          <p className="text-sm text-[#50635d]">무료 경기로 게시돼요.</p>
+        )}
+        <label className="block space-y-2">
+          <span className={FORM_LABEL_CLASS}>구장 이용 및 안전 수칙</span>
+          <Textarea className="min-h-20" rows={2} value={rules} maxLength={120}
+            onChange={(event) => setRules(event.target.value)} />
+        </label>
+        <label className="block space-y-2">
+          <span className={FORM_LABEL_CLASS}>우천·취소 시 연락과 환불 기준</span>
+          <Textarea className="min-h-24" rows={3} value={policy} maxLength={200}
+            onChange={(event) => setPolicy(event.target.value)} />
+          <span className="block text-sm leading-5 text-[#50635d]">
+            위 내용은 참가자에게 공개돼요. 실제 구장 규정에 맞춰 수정하고 연락처나 계좌번호는 빼주세요.
+          </span>
+        </label>
       </section>
 
       <section className={FORM_PANEL_CLASS}>
@@ -859,7 +968,7 @@ function CreateListingFormBody({
         onOpenChange={setProfileSheetOpen}
         profile={resolvedProfile}
         title="모집 전에 선수 정보를 입력해 주세요"
-        description="닉네임과 실력이 모집 글에 표시돼요. 저장 후 게시할 내용을 확인하세요."
+        description="모집 글에는 닉네임과 선택한 경기 난이도가 표시돼요. 저장 후 게시할 내용을 확인하세요."
         onCompleted={(profile) => {
           setCompletedProfile(profile);
           reviewListing(profile);
@@ -904,8 +1013,7 @@ export function CreateListingForm({
         currentProfile={initialProfile ?? null}
         profileCompletionEnabled
         onCreateListing={async (input) => {
-          await ensureAnonymousSessionAction();
-          return createMatchAction(input);
+          return unwrapAction(await createMatchAction(input));
         }}
       />
     );

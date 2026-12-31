@@ -1,3 +1,4 @@
+import { withReleasedContacts } from "@/lib/supabase/released";
 import { createServerSupabaseClient, getServerAuthUser } from "@/lib/supabase/server";
 import { getCachedActivitySnapshotServer } from "@/lib/activity-snapshot-server-cache";
 import { mapMatchRequestRow, mapMatchRow } from "@/lib/supabase/mappers";
@@ -6,11 +7,10 @@ import {
   getCurrentProfileByAuthUserId,
   listProfilesByIdsWithSupabase,
 } from "@/lib/repositories/profiles";
-import { scheduleMatchLifecycleMaintenance } from "@/lib/repositories/lifecycle";
+import { ensureMatchLifecycleMaintenance, scheduleMatchLifecycleMaintenance } from "@/lib/repositories/lifecycle";
 import {
   createAppStateSnapshot,
   deriveNotificationsFromRequests,
-  getDerivedNotificationId,
 } from "@/lib/repositories/snapshots";
 import {
   MATCH_ACTIVITY_SELECT,
@@ -61,7 +61,7 @@ async function listMyRequests(supabase: SupabaseClient, currentProfileId: string
     throw error;
   }
 
-  return (data ?? []).map(mapMatchRequestRow);
+  return withReleasedContacts(supabase, (data ?? []).map(mapMatchRequestRow));
 }
 
 async function listDismissedRequestIds(supabase: SupabaseClient, currentProfileId: string) {
@@ -120,7 +120,7 @@ async function listRequesterNotifications(supabase: SupabaseClient, currentProfi
     .from("match_requests")
     .select(MATCH_REQUEST_NOTIFICATION_SELECT)
     .eq("requester_profile_id", currentProfileId)
-    .in("status", ["accepted", "confirmed", "rejected", "expired"])
+    .or("status.in.(accepted,confirmed,rejected,expired),and(status.eq.withdrawn,cancellation_requested_at.not.is.null)")
     .order("created_at", { ascending: false })
     .limit(20)
     .returns<ActivityMatchRequestRow[]>();
@@ -137,7 +137,7 @@ async function listPendingHostNotifications(supabase: SupabaseClient, hostProfil
     .from("match_requests")
     .select(MATCH_REQUEST_NOTIFICATION_SELECT)
     .eq("host_profile_id", hostProfileId)
-    .eq("status", "pending")
+    .or("status.eq.pending,and(status.eq.confirmed,cancellation_requested_at.not.is.null),and(status.eq.accepted,shared_at.lte."+new Date(Date.now() - 30 * 60000).toISOString()+")")
     .order("created_at", { ascending: false })
     .limit(20)
     .returns<ActivityMatchRequestRow[]>();
@@ -280,6 +280,7 @@ export async function getNotificationsSnapshot() {
 
   const supabase = await createServerSupabaseClient();
 
+  await ensureMatchLifecycleMaintenance();
   const [hostedMatches, requesterNotifications, hostNotifications] = await Promise.all([
     listHostedMatches(supabase, currentProfile.id),
     listRequesterNotifications(supabase, currentProfile.id),
@@ -338,26 +339,8 @@ export async function getNotificationsSnapshot() {
 }
 
 export async function getUnreadNotificationCount() {
-  const currentProfile = await getCurrentProfile();
-
-  if (!currentProfile) {
-    return 0;
-  }
-
-  const supabase = await createServerSupabaseClient();
-
-  const [requesterNotifications, hostNotifications] = await Promise.all([
-    listRequesterNotifications(supabase, currentProfile.id),
-    listPendingHostNotifications(supabase, currentProfile.id),
-  ]);
-
-  const notificationIds = dedupeById([...requesterNotifications, ...hostNotifications])
-    .map((request) => getDerivedNotificationId(currentProfile.id, request))
-    .filter((notificationId): notificationId is string => Boolean(notificationId));
-
-  const readRows = await listNotificationReads(supabase, currentProfile.id, notificationIds);
-
-  return notificationIds.length - readRows.length;
+  const { notifications } = await getNotificationsSnapshot();
+  return notifications.filter((notification) => !notification.read_at).length;
 }
 
 export async function markNotificationsRead(notificationIds: string[]) {

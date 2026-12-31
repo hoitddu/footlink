@@ -4,38 +4,9 @@ import { createServerSupabaseClient, getServerAuthUser } from "@/lib/supabase/se
 import { normalizePhoneNumber } from "@/lib/contact";
 import { mapProfileRow } from "@/lib/supabase/mappers";
 import type { Profile, UpdateProfileInput } from "@/lib/types";
-import { PROFILE_APP_SELECT, PROFILE_DETAIL_SELECT, type AppProfileRow, type DetailProfileRow } from "@/lib/supabase/selects";
+import { PROFILE_APP_SELECT, type AppProfileRow, type DetailProfileRow } from "@/lib/supabase/selects";
 
 type ServerSupabaseClient = Awaited<ReturnType<typeof createServerSupabaseClient>>;
-
-async function getOrCreateServerAuthUser(supabase: ServerSupabaseClient) {
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (user) {
-    return user;
-  }
-
-  const normalizedUserError = userError?.message.toLowerCase() ?? "";
-
-  if (userError && !normalizedUserError.includes("auth session missing")) {
-    throw userError;
-  }
-
-  const { data, error } = await supabase.auth.signInAnonymously();
-
-  if (error) {
-    throw error;
-  }
-
-  if (!data.user) {
-    throw new Error("AUTH_REQUIRED");
-  }
-
-  return data.user;
-}
 
 export async function getCurrentProfileByAuthUserId(
   supabase: ServerSupabaseClient,
@@ -77,7 +48,8 @@ export async function requireCurrentProfile() {
 
 export async function upsertCurrentProfile(input: UpdateProfileInput) {
   const supabase = await createServerSupabaseClient();
-  const user = await getOrCreateServerAuthUser(supabase);
+  const user = await getServerAuthUser();
+  if (!user) throw new Error("AUTH_REQUIRED");
   const now = new Date().toISOString();
   const payload = {
     auth_user_id: user.id,
@@ -124,14 +96,11 @@ export async function listProfilesByIdsWithSupabase(
   }
 
   const { data, error } = await supabase
-    .from("profiles")
-    .select(PROFILE_DETAIL_SELECT)
-    .in("id", profileIds)
-    .returns<DetailProfileRow[]>();
+    .rpc("beta_profiles", { p_ids: profileIds });
 
   if (error) {
     throw error;
   }
 
-  return (data ?? []).map(mapProfileRow);
+  return ((data ?? []) as DetailProfileRow[]).map(mapProfileRow);
 }

@@ -6,6 +6,9 @@ import { DEMO_STORAGE_KEY, createDemoSeed, normalizeDemoState } from "@/lib/demo
 import {
   acceptParticipation as acceptParticipationState,
   cancelMatch as cancelMatchState,
+  requestCancellation as requestCancellationState,
+  cancelEntireMatch as cancelEntireMatchState,
+  sweepDemoLifecycle,
   cancelParticipationConfirmation as cancelParticipationConfirmationState,
   confirmParticipation as confirmParticipationState,
   createMatch as createMatchState,
@@ -19,6 +22,7 @@ import {
   markNotificationsRead as markNotificationsReadState,
   withdrawParticipation as withdrawParticipationState,
 } from "@/lib/demo-state/store";
+import { nextLifecycleChange } from "@/lib/lifecycle";
 import type { DemoAppActions, DemoAppState, Profile } from "@/lib/types";
 
 type DemoAppContextValue = {
@@ -84,6 +88,27 @@ export function DemoAppProvider({
     }
   }, [hydrated, state]);
 
+  useEffect(() => {
+    if (!hydrated) return;
+    function refresh() {
+      const next = sweepDemoLifecycle(latest.current, Date.now());
+      if (next !== latest.current) {
+        latest.current = next;
+        setState(next);
+      }
+    }
+    const next = nextLifecycleChange(state, Date.now());
+    const timer = window.setTimeout(refresh, 0);
+    const deadline = Number.isFinite(next)
+      ? window.setTimeout(refresh, Math.max(0, next - Date.now() + 1)) : null;
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      if (deadline !== null) window.clearTimeout(deadline);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [state, hydrated]);
+
   const actions = useMemo<DemoAppActions>(
     () => {
       function commit(next: DemoAppState) {
@@ -100,6 +125,16 @@ export function DemoAppProvider({
         },
         createMatch(input) {
           const result = createMatchState(latest.current, input);
+          commit(result.state);
+          return result.match;
+        },
+        requestCancellation(requestId) {
+          const result = requestCancellationState(latest.current, requestId);
+          commit(result.state);
+          return result.request;
+        },
+        cancelEntireMatch(matchId) {
+          const result = cancelEntireMatchState(latest.current, matchId);
           commit(result.state);
           return result.match;
         },

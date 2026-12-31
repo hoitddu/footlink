@@ -21,11 +21,13 @@ export function getCachedCurrentProfile() {
 }
 
 export function primeCurrentProfile(profile: Profile | null) {
+  inflightCurrentProfile = null;
   cachedCurrentProfile = profile;
   broadcastCurrentProfile(profile);
 }
 
 export function clearCurrentProfileCache() {
+  inflightCurrentProfile = null;
   cachedCurrentProfile = undefined;
   broadcastCurrentProfile(null);
 }
@@ -41,14 +43,17 @@ export async function fetchCurrentProfile({ force = false }: { force?: boolean }
     return inflightCurrentProfile;
   }
 
-  inflightCurrentProfile = getBrowserCurrentProfile()
+  const request: Promise<Profile | null> = getBrowserCurrentProfile()
     .then((profile) => {
+      // A save or account change supersedes any read that started before it.
+      if (inflightCurrentProfile !== request) return cachedCurrentProfile ?? null;
       primeCurrentProfile(profile);
       return profile;
     })
     .finally(() => {
-      inflightCurrentProfile = null;
+      if (inflightCurrentProfile === request) inflightCurrentProfile = null;
     });
+  inflightCurrentProfile = request;
 
   return inflightCurrentProfile;
 }
@@ -71,5 +76,50 @@ export function subscribeCurrentProfile(listener: (profile: Profile | null) => v
 
   return () => {
     window.removeEventListener(EVENT_NAME, handleChange as EventListener);
+  };
+}
+
+// Discard the router and in-memory activity snapshots on every identity change.
+// Other tabs receive only a reload signal, never an account identifier or token.
+const ACCOUNT_CHANGE = "footlink:account-change";
+
+export function reloadAccount() {
+  clearCurrentProfileCache();
+  try {
+    if (typeof BroadcastChannel === "function") {
+      const channel = new BroadcastChannel(ACCOUNT_CHANGE);
+      channel.postMessage("reload");
+      channel.close();
+    } else {
+      window.localStorage.setItem(ACCOUNT_CHANGE, String(Date.now()));
+    }
+  } catch {
+    // Cookie-only browsers can still refresh this tab.
+  }
+  window.location.replace("/account");
+}
+
+export function watchAccountChanges() {
+  function onStorage(event: StorageEvent) {
+    if (event.key === ACCOUNT_CHANGE) window.location.reload();
+  }
+  function onPageShow(event: PageTransitionEvent) {
+    if (event.persisted) window.location.reload();
+  }
+  let channel: BroadcastChannel | undefined;
+  if (typeof BroadcastChannel === "function") {
+    try {
+      channel = new BroadcastChannel(ACCOUNT_CHANGE);
+      channel.onmessage = () => window.location.reload();
+    } catch {
+      // Browser privacy settings may disable cross-tab messaging.
+    }
+  }
+  window.addEventListener("storage", onStorage);
+  window.addEventListener("pageshow", onPageShow);
+  return () => {
+    channel?.close();
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener("pageshow", onPageShow);
   };
 }

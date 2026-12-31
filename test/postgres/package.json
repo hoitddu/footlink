@@ -1,0 +1,7 @@
+{
+  "name": "footlink-local-db-tests",
+  "private": true,
+  "devDependencies": {
+    "pg": "8.16.3"
+  }
+}

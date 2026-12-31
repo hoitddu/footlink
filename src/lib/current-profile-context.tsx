@@ -7,6 +7,7 @@ import {
   fetchCurrentProfile,
   primeCurrentProfile,
   subscribeCurrentProfile,
+  watchAccountChanges,
 } from "@/lib/current-profile-client";
 
 type CurrentProfileContextValue = {
@@ -50,7 +51,11 @@ export function CurrentProfileProvider({
       setReady(true);
     });
 
-    return unsubscribe;
+    const stopWatching = watchAccountChanges();
+    return () => {
+      unsubscribe();
+      stopWatching();
+    };
   }, []);
 
   useEffect(() => {

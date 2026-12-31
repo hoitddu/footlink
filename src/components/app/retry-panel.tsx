@@ -2,13 +2,20 @@
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useTransition } from "react";
+import { useEffect, useRef, useTransition } from "react";
 import { RefreshCw, WifiOff } from "lucide-react";
+import { trackBeta } from "@/lib/beta-events";
 import { Wordmark } from "@/components/app/wordmark";
 
 export function RetryPanel({ feed = false, reset }: { feed?: boolean; reset?: () => void }) {
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+  const reported = useRef(false);
+  useEffect(() => {
+    if (!feed || reported.current) return;
+    reported.current = true;
+    trackBeta("feed_error");
+  }, [feed]);
 
   return (
     <div className="mx-auto max-w-[var(--app-width)] pt-4 text-center">

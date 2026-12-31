@@ -8,7 +8,7 @@ import type { DemoNotification } from "@/lib/types";
 import { cn, formatStartAt } from "@/lib/utils";
 
 function activityHref(notification: DemoNotification) {
-  const forHost = notification.kind === "host_request_received";
+  const forHost = ["host_request_received", "contact_reminder", "cancellation_requested"].includes(notification.kind);
   const params = new URLSearchParams({ tab: forHost ? "listings" : "requests" });
   const target = forHost ? notification.related_match_id : notification.related_request_id;
   if (target) params.set("highlight", target);

@@ -1,5 +1,7 @@
 "use client";
 
+import { unwrapAction } from "@/lib/errors";
+
 import { CalendarDays, MapPin, Search, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -7,6 +9,9 @@ import { useEffect, useRef, useState } from "react";
 import { cancelMatchAction } from "@/app/actions/matches";
 import {
   acceptParticipationAction,
+  requestCancellationAction,
+  cancelParticipationConfirmationAction,
+  cancelEntireMatchAction,
   confirmParticipationAction,
   dismissParticipationRequestAction,
   rejectParticipationAction,
@@ -24,7 +29,6 @@ import type { AppDataSource } from "@/lib/app-config";
 import {
   fetchActivitySnapshot,
   getCachedActivitySnapshot,
-  primeActivitySnapshot,
 } from "@/lib/activity-snapshot-client";
 import {
   cn,
@@ -36,13 +40,13 @@ import {
   formatTimeRange,
   getMatchEndDate,
 } from "@/lib/utils";
+import { ContactButton, useContactAccess, useLifecycleClock } from "@/components/activity/contact-access";
+import { contactWindow, participationHistory, projectLifecycle } from "@/lib/lifecycle";
 import { kstDateId } from "@/lib/kst";
-import { buildContactActions, resolveContactType } from "@/lib/contact";
 import { useDemoApp } from "@/lib/demo-state/provider";
 import {
   getHostedMatches,
   getInboundRequestsForMatch,
-  getMyParticipationRequests,
   getParticipationStatusLabel,
   getParticipationStatusTone,
   getParticipationSummary,
@@ -64,6 +68,9 @@ type ActivityFlash =
 type PendingActivityAction = ActivityAction | null;
 
 const actionResults = {
+  requestCancel: "모집자에게 취소 요청을 보냈어요. 승인 전까지 참가 확정이 유지돼요.",
+  approveCancel: "참가 취소를 승인했어요.",
+  cancelGame: "경기를 취소하고 참가자와 신청자에게 앱 알림을 남겼어요.",
   accept: "연락처를 공유했어요. 대화 후 자리를 확정해 주세요.",
   confirm: "참가를 확정하고 남은 자리를 반영했어요.",
   reject: "신청을 거절했어요.",
@@ -137,12 +144,37 @@ function ActivityLoadingState({
   );
 }
 
+function ContactDeadline({ match, request, now, host = false }: {
+  match: Match; request: ParticipationRequest; now: number; host?: boolean;
+}) {
+  if (request.status !== "accepted") return null;
+  const { deadline, reminder } = contactWindow(request, match);
+  return (
+    <p className="mt-2 rounded-xl bg-[#fff5df] px-3 py-2 text-sm leading-5 break-keep text-[#704317]">
+      {host && now >= reminder ? "공유 후 30분이 지났어요. 연락 결과를 확인해 주세요. " : null}
+      <strong>{formatStartAt(new Date(deadline).toISOString())}</strong>까지 확정되지 않으면 신청이 종료돼요.
+    </p>
+  );
+}
+
+function SafetyLink({ matchId, target }: { matchId: string; target: string }) {
+  return (
+    <Link href={`/safety?match=${encodeURIComponent(matchId)}&target=${encodeURIComponent(target)}`}
+      className="inline-flex min-h-11 items-center text-sm text-[#50635d] underline underline-offset-4">
+      신고·차단
+    </Link>
+  );
+}
+
 function MyJoinCard({
   state,
   match,
   request,
   highlighted,
   onWithdraw,
+  onCancelRequest,
+  now,
+  live,
   withdrawPending,
 }: {
   state: DemoAppState;
@@ -150,20 +182,18 @@ function MyJoinCard({
   request: ParticipationRequest;
   highlighted: boolean;
   onWithdraw: () => void;
+  onCancelRequest: () => void;
+  now: number;
+  live: boolean;
   withdrawPending: boolean;
 }) {
   const host = getProfileById(state, request.host_profile_id);
-  const canWithdraw = request.status === "pending";
+  const canWithdraw = ["pending", "accepted"].includes(request.status);
   const confirmed = request.status === "confirmed";
   const shared = request.status === "accepted" || confirmed;
-  // Only a contact explicitly released for this request may be used.
-  const value = shared && (match.status === "open" || match.status === "matched")
-    ? request.accepted_contact_link
-    : null;
-  const contactActions = value
-    ? buildContactActions(resolveContactType(request.entry_channel, value), value)
-    : [];
-  const status = confirmed ? "참가 확정" : shared ? "연락처 공유 · 확정 대기" : "모집자 확인 대기";
+  const access = useContactAccess(state.currentProfileId, request, match, now, live);
+  const contactActions = access.actions;
+  const status = confirmed && request.cancellation_requested_at ? "참가 확정 · 취소 요청 중" : confirmed ? "참가 확정" : shared ? "연락처 공유 · 확정 대기" : "모집자 확인 대기";
 
   return (
     <article
@@ -191,6 +221,13 @@ function MyJoinCard({
       <p className="mt-3 border-t border-[#e4ebe8] pt-3 text-sm text-[#50635d] wrap-anywhere">
         모집자 {host?.nickname ?? "미등록"} · {getParticipationSummary(request)}
       </p>
+      <ContactDeadline request={request} match={match} now={now} />
+      {confirmed && request.cancellation_requested_at ? (
+        <p className="mt-2 text-sm text-[#823628]">
+          승인 전까지 참가 확정이 유지돼요. 답이 없으면 경기 시작 전에 운영자에게 문의해 주세요.
+          {live && <Link className="ml-2 inline-block py-2 underline" href={`/safety?match=${match.id}&target=${request.host_profile_id}`}>운영자 문의</Link>}
+        </p>
+      ) : null}
       {shared && !contactActions.length ? (
         <p className="mt-2 text-sm leading-6 break-keep text-[#823628]">
           공유된 연락처를 확인할 수 없어요. 내 활동을 다시 불러와 주세요.
@@ -207,27 +244,12 @@ function MyJoinCard({
         </p>
       ) : null}
 
+      {access.error && <p role="alert" className="mt-2 text-sm text-[#823628]">{access.error}</p>}
       {contactActions.length > 0 || canWithdraw ? (
         <div className="mt-3 flex flex-wrap gap-2">
           {contactActions.map((action) => (
-            <Button
-              key={action.kind}
-              asChild
-              className="min-h-12 flex-1 px-2"
-              size="sm"
-              variant="secondary"
-            >
-              <a
-                href={action.href}
-                onClick={(event) => {
-                  if (Date.parse(match.start_at) <= Date.now()) event.preventDefault();
-                }}
-                rel={action.href.startsWith("http") ? "noreferrer" : undefined}
-                target={action.href.startsWith("http") ? "_blank" : undefined}
-              >
-                {action.label}
-              </a>
-            </Button>
+            <ContactButton key={action.kind} access={access} action={action}
+              className="min-h-12 flex-1 px-2" size="sm" variant="secondary" />
           ))}
           {canWithdraw ? (
             <Button
@@ -245,6 +267,11 @@ function MyJoinCard({
           ) : null}
         </div>
       ) : null}
+      {confirmed && !request.cancellation_requested_at ? (
+        <Button type="button" className="mt-3 w-full" variant="secondary"
+          onClick={onCancelRequest} disabled={withdrawPending}>참가 취소 요청</Button>
+      ) : null}
+      {live ? <SafetyLink matchId={match.id} target={request.host_profile_id} /> : null}
     </article>
   );
 }
@@ -254,12 +281,14 @@ function ClosedRequestRow({
   request,
   highlighted,
   dismissPending,
+  live,
   onDismiss,
 }: {
   match: Match;
   request: ParticipationRequest;
   highlighted: boolean;
   dismissPending: boolean;
+  live: boolean;
   onDismiss: () => void;
 }) {
   return (
@@ -288,6 +317,7 @@ function ClosedRequestRow({
               {request.host_note}
             </p>
           ) : null}
+          {live && <SafetyLink matchId={match.id} target={request.host_profile_id} />}
         </div>
         <Button
           className="min-h-11 shrink-0 px-3"
@@ -312,7 +342,9 @@ function PendingRequestRow({
   disabled,
   onAccept,
   onReject,
+  live,
 }: {
+  live: boolean;
   request: ParticipationRequest;
   requesterName: string;
   requesterMeta: string | null;
@@ -340,6 +372,7 @@ function PendingRequestRow({
         <Badge variant="soon" className="shrink-0">확인 대기</Badge>
       </div>
 
+      {live ? <SafetyLink matchId={request.match_id} target={request.requester_profile_id} /> : null}
       {disabled && !pendingAction ? (
         <p className="mt-2 text-sm text-[#823628]">신청 인원보다 남은 자리가 적어요.</p>
       ) : null}
@@ -380,6 +413,10 @@ function ConnectedRequestRow({
   requesterMeta,
   pendingAction,
   canConfirm,
+  onApprove,
+  match,
+  live,
+  now,
   onConfirm,
   onReject,
 }: {
@@ -388,6 +425,10 @@ function ConnectedRequestRow({
   requesterMeta: string | null;
   pendingAction: PendingActivityAction;
   canConfirm: boolean;
+  onApprove: () => void;
+  match: Match;
+  live: boolean;
+  now: number;
   onConfirm: () => void;
   onReject: () => void;
 }) {
@@ -414,6 +455,16 @@ function ConnectedRequestRow({
         </Badge>
       </div>
 
+      {live ? <SafetyLink matchId={request.match_id} target={request.requester_profile_id} /> : null}
+      <ContactDeadline request={request} match={match} now={now} host />
+      {request.status === "confirmed" && request.cancellation_requested_at ? (
+        <div className="mt-2 rounded-xl bg-[#fff5df] p-3">
+          <p className="mb-2 text-sm font-semibold text-[#704317]">참가자가 취소를 요청했어요.</p>
+          <Button type="button" className="w-full" size="sm" onClick={onApprove} disabled={actionDisabled}>
+            취소 승인
+          </Button>
+        </div>
+      ) : null}
       {request.status === "accepted" && !canConfirm ? (
         <p className="mt-2 text-sm text-[#823628]">신청 인원보다 남은 자리가 적어요.</p>
       ) : null}
@@ -454,7 +505,15 @@ function HostSpotCard({
   onConfirm,
   onReject,
   onDelete,
+  onCancelGame,
+  onApprove,
+  live,
+  now,
 }: {
+  onCancelGame: () => void;
+  onApprove: (id: string) => void;
+  live: boolean;
+  now: number;
   state: DemoAppState;
   match: Match;
   requests: ParticipationRequest[];
@@ -563,6 +622,7 @@ function HostSpotCard({
                   Boolean(pendingAction) || isRecruitmentClosed ||
                   match.remaining_slots < request.requested_count
                 }
+                live={live}
                 onAccept={() => onAccept(request.id)}
                 onReject={() => onReject(request.id)}
               />
@@ -599,6 +659,10 @@ function HostSpotCard({
                 requesterMeta={requesterMeta}
                 pendingAction={pendingAction}
                 canConfirm={!isRecruitmentClosed && match.remaining_slots >= request.requested_count}
+                onApprove={() => onApprove(request.id)}
+                match={match}
+                live={live}
+                now={now}
                 onConfirm={() => onConfirm(request.id)}
                 onReject={() => onReject(request.id)}
               />
@@ -606,6 +670,20 @@ function HostSpotCard({
           })}
         </div>
       ) : null}
+      {closedRequests.length > 0 && (
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer py-3 font-semibold">종료된 신청 {closedRequests.length}건</summary>
+          {closedRequests.map((row) => (
+            <div className="border-t border-[#e4ebe8] py-2 wrap-anywhere" key={row.id}>
+              {getProfileById(state, row.requester_profile_id)?.nickname ?? "신청자"} · {getParticipationStatusLabel(row.status)}
+              {row.host_note && <p className="mt-1 text-[#50635d]">{row.host_note}</p>}
+              {live && <SafetyLink matchId={match.id} target={row.requester_profile_id} />}
+            </div>
+          ))}
+        </details>
+      )}
+      <Button type="button" variant="ghost" className="mt-3 w-full text-sm text-[#923415]"
+        onClick={onCancelGame} disabled={Boolean(pendingAction)}>경기 전체 취소</Button>
     </article>
   );
 }
@@ -614,13 +692,16 @@ function ActivityScreenBody({
   flash,
   initialTab = "requests",
   highlight,
-  state,
+  state: snapshot,
   onWithdraw,
   onAccept,
   onConfirm,
   onReject,
   onDismiss,
   onDelete,
+  onRequestCancel,
+  onApproveCancel,
+  onCancelGame,
   showDemoIdentitySwitcher,
 }: {
   flash?: ActivityFlash;
@@ -633,6 +714,9 @@ function ActivityScreenBody({
   onReject: (requestId: string) => Promise<void>;
   onDismiss: (requestId: string) => Promise<void>;
   onDelete: (matchId: string) => Promise<void>;
+  onRequestCancel: (id: string) => Promise<void>;
+  onApproveCancel: (id: string) => Promise<void>;
+  onCancelGame: (id: string) => Promise<void>;
   showDemoIdentitySwitcher: boolean;
 }) {
   const [activeTab, setActiveTab] = useState<ActivityTab>(initialTab);
@@ -643,9 +727,9 @@ function ActivityScreenBody({
   const [resolvedHighlight, setHighlight] = useState(highlight);
   const inFlight = useRef(false);
   const activity = useRef<HTMLDivElement>(null);
-  const [clockVersion, setClockVersion] = useState(0);
-  const decision = review ? describeDecision(state, review) : null;
-  const myRequests = getMyParticipationRequests(state);
+  const { state, clock, setClock } = useLifecycleClock(snapshot);
+  const decision = review ? describeDecision(state, review, clock) : null;
+  const myRequests = participationHistory(state, clock);
   const hostedMatches = getHostedMatches(state);
   const openRequests = myRequests.filter(isOpenRequest);
   const dismissibleClosedRequests = myRequests.filter(isDismissibleRequest);
@@ -665,23 +749,6 @@ function ActivityScreenBody({
     const timer = window.setTimeout(() => setFeedback(null), 3500);
     return () => window.clearTimeout(timer);
   }, [feedback]);
-
-  // Remove expired listings and contact links even if the tab stays open.
-  useEffect(() => {
-    const now = Date.now();
-    const nextStart = state.matches.reduce((next, match) => {
-      const start = Date.parse(match.start_at);
-      return start > now && start < next ? start : next;
-    }, Infinity);
-    if (!Number.isFinite(nextStart)) return;
-    const tick = () => setClockVersion((previous) => previous + 1);
-    const timer = window.setTimeout(tick, Math.min(nextStart - now + 1, 2_147_483_647));
-    window.addEventListener("focus", tick);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("focus", tick);
-    };
-  }, [state.matches, clockVersion]);
 
   function updateActivity(tab: ActivityTab, nextHighlight?: string) {
     setActiveTab(tab);
@@ -705,11 +772,16 @@ function ActivityScreenBody({
 
   async function submitDecision() {
     if (!review || !decision || inFlight.current || error) return;
-    if (review.kind !== "dismiss" && Date.parse(decision.startAt) <= Date.now()) {
-      setError("이미 시작한 경기예요. 내 활동을 다시 불러와 주세요.");
+    const now = Date.now();
+    if (!describeDecision(projectLifecycle(snapshot, now), review, now)) {
+      setClock(now);
+      setError("신청 기한이 지났거나 상태가 변경됐어요. 내 활동을 다시 확인해 주세요.");
       return;
     }
     const handlers = {
+      requestCancel: onRequestCancel,
+      approveCancel: onApproveCancel,
+      cancelGame: onCancelGame,
       accept: onAccept,
       confirm: onConfirm,
       reject: onReject,
@@ -724,8 +796,8 @@ function ActivityScreenBody({
       await handlers[kind](targetId);
       setFeedback(review);
       setReview(null);
-      if (kind === "dismiss" || kind === "withdraw") {
-        updateActivity("requests", kind === "withdraw" ? targetId : undefined);
+      if (kind === "dismiss" || kind === "withdraw" || kind === "requestCancel") {
+        updateActivity("requests", kind === "dismiss" ? undefined : targetId);
       } else {
         updateActivity("listings", kind !== "delete" ? decision.matchId : undefined);
       }
@@ -817,6 +889,9 @@ function ActivityScreenBody({
                     resolvedHighlight === request.id ||
                     resolvedHighlight === match.id
                   }
+                  now={clock}
+                  live={!showDemoIdentitySwitcher}
+                  onCancelRequest={() => ask({ kind: "requestCancel", targetId: request.id })}
                   onWithdraw={() => ask({ kind: "withdraw", targetId: request.id })}
                   withdrawPending={
                     pendingAction?.targetId === request.id &&
@@ -856,6 +931,7 @@ function ActivityScreenBody({
                         resolvedHighlight === request.id ||
                         resolvedHighlight === match.id
                       }
+                      live={!showDemoIdentitySwitcher}
                       dismissPending={
                         pendingAction?.targetId === request.id &&
                         pendingAction.kind === "dismiss"
@@ -870,6 +946,9 @@ function ActivityScreenBody({
         </section>
       ) : (
         <section className="space-y-3">
+          {!showDemoIdentitySwitcher && (
+            <Button asChild className="w-full" variant="secondary"><Link href="/attendance">출석·정산</Link></Button>
+          )}
           {hostedMatches.length === 0 ? (
             <EmptyActivity
               icon={UsersRound}
@@ -890,6 +969,10 @@ function ActivityScreenBody({
                 onAccept={(targetId) => ask({ kind: "accept", targetId })}
                 onConfirm={(targetId) => ask({ kind: "confirm", targetId })}
                 onReject={(targetId) => ask({ kind: "reject", targetId })}
+                now={clock}
+                live={!showDemoIdentitySwitcher}
+                onApprove={(targetId) => ask({ kind: "approveCancel", targetId })}
+                onCancelGame={() => ask({ kind: "cancelGame", targetId: match.id })}
                 onDelete={() => ask({ kind: "delete", targetId: match.id })}
               />
             ))
@@ -905,13 +988,15 @@ function SupabaseActivityScreen({
   initialTab = "requests",
   highlight,
   refreshKey,
+  initialSnapshot,
 }: {
+  initialSnapshot?: DemoAppState;
   flash?: ActivityFlash;
   initialTab?: ActivityTab;
   highlight?: string;
   refreshKey?: string;
 }) {
-  const [stateSnapshot, setStateSnapshot] = useState<DemoAppState | null>(null);
+  const [stateSnapshot, setStateSnapshot] = useState<DemoAppState | null>(initialSnapshot ?? null);
   const [loadError, setLoadError] = useState("");
 
   const requestSequence = useRef(0);
@@ -971,27 +1056,39 @@ function SupabaseActivityScreen({
       highlight={highlight}
       state={stateSnapshot}
       onWithdraw={async (requestId) => {
-        await withdrawParticipationAction(requestId);
+        unwrapAction(await withdrawParticipationAction(requestId));
         await loadSnapshot({ force: true });
       }}
       onAccept={async (requestId) => {
-        await acceptParticipationAction(requestId);
+        unwrapAction(await acceptParticipationAction(requestId));
         await loadSnapshot({ force: true });
       }}
       onConfirm={async (requestId) => {
-        await confirmParticipationAction(requestId);
+        unwrapAction(await confirmParticipationAction(requestId));
         await loadSnapshot({ force: true });
       }}
       onReject={async (requestId) => {
-        await rejectParticipationAction(requestId);
+        unwrapAction(await rejectParticipationAction(requestId));
         await loadSnapshot({ force: true });
       }}
       onDismiss={async (requestId) => {
-        await dismissParticipationRequestAction(requestId);
+        unwrapAction(await dismissParticipationRequestAction(requestId));
         await loadSnapshot({ force: true });
       }}
       onDelete={async (matchId) => {
-        await cancelMatchAction(matchId);
+        unwrapAction(await cancelMatchAction(matchId));
+        await loadSnapshot({ force: true });
+      }}
+      onRequestCancel={async (id) => {
+        unwrapAction(await requestCancellationAction(id));
+        await loadSnapshot({ force: true });
+      }}
+      onApproveCancel={async (id) => {
+        unwrapAction(await cancelParticipationConfirmationAction(id));
+        await loadSnapshot({ force: true });
+      }}
+      onCancelGame={async (id) => {
+        unwrapAction(await cancelEntireMatchAction(id));
         await loadSnapshot({ force: true });
       }}
       showDemoIdentitySwitcher={false}
@@ -1028,6 +1125,9 @@ function DemoActivityScreen(props: {
       onDelete={async (matchId) => {
         actions.cancelMatch(matchId);
       }}
+      onRequestCancel={async (id) => { actions.requestCancellation(id); }}
+      onApproveCancel={async (id) => { actions.cancelParticipationConfirmation(id); }}
+      onCancelGame={async (id) => { actions.cancelEntireMatch(id); }}
       showDemoIdentitySwitcher
     />
   );
@@ -1051,41 +1151,10 @@ export function ActivityScreen({
   const resolvedDataSource =
     dataSource ?? (stateSnapshot ? "supabase" : "demo");
 
-  if (stateSnapshot) {
-    primeActivitySnapshot(stateSnapshot);
-
-    return (
-      <ActivityScreenBody
-        flash={flash}
-        initialTab={initialTab}
-        highlight={highlight}
-        state={stateSnapshot}
-        onWithdraw={async (requestId) => {
-          await withdrawParticipationAction(requestId);
-        }}
-        onAccept={async (requestId) => {
-          await acceptParticipationAction(requestId);
-        }}
-        onConfirm={async (requestId) => {
-          await confirmParticipationAction(requestId);
-        }}
-        onReject={async (requestId) => {
-          await rejectParticipationAction(requestId);
-        }}
-        onDismiss={async (requestId) => {
-          await dismissParticipationRequestAction(requestId);
-        }}
-        onDelete={async (matchId) => {
-          await cancelMatchAction(matchId);
-        }}
-        showDemoIdentitySwitcher={false}
-      />
-    );
-  }
-
   if (resolvedDataSource === "supabase") {
     return (
       <SupabaseActivityScreen
+        initialSnapshot={stateSnapshot}
         flash={flash}
         initialTab={initialTab}
         highlight={highlight}

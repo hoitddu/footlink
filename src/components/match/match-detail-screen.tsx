@@ -1,11 +1,16 @@
 "use client";
 
+import { unwrapAction } from "@/lib/errors";
+
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, MapPin, MessageCircleMore, Phone, UserRound } from "lucide-react";
 
-import { ensureAnonymousSessionAction } from "@/app/actions/auth";
+import { getEnrollmentAction } from "@/app/actions/account";
+import { EnrollmentGate } from "@/components/profile/enrollment-gate";
+import { VenueTerms } from "@/components/match/venue-terms";
+import { trackBeta } from "@/lib/beta-events";
 import { submitParticipationAction } from "@/app/actions/requests";
 import { ScreenHeader } from "@/components/app/screen-header";
 import { ShareMatch } from "@/components/app/share-match";
@@ -18,11 +23,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import {
-  buildContactActions,
-  buildContactHref,
   getContactBadgeLabel,
   getContactDescription,
-  resolveContactType,
 } from "@/lib/contact";
 import { buildContextQuery, parseFeedContext } from "@/lib/context";
 import { getMatchPositionLabel, getSkillLevelLabel } from "@/lib/constants";
@@ -32,7 +34,7 @@ import {
   getCurrentProfile,
   getMatchMetaForState,
 } from "@/lib/demo-state/selectors";
-import { canViewSharedContact } from "@/lib/shared-contact";
+import { ContactButton, useContactAccess, useLifecycleClock } from "@/components/activity/contact-access";
 import { getUserFacingErrorMessage } from "@/lib/errors";
 import { getMatchFormatLabel } from "@/lib/match-format";
 import { isProfileComplete } from "@/lib/profiles";
@@ -124,29 +126,34 @@ function MatchDetailBody({
   profileCompletionEnabled?: boolean;
   hydratePersonalState?: boolean;
 }) {
-  const [state, setState] = useState(initialState);
+  const [snapshot, setState] = useState(initialState);
   const [personalizationReady, setPersonalizationReady] =
     useState(!hydratePersonalState);
   const [profileSheetOpen, setProfileSheetOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [checking, setChecking] = useState(false);
+  useEffect(() => { if (profileCompletionEnabled) trackBeta("detail_open", matchId); }, [profileCompletionEnabled, matchId]);
+  async function checkEnrollment() {
+    if (!profileCompletionEnabled) return reviewJoin();
+    if (checking) return;
+    setChecking(true);
+    try {
+      const status = await getEnrollmentAction();
+      if (status.enrolled && !status.suspended) reviewJoin();
+      else setInviteOpen(true);
+    } catch {
+      setError("초대 상태를 확인하지 못했어요. 다시 시도해 주세요.");
+    } finally {
+      setChecking(false);
+    }
+  }
   const [reviewOpen, setReviewOpen] = useState(false);
   const joinLock = useRef(false);
-  const [clock, setClock] = useState(referenceNow);
+  const { state, clock, setClock } = useLifecycleClock(snapshot, referenceNow);
   const [successSheetOpen, setSuccessSheetOpen] = useState(false);
   const [successRequestId, setSuccessRequestId] = useState<string | null>(null);
   const [joinSubmitPending, setJoinSubmitPending] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    const refreshClock = () => setClock(Date.now());
-    const frame = window.requestAnimationFrame(refreshClock);
-    const interval = window.setInterval(refreshClock, 60_000);
-    document.addEventListener("visibilitychange", refreshClock);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", refreshClock);
-    };
-  }, []);
 
   const match = useMemo(
     () => getMatchMetaForState(state, matchId, clock),
@@ -159,15 +166,9 @@ function MatchDetailBody({
     ? getActiveParticipationForMatch(state, match.id, resolvedProfile?.id ?? "")
     : undefined;
   const connected = activeRequest?.status === "accepted" || activeRequest?.status === "confirmed";
-  const rawContactValue = connected && canViewSharedContact(resolvedProfile?.id, activeRequest, match, clock)
-    ? activeRequest.accepted_contact_link
-    : null;
-  const rawContactType =
-    activeRequest?.entry_channel || match?.contact_type || "request_only";
-  const contactType = resolveContactType(rawContactType, rawContactValue);
-  const contactActions = buildContactActions(contactType, rawContactValue);
-  const contactHref = buildContactHref(contactType, rawContactValue);
-  const contactDescription = contactHref
+  const access = useContactAccess(resolvedProfile?.id, activeRequest, match, clock, profileCompletionEnabled);
+  const contactActions = access.actions;
+  const contactDescription = contactActions.length
     ? activeRequest?.status === "confirmed"
       ? "참여가 확정됐어요. 경기 전 모집자에게 연락하세요."
       : "모집자에게 연락한 뒤 내 활동에서 자리 확정을 확인하세요."
@@ -361,6 +362,7 @@ function MatchDetailBody({
             )}
           </div>
         </div>
+        {match.venue_confirmed && <div className="mt-3"><VenueTerms match={match} /></div>}
         {!isClosed && (
           <div className="mt-3 border-t border-[#e1e9e4] pt-2 empty:hidden">
             <ShareMatch matchId={match.id} title={match.title} />
@@ -378,6 +380,8 @@ function MatchDetailBody({
           {isHost ? "내가 올린 경기예요. 내 활동에서 참여 요청을 확인하세요."
             : isClosed && !activeRequest ? "다른 경기의 모집 정보를 확인해 주세요." : contactDescription}
         </p>
+        {!isHost && <Link href={`/safety?match=${match.id}&target=${match.creator_profile_id}`}
+          className="inline-flex min-h-11 items-center text-sm font-semibold text-[#52635e] underline underline-offset-4">신고·차단</Link>}
         {match.note && (
           <div className="mt-4 border-t border-[#e1e9e4] pt-4">
             <h3 className="text-sm font-bold">모집자 메모</h3>
@@ -387,9 +391,9 @@ function MatchDetailBody({
       </section>
 
       <div className="action-dock safe-bottom fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-[var(--app-width)] rounded-t-[20px] px-4 pt-3">
-        {error ? (
+        {error || access.error ? (
           <p role="alert" className="mb-2 rounded-xl bg-[#fff0e9] px-3 py-2 text-sm font-semibold text-[#923415]">
-            {error}
+            {error || access.error}
           </p>
         ) : null}
         <div className={cn(
@@ -397,26 +401,14 @@ function MatchDetailBody({
           actionCount === 3 ? "grid-cols-2 min-[380px]:grid-cols-3" : actionCount === 2 ? "grid-cols-2" : "grid-cols-1",
         )}>
           {contactActions.map((action) => (
-            <Button
-              key={action.kind}
-              asChild
-              variant="secondary"
-              size="lg"
-              className={cn("gap-1.5 px-1.5", compactActionButtons ? "text-sm" : "text-[15px]")}
-            >
-              <a
-                href={action.href}
-                rel={action.href.startsWith("http") ? "noreferrer" : undefined}
-                target={action.href.startsWith("http") ? "_blank" : undefined}
-              >
-                {action.kind === "call" ? (
-                  <Phone aria-hidden="true" className="h-4 w-4" />
-                ) : (
-                  <MessageCircleMore aria-hidden="true" className="h-4 w-4" />
-                )}
-                {action.label}
-              </a>
-            </Button>
+            <ContactButton key={action.kind} access={access} action={action} variant="secondary" size="lg"
+              className={cn("gap-1.5 px-1.5", compactActionButtons ? "text-sm" : "text-[15px]")}>
+              {action.kind === "call" ? (
+                <Phone aria-hidden="true" className="h-4 w-4" />
+              ) : (
+                <MessageCircleMore aria-hidden="true" className="h-4 w-4" />
+              )}
+            </ContactButton>
           ))}
           {isHost ? (
             <Button asChild size="lg">
@@ -434,9 +426,9 @@ function MatchDetailBody({
             <Button
               size="lg"
               type="button"
-              disabled={joinSubmitPending || !personalizationReady}
+              disabled={checking || joinSubmitPending || !personalizationReady}
               aria-haspopup="dialog"
-              onClick={reviewJoin}
+              onClick={checkEnrollment}
             >
               {joinSubmitPending ? "요청 중..." : "참여 요청"}
             </Button>
@@ -444,6 +436,17 @@ function MatchDetailBody({
         </div>
       </div>
 
+      {inviteOpen && (
+        <Sheet open onOpenChange={setInviteOpen}>
+          <SheetContent>
+            <SheetTitle className="text-lg font-bold">참여 자격 확인</SheetTitle>
+            <SheetDescription className="my-3 text-sm">초대받은 계정으로 신청할 수 있어요.</SheetDescription>
+            <EnrollmentGate>
+              <Button className="w-full" onClick={() => { setInviteOpen(false); void trackBeta("detail_open", matchId); reviewJoin(); }}>참여 정보 확인하기</Button>
+            </EnrollmentGate>
+          </SheetContent>
+        </Sheet>
+      )}
       {reviewOpen && resolvedProfile && (
         <MatchReviewSheet
           kind="join"
@@ -494,16 +497,8 @@ function MatchDetailBody({
                   내 참여 보기
                 </Link>
               </Button>
-              {contactHref ? (
-                <Button asChild className="flex-1" size="lg">
-                  <a
-                    href={contactHref}
-                    target={contactType === "openchat" ? "_blank" : undefined}
-                    rel={contactType === "openchat" ? "noreferrer" : undefined}
-                  >
-                    {contactActions[0]?.label}
-                  </a>
-                </Button>
+              {contactActions[0] ? (
+                <ContactButton access={access} action={contactActions[0]} className="flex-1" size="lg" />
               ) : (
                 <Button
                   className="flex-1"
@@ -591,12 +586,11 @@ export function MatchDetailScreen({
         profileCompletionEnabled
         hydratePersonalState={hydratePersonalState}
         onSubmitParticipation={async () => {
-          await ensureAnonymousSessionAction();
-          const request = await submitParticipationAction({
+          const request = unwrapAction(await submitParticipationAction({
             matchId,
             requestedCount: 1,
             message: "",
-          });
+          }));
 
           return request.id;
         }}
