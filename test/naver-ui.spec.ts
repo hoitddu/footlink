@@ -85,7 +85,7 @@ test("a saved venue is reusable in recruitment and removable only in the same de
   const summary = page.getByText("즐겨찾는 구장 1곳", { exact: true });
   await expect(summary).toBeVisible();
   await page.getByRole("button", { name: /유나메이트/ }).click();
-  await expect(page.getByLabel("닉네임")).toHaveValue("유나메이트");
+  await expect(page.getByRole("textbox", { name: "닉네임", exact: true })).toHaveValue("유나메이트");
   await expect(summary).toHaveCount(0);
   await page.getByRole("button", { name: /민호FC/ }).click();
   await summary.click();

@@ -52,7 +52,7 @@ test("sport selection persists on reload and GPS is not included in links", asyn
   await page.getByRole("link", { name: "홈으로 돌아가기" }).click();
   await page.getByRole("link", { name: "프로필" }).click();
   await page.getByRole("button", { name: /유나메이트/ }).click();
-  await expect(page.getByLabel("닉네임")).toHaveValue("유나메이트");
+  await expect(page.getByRole("textbox", { name: "닉네임", exact: true })).toHaveValue("유나메이트");
   await page.getByRole("link", { name: "경기 찾기" }).click();
   await page.getByRole("article").filter({ hasText: "영통 실내구장" }).click();
   await page.getByRole("button", { name: "참여 요청", exact: true }).click();
@@ -111,7 +111,7 @@ test("organizer sees the contact notice and confirms once", async ({ page }) => 
   await enterDemo(page);
   await page.getByRole("link", { name: "프로필" }).click();
   await page.getByRole("button", { name: /준서팀장/ }).click();
-  await expect(page.getByLabel("닉네임")).toHaveValue("준서팀장");
+  await expect(page.getByRole("textbox", { name: "닉네임", exact: true })).toHaveValue("준서팀장");
   await page.getByRole("link", { name: "내 활동" }).click();
   await page.getByRole("button", { name: /내 모집/ }).click();
   const card = page.getByRole("article").filter({ hasText: "인계 풋살존" });
