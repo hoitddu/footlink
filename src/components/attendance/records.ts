@@ -10,6 +10,8 @@ export type Attendance = {
   request_id: string;
   nickname: string;
   confirmed: boolean;
+  disputed?: boolean;
+  version: number;
   outcome: Outcome | null;
   refunded: boolean | null;
   cancellation_requested_at?: string | null;
@@ -30,10 +32,11 @@ export function parseRecords(data: unknown, now = Date.now()): Attendance[] {
   if (!Array.isArray(data)) throw new Error("INVALID_LIST");
   const seen = new Set<string>();
   return data.map(({ match_id, title, start_at, request_id, nickname, confirmed, outcome, refunded,
-    cancellation_requested_at, prepaid, can_edit_attendance, refund_status }) => {
+    cancellation_requested_at, prepaid, can_edit_attendance, refund_status, version, disputed }) => {
     assertDatabaseId(match_id);
     assertDatabaseId(request_id);
     if (seen.has(request_id) || typeof title !== "string" || typeof nickname !== "string" ||
+        !Number.isSafeInteger(version) || version <= 0 || (disputed !== undefined && typeof disputed !== "boolean") ||
         typeof start_at !== "string" || !(Date.parse(start_at) < now) ||
         (cancellation_requested_at != null && (!confirmed || typeof cancellation_requested_at !== "string" ||
           !(Date.parse(cancellation_requested_at) < Date.parse(start_at)))) ||
@@ -47,13 +50,13 @@ export function parseRecords(data: unknown, now = Date.now()): Attendance[] {
     seen.add(request_id);
     // Never serialize additional RPC fields into the client component.
     return { match_id, title, start_at, request_id, nickname, confirmed, outcome, refunded,
-      cancellation_requested_at, prepaid, can_edit_attendance, refund_status };
+      cancellation_requested_at, prepaid, can_edit_attendance, refund_status, version, disputed };
   });
 }
 
-export function attendanceSummary(records: Pick<Attendance, "outcome" | "cancellation_requested_at">[]) {
+export function attendanceSummary(records: Pick<Attendance, "outcome" | "cancellation_requested_at" | "disputed">[]) {
   // Even a disputed older no-show cannot count before the request is settled.
-  const rows = records.filter((row) => !row.cancellation_requested_at);
+  const rows = records.filter((row) => !row.cancellation_requested_at && !row.disputed);
   const attended = rows.filter((row) => row.outcome === "attended").length;
   const known = attended + rows.filter((row) => row.outcome === "no_show").length;
   const cancelled = rows.filter((row) => row.outcome === "cancelled").length;

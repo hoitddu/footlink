@@ -1,6 +1,8 @@
+import { VenueChecks } from "@/components/create/venue-checks";
+import { AlertQueue } from "@/components/delivery/alerts";
 import Link from "next/link";
 import { refundLabels } from "@/lib/refund";
-import { supportEmail } from "@/lib/support-email";
+import { publicPolicy } from "@/lib/support-email";
 import { ClipboardCheck, Inbox, Ticket, UserRoundX, Wallet } from "lucide-react";
 
 import { ScreenHeader } from "@/components/app/screen-header";
@@ -39,8 +41,19 @@ export default async function OpsPage() {
   const enrolled = Number(stats.invited ?? 0);
   const reserved = Number(stats.reserved ?? 0);
   const capacityUsed = enrolled + reserved;
-  const requiresGames = control.seats > 5 && stats.supply_ready !== true;
-  const canIssue = !demo && !requiresGames && capacityUsed < control.seats;
+  const { games = [], roster = [], erased = [] } = model;
+  const policyReady = Boolean(publicPolicy(process.env));
+  const stage = control.stage ?? 0;
+  const requiresGames = control.pilot ? enrolled > 0 && !games.length : control.seats > 5 && stats.supply_ready !== true;
+  const canIssue = !demo && policyReady && !requiresGames && capacityUsed < control.seats &&
+    !(control.pilot && enrolled === 0 && reserved > 0);
+  function canStart(cap: number) {
+    if (!policyReady || cap < capacityUsed || !canOpen(checks, cap)) return false;
+    if (cap === 5) return true;
+    if (control.pilot ? !games.length : stats.supply_ready !== true) return false;
+    if (cap === 10) return stage >= 10 || (stage === 5 && enrolled >= 5);
+    return stage === 30 || (stage === 10 && enrolled >= 10);
+  }
   const pending = cases.filter(item=>item.status!=="resolved").length;
   return (
     <>
@@ -71,8 +84,8 @@ export default async function OpsPage() {
         </dl>
         {!demo && <p className="mt-3 text-sm leading-6 text-[#d7dfef]">
           미사용 코드 {reserved}개 포함 · 잔여 {Math.max(0, control.seats - capacityUsed)}명
-          {!supportEmail(process.env.FOOTLINK_SUPPORT_EMAIL) && (
-            <span className="block text-[#ffdea0]">외부 문의 이메일 미등록 · 초대 전 연락 수단을 확인하세요.</span>
+          {!policyReady && (
+            <span className="block text-[#ffdea0]">신규 초대 불가 · 개인정보 안내의 책임자, 문의처, 보관·파기, 위탁 및 국외 처리 설정을 확인하세요.</span>
           )}
         </p>}
       </section>
@@ -95,6 +108,7 @@ export default async function OpsPage() {
                 </ExpandRow>
                 <p className="wrap-anywhere rounded-xl bg-[#f4f6fa] p-3">{item.note}</p>
                 <p className="my-3 wrap-anywhere text-[#556277]">접수번호 {item.id.slice(0, 8)} {item.nickname && "· 대상 " + item.nickname}</p>
+                {item.held && <p className="mb-3 text-amber-900">중대 신고를 모두 처리하고 경기 제한을 별도로 해제하세요. 초대 재개는 별도 결정입니다.</p>}
                 {item.reply && <p className="mb-3 wrap-anywhere rounded-xl bg-[#edf1ff] p-3">직전 답변 · {item.reply}</p>}
                 <ActionForm operator disabled={demo} confirm="대상과 신고자에게 표시할 답변을 확인했습니다." label="처리 기록">
                   <input type="hidden" name="value" value={item.id} />
@@ -105,13 +119,16 @@ export default async function OpsPage() {
                       {item.match_id && (item.held ? <option value="release">{decisions.release}</option> : <option value="hold">{decisions.hold}</option>)}
                       {item.target_id && (item.suspended ? <option value="restore">{decisions.restore}</option> : <option value="suspend">{decisions.suspend}</option>)}
                       {item.kind === "appeal" && <option value="restore">{decisions.restore}</option>}
-                      <option value="resolve">{decisions.resolve}</option>
+                      <option value="resolve" disabled={item.kind === "deletion" && !erased.includes(item.id)}>{decisions.resolve}</option>
                     </select>
                   </label>
                   <label className="block space-y-2 font-bold">
                     신고자에게 보일 답변
                     <Textarea name="note" required minLength={2} maxLength={500} />
                   </label>
+                  {item.kind === "deletion" && <p className="rounded-xl bg-[#fff3df] p-3 text-[#743607]">
+                    {erased.includes(item.id) ? "삭제 검증 기록이 있어요. 결과 통지 후 완료하세요." : "검토 시작 후 계정·과거 연락처·지표와 백업 복구 제외를 확인해 주세요. 별도 삭제 검증 기록이 있어야 완료할 수 있어요."}
+                  </p>}
                   <p className="text-[#556277]">처리 완료는 결과 기록입니다. 개인정보 열람·정정·삭제는 본인 확인과 실제 처리를 마친 뒤 완료하세요.</p>
                 </ActionForm>
               </details>
@@ -136,6 +153,7 @@ export default async function OpsPage() {
                     </ExpandRow>
                     <ActionForm operator disabled={demo} label="환불 상태 저장" confirm="받은 금액과 환불 여부를 확인했습니다.">
                       <input type="hidden" name="action" value="refund" />
+                      <input type="hidden" name="version" value={row.version} />
                       <input type="hidden" name="value" value={row.id} />
                       <label className="block space-y-2 font-bold">
                         환불 상태
@@ -153,7 +171,7 @@ export default async function OpsPage() {
             )}
             {cancellations.map(c => (
               <details key={c.id} className={disclosure}>
-                <ExpandRow icon={UserRoundX}>참가 취소 · {c.title}</ExpandRow>
+                <ExpandRow icon={UserRoundX}>{c.escalate ? "즉시 인계 · " : ""}참가 취소 · {c.title}</ExpandRow>
                 <p className="wrap-anywhere text-[#556277]">{c.nickname} · {shortDate(c.start)} 경기 · {shortDate(c.created)} 요청</p>
                 <ActionForm operator disabled={demo} label="운영자 취소 승인" confirm="모집자와 연락이 닿지 않아 대신 승인합니다. 이미 시작했거나 마감한 모집은 다시 열리지 않아요.">
                   <input type="hidden" name="action" value="approve" />
@@ -164,7 +182,9 @@ export default async function OpsPage() {
           </OperatorQueue>
         </div>
         <div className="min-w-0 space-y-4">
+          {!demo && <AlertQueue scope="operator" />}
           <KpiReport stats={stats} />
+          <VenueChecks />
           <details className={disclosure}>
             <ExpandRow icon={ClipboardCheck}>출시 확인표 · {Object.keys(checks).length} / {Object.keys(gates).length}</ExpandRow>
             <p className="pb-2 text-[#556277]">실제로 검증한 항목만 날짜와 근거를 남기세요. 확인을 취소하려면 근거를 비우고 저장하세요.</p>
@@ -184,20 +204,37 @@ export default async function OpsPage() {
           </details>
           <details className={disclosure}>
             <ExpandRow icon={Ticket}>초대 관리</ExpandRow>
-            <p className="pb-2 text-[#556277]">모집자 준비는 P01~15와 M01, 참가자 초대는 S01·S02·G01까지 확인합니다. 중대 신고를 먼저 처리하세요. 확대 검토 기록만으로 공개되지 않습니다.</p>
+            <p className="rounded-xl bg-[#edf1ff] p-3 font-semibold text-[#17389f]">
+              {control.pilot ? "경기별 소수 초대" : "목록 기반 초대"} · {stage ? `${stage}인 단계` : "승인 전"}
+              {control.stage_at && " · " + shortDate(control.stage_at)}
+            </p>
+            <p className="pb-2 text-[#556277]">첫 5명은 P01~15·M01, 10명은 S01·S02·G01, 30명은 10명 시험과 G02 기록까지 필요해요. 공개 홍보는 별도 승인 사항이에요.</p>
+            {control.pilot && <p className="pb-2 text-[#556277]">첫 코드는 총무에게 보내세요. 다음 코드부터는 대관을 대조하고 빈자리가 있는 경기 하나에 연결해 개인별로 보내세요. 코드만으로 자리가 확정되지는 않아요.</p>}
+            {!control.recruiting && <details className="border-t border-[#e4e9f1] pb-3">
+              <ExpandRow>초대 방식 변경</ExpandRow>
+              <ActionForm operator disabled={demo} label="초대 방식 저장" confirm="책임자 승인을 확인했습니다. S01·S02·G01·G02는 다시 확인합니다.">
+                <input type="hidden" name="action" value="mode" />
+                <input type="hidden" name="value" value={control.pilot ? "listed" : "pilot"} />
+                <label className="block space-y-2 font-bold">
+                  {control.pilot ? "목록 기반 초대" : "경기별 소수 초대"}로 전환하는 근거
+                  <Textarea name="note" required minLength={2} maxLength={200} placeholder="연락처 없이 승인일과 근거만 남겨 주세요." />
+                </label>
+              </ActionForm>
+            </details>}
             {requiresGames && !demo && (
               <p className="rounded-xl bg-[#fff3df] p-3 text-[#743607]">
-                향후 7일간 모집자 5명 이상, 경기 10건 이상, 3일 이상 분산, 한 모집자 비중 40% 이하가 필요해요.
+                {control.pilot ? "해당 경기의 대관 내역을 대조하고 모집 상태와 남은 자리를 확인하세요." :
+                  "향후 7일간 모집자 5명 이상, 경기 10건 이상, 3일 이상 분산, 한 모집자 비중 40% 이하가 필요해요."}
                 조건을 충족할 때까지 참가자 코드 발급과 등록이 보류돼요.
               </p>
             )}
-            <ActionForm operator disabled={demo || !canOpen(checks, 5)} label="초대 열기" confirm="운영 가능 인원과 필수 검증 근거를 확인했습니다.">
+            <ActionForm operator disabled={demo || ![5, 10, 30].some(canStart)} label="초대 열기" confirm="운영 가능 인원과 필수 검증 근거를 확인했습니다.">
               <input type="hidden" name="action" value="start" />
               <label className="block space-y-2 font-bold">
                 총 참여 한도
                 <select className={field} name="value" required defaultValue="">
                   <option value="" disabled>등록 회원과 미사용 코드 포함</option>
-                  {[5, 10, 30].map(cap => <option key={cap} disabled={cap < capacityUsed || !canOpen(checks, cap) || (cap > 5 && stats.supply_ready !== true)} value={cap}>{cap}명 {cap === 5 && "· 모집자 준비"}</option>)}
+                  {[5, 10, 30].map(cap => <option key={cap} disabled={!canStart(cap)} value={cap}>{cap}명 {cap === 5 && (control.pilot ? "· 총무와 참가자" : "· 모집자 준비")}</option>)}
                 </select>
               </label>
             </ActionForm>
@@ -205,12 +242,43 @@ export default async function OpsPage() {
               <>
                 <ActionForm operator disabled={!canIssue} label="초대 코드 1개 발급" confirm="초대 대상자를 확인했습니다.">
                   <input name="action" type="hidden" value="invite" />
+                  {control.pilot && enrolled > 0 && (
+                    <label className="block space-y-2 font-bold">
+                      초대할 경기
+                      <select className={field} name="value" required defaultValue="">
+                        <option value="" disabled>대관을 확인한 경기 선택</option>
+                        {games.map(game => (
+                          <option key={game.id} value={game.id}>{shortDate(game.start_at)} · {game.title} · {game.remaining_slots}자리</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                 </ActionForm>
                 <ActionForm operator label="신규 초대 중지" confirm="아직 사용하지 않은 코드를 모두 만료시킵니다.">
                   <input name="action" type="hidden" value="pause" />
                 </ActionForm>
               </>
             )}
+            {roster.length > 0 && <details className="border-t border-[#e4e9f1] pb-3">
+              <ExpandRow>이탈 회원 정원 회수</ExpandRow>
+              <ActionForm operator disabled={demo} label="계정 이용 중지 및 1명 회수" confirm="해당 회원의 이탈과 경기·출석·정산 인계를 확인했습니다. 이 조치는 앱에서 되돌릴 수 없어요.">
+                <input name="action" type="hidden" value="retire" />
+                <label className="block space-y-2 font-bold">
+                  승인된 이탈 회원
+                  <select className={field} name="value" required defaultValue="">
+                    <option value="" disabled>회수 대상 선택</option>
+                    {roster.map(member => (
+                      <option key={member.id} value={member.id}>{member.nickname ?? "프로필 미등록"} · {shortDate(member.since)} · {member.id.slice(0, 8)}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block space-y-2 font-bold">
+                  이탈 및 인계 확인 근거
+                  <Textarea name="note" required minLength={2} maxLength={200} placeholder="확인 날짜와 증빙 번호만 입력해 주세요." />
+                </label>
+                <p>회수하면 새 초대 한 자리가 생겨요. 기존 이력은 보관 기준에 따라 유지됩니다. 탈퇴와 삭제는 별도로 처리하세요.</p>
+              </ActionForm>
+            </details>}
           </details>
         </div>
       </div>

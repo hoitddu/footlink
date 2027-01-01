@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "check:encoding": "node scripts/check-encoding.mjs",
+    "verify:beta": "bash scripts/verify-beta.sh",
+    "test:worker": "node --test test/worker.mjs",
     "dev": "next dev",
     "dev:detached": "node scripts/start-dev-detached.mjs",
     "dev:stop": "node scripts/stop-dev-detached.mjs",
@@ -18,14 +20,14 @@
     "@radix-ui/react-separator": "^1.1.7",
     "@radix-ui/react-slot": "^1.2.3",
     "@radix-ui/react-tabs": "^1.1.13",
-    "@supabase/ssr": "^0.10.0",
-    "@supabase/supabase-js": "^2.57.4",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.121.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.542.0",
-    "next": "^16.0.0",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tailwind-merge": "^3.3.1"
   },
   "devDependencies": {
@@ -35,7 +37,7 @@
     "@types/react": "^19.2.2",
     "@types/react-dom": "^19.2.2",
     "eslint": "^9.37.0",
-    "eslint-config-next": "^16.0.0",
+    "eslint-config-next": "^16.5.3",
     "tailwindcss": "^4.1.14",
     "typescript": "^5.9.3"
   }

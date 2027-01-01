@@ -7,18 +7,18 @@ import {
 import { AGE_BANDS } from "@/lib/constants";
 
 test("invitation requires adult status, current consent and a 16-character code", () => {
-  const input = { code: "abc123def456gh78", adult: true, consent: true, version: CONSENT_VERSION };
+  const input = { code: "abc123def456gh78", adult: true, consent: true, sharing: true, version: CONSENT_VERSION };
   expect(enrollmentParams(input)).toEqual({
-    p_code: "ABC123DEF456GH78", p_adult: true, p_consent_version: "2027-01-01",
+    p_code: "ABC123DEF456GH78", p_adult: true, p_consent_version: "2027-01-01.v2",
   });
-  for (const change of [{ adult: false }, { consent: false }, { code: "!" }, { version: "old" }, { code: "" }]) {
+  for (const change of [{ adult: false }, { consent: false }, { sharing: false }, { code: "!" }, { version: "old" }, { code: "" }]) {
     expect(enrollmentParams({ ...input, ...change })).toBeNull();
   }
   expect(Math.min(...AGE_BANDS.map((age) => age.value))).toBe(19);
 });
 
 test("blocked cookies and switched accounts cannot consume a one-use invitation", async () => {
-  const input = { code: "abc123def456gh78", adult: true, consent: true, version: CONSENT_VERSION };
+  const input = { code: "abc123def456gh78", adult: true, consent: true, sharing: true, version: CONSENT_VERSION };
   let spent = 0;
   const redeem = async () => { spent++; return true; };
   const id = await prepareEnrollment(null, null, async () => "new-guest");
@@ -101,4 +101,11 @@ test("stale session and unexpected account changes cannot count as a successful 
   await expect(changeEmailSession(guest.id, email, "abcd", auth, readUser)).rejects.toThrow("인증번호");
   expect(calls).toHaveLength(0);
   await expect(changeEmailSession(guest.id, email, "123456", auth, readUser)).rejects.toThrow("연결을 확인");
+});
+
+test("renewal and recovery keep activity disabled until both are complete", () => {
+  const member = { enrolled: true, suspended: false, operator: false };
+  expect(parseBetaStatus({ ...member, renew: true }).enrolled).toBe(false);
+  expect(parseBetaStatus({ ...member, recovery: true }).enrolled).toBe(false);
+  expect(parseBetaStatus(member).enrolled).toBe(true);
 });

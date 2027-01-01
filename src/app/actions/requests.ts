@@ -13,7 +13,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { SubmitParticipationInput } from "@/lib/types";
 
 type WorkflowRPC =
-  | "submit_match_request"
+  | "apply_to_match"
   | "accept_match_request"
   | "confirm_match_request"
   | "withdraw_match_request"
@@ -39,8 +39,6 @@ async function transition(name: WorkflowRPC, parameters: Record<string, string |
     switch (error.message) {
       case "MATCH_NOT_OPEN":
         throw createAppError("MATCH_CLOSED");
-      case "REQUEST_EXPIRED":
-        throw new Error("연락 기한이 끝났어요. 내 활동을 새로 불러와 주세요.");
       default:
         throw new Error("처리 결과를 확인하려면 내 활동을 새로 불러와 주세요.");
     }
@@ -71,8 +69,8 @@ export async function submitParticipationAction(input: SubmitParticipationInput)
     const error = validateParticipation(input);
     if (error) throw new Error(error);
     assertDatabaseId(input.matchId);
-    return transition("submit_match_request", {
-      p_match_id: input.matchId, p_requested_count: input.requestedCount, p_message: input.message.trim() || null,
+    return transition("apply_to_match", {
+      p_terms_version: input.termsVersion ?? null, p_match_id: input.matchId, p_requested_count: input.requestedCount, p_message: input.message.trim() || null,
     });
   });
 }

@@ -2,7 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { countDiscovery } from "@/lib/beta-events";
+import { useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, ArrowUpRight, Clock3, MapPin, Plus, RotateCw, Ticket, UserRound } from "lucide-react";
 import { Wordmark } from "@/components/app/wordmark";
 import { isDemoDataSource } from "@/lib/app-config";
@@ -36,6 +37,7 @@ function Schedule({ ticket, show }: { ticket: EntryTicket; show: (mode: Mode) =>
   const { match, access, asOf } = ticket;
   const member = access === "member";
   const restricted = access === "suspended";
+  const previewOnly = ticket.invitesOpen === false;
   const invite = restricted ? <Link href="/account" prefetch={false}>계정 상태 확인</Link> : <InviteGuide />;
   const create = <Link href="/create" prefetch={false} className={styles.action}>용병 모집하기<ArrowRight aria-hidden /></Link>;
   return <>
@@ -43,15 +45,15 @@ function Schedule({ ticket, show }: { ticket: EntryTicket; show: (mode: Mode) =>
       <TicketCard
         heading={<><Clock3 size={17} aria-hidden /><span><time dateTime={match.start_at}>{kickoffLabel(match.start_at, asOf)}</time> · {getSportLabel(match.sport_type ?? "futsal")}</span></>}
         badge={match.remaining_slots + "자리 남음"} available
-        title={match.title} detail={matchSummary(match)}
+        title={match.title} detail={previewOnly ? matchSummary(match) + " · 신규 초대 중지" : matchSummary(match)}
         action={<Link href={"/match/" + encodeURIComponent(match.id)} prefetch={false} className={styles.action}>이 경기 보기<ArrowRight aria-hidden /></Link>}
       />
     ) : (
       <TicketCard
         heading={<><Ticket size={18} aria-hidden />수원 초대 베타</>}
-        badge={member ? "모집 가능" : restricted ? "이용 제한" : "미리보기"}
-        title={member ? "수원에서 첫 경기를 열어보세요" : restricted ? "계정 상태를 확인해 주세요" : "첫 경기 전, 가벼운 몸풀기"}
-        detail={member ? "7일 내 모집 경기가 없어요. 예약한 구장을 등록해 보세요." : restricted ? "현재 참가 신청과 용병 모집이 제한돼요." : "7일 내 수원에서 모집 중인 경기는 없어요."}
+        badge={member ? "모집 가능" : restricted ? "이용 제한" : previewOnly ? "초대 준비 중" : ticket.invitesOpen ? "초대 코드 필요" : "미리보기"}
+        title={member ? "수원에서 첫 경기를 열어보세요" : restricted ? "계정 상태를 확인해 주세요" : "예시 경기로 먼저 체험해 보세요"}
+        detail={member ? "7일 내 모집 경기가 없어요. 예약한 구장을 등록해 보세요." : restricted ? "현재 참가 신청과 용병 모집이 제한돼요." : previewOnly ? "지금은 신규 초대를 받지 않아요. 가입 없이 둘러보세요." : "7일 내 수원에서 모집 중인 경기는 없어요."}
         action={member ? create : restricted ?
           <Link href="/account" prefetch={false} className={styles.action}>계정 상태 확인<ArrowRight aria-hidden /></Link> :
           <button className={styles.action} onClick={() => show("play")} aria-haspopup="dialog">예시 경기 둘러보기<ArrowRight aria-hidden /></button>}
@@ -70,26 +72,33 @@ export function EntryFlow() {
   const [tour, setTour] = useState<Mode | null>(null);
   const [visitor, setVisitor] = useState(false);
   const demo = isDemoDataSource();
-  const ticket = demo && visitor ? { access: "guest" as const, match: null, asOf: 0 } : state;
+  const ticket = demo && visitor ? { access: "guest" as const, match: null, invitesOpen: false, asOf: 0 } : state;
   const loading = ticket === "loading";
+  const availability = typeof ticket === "string" ? undefined : ticket.invitesOpen;
+  useEffect(()=>{
+    if (typeof availability === "boolean") countDiscovery(availability ? "entry" : "closed");
+  },[availability]);
   return (
-    <main className={styles.entry}>
+    <main className={styles.entry} data-invites-open={typeof ticket !== "string" ? ticket.invitesOpen : undefined}>
       <div className={styles.container}>
         <header className={styles.head}>
           <Wordmark inverse />
           {demo ? (
             <button className={styles.switch} onClick={() => setVisitor(v => !v)}>{visitor ? "회원 시안" : "첫 방문자 시안"}</button>
-          ) : typeof ticket !== "string" && !ticket.match && ticket.access === "guest" &&
+          ) : typeof ticket !== "string" && !ticket.match && ticket.access === "guest" && ticket.invitesOpen === true &&
             <Link href="/home" prefetch={false}>경기 찾기</Link>}
-          <Link href="/activity" prefetch={false}><UserRound size={17} aria-hidden />내 활동</Link>
+          {!demo && typeof ticket !== "string" && ticket.access === "guest"
+            ? <Link href="/account" prefetch={false}><UserRound size={17} aria-hidden />로그인</Link>
+            : <Link href="/activity" prefetch={false}><UserRound size={17} aria-hidden />내 활동</Link>}
         </header>
         <div className={styles.intro}>
           <div className={styles.location}><MapPin size={16} strokeWidth={2.6} aria-hidden />수원시<i aria-hidden />축구 · 풋살{demo && <b>예시</b>}</div>
-          <h1>한 게임<br /><em>어때요?</em></h1>
+          <h1>우리 팀<br /><em>빈자리 채우기</em></h1>
+          <p>총무는 링크로 모집하고, 선수는 한 명씩 신청해요.</p>
         </div>
         <div className={styles.field}>
           <div className={styles.photograph}>
-            <Image src="/kickoff-v1.webp" priority unoptimized fill alt="" />
+            <Image src="/kickoff-1080.webp" preload fetchPriority="high" unoptimized fill alt="" />
           </div>
         </div>
         <div className={styles.schedule} aria-live="polite" aria-busy={loading}>

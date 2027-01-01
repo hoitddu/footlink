@@ -127,7 +127,7 @@ function ProfileEditorSheet({
             ) : null}
 
             <p className="rounded-xl bg-[#f4f6fa] p-3 text-sm leading-6 text-[#556277]">
-              익명 계정은 쿠키를 지우면 복구하기 어려워요. 프로필의 계정 관리에서 이메일을 연결할 수 있어요.
+              다른 기기에서는 인증한 이메일로 로그인하면 기존 신청을 확인할 수 있어요.
             </p>
             <Button className="w-full whitespace-normal" size="lg" type="button" disabled={isSaving} onClick={handleSave}>
               {isSaving ? "저장 중..." : confirmLabel}

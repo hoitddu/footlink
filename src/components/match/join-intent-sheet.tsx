@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,37 +19,28 @@ function getRequestBounds(match: MatchWithMeta) {
   };
 }
 
-export function JoinIntentSheet({
-  match,
-  open,
-  onOpenChange,
-  defaultRequestedCount,
-  onSubmit,
-}: {
+type JoinProps = {
   match: MatchWithMeta;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   defaultRequestedCount: number;
   onSubmit: (input: { requestedCount: number; message: string }) => Promise<void> | void;
-}) {
+};
+
+export function JoinIntentSheet(props: JoinProps) {
+  if (!props.open) return null;
+  const { match, defaultRequestedCount } = props;
+  const bounds = getRequestBounds(match);
+  return <JoinIntentForm key={[match.id, defaultRequestedCount, bounds.min, bounds.max].join("/")} {...props} />;
+}
+
+function JoinIntentForm({ match, open, onOpenChange, defaultRequestedCount, onSubmit }: JoinProps) {
   const bounds = useMemo(() => getRequestBounds(match), [match]);
-  const [requestedCount, setRequestedCount] = useState(defaultRequestedCount);
+  const [requestedCount, setRequestedCount] = useState(() => Math.min(Math.max(defaultRequestedCount, bounds.min), bounds.max));
   const [arrivalTime, setArrivalTime] = useState("");
   const [intro, setIntro] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    setRequestedCount(Math.min(Math.max(defaultRequestedCount, bounds.min), bounds.max));
-    setArrivalTime("");
-    setIntro("");
-    setError("");
-    setIsSubmitting(false);
-  }, [bounds.max, bounds.min, defaultRequestedCount, open]);
 
   async function handleSubmit() {
     setError("");
@@ -92,7 +83,7 @@ export function JoinIntentSheet({
               참가 요청 보내기
             </SheetTitle>
             <SheetDescription className="mt-2 text-sm leading-6 text-muted">
-              요청을 보내면 호스트가 확인 후 수락 또는 거절합니다. 수락되면 바로 연락을 이어갈 수 있습니다.
+              총무가 수락하면 참석이 확정됩니다. 확정된 참가자만 연락처를 확인할 수 있습니다.
             </SheetDescription>
           </div>
 

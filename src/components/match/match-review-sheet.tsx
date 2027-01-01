@@ -24,7 +24,7 @@ type Review = {
   onCancel: () => void;
   onConfirm: () => void;
 } & (
-  | { kind: "create"; match: CreateMatchInput; profile: Profile | null }
+  | { kind: "create"; editing?: boolean; match: CreateMatchInput; profile: Profile | null }
   | { kind: "join"; match: Match; profile: Profile }
 );
 
@@ -51,7 +51,7 @@ export function MatchReviewSheet(props: Review) {
               ? "미리보기에서는 이 브라우저에만 기록돼요."
               : creating
                 ? "경기 정보와 메모, 모집자 닉네임이 공개돼요."
-                : "수락 여부는 같은 브라우저의 내 활동에서 확인하세요."}
+                : "신청 결과는 내 활동에서 확인하세요."}
           </SheetDescription>
         </header>
 
@@ -82,7 +82,7 @@ export function MatchReviewSheet(props: Review) {
             <p className="flex items-center gap-1.5 font-bold"><UserRound aria-hidden className="size-4 text-[#244ff1]" />모집자에게 보이는 내 정보</p>
             <p>{attendee.nickname} · {getAgeBandLabel(attendee.age)} · {getSkillLevelLabel(attendee.skill_level)}</p>
             <p className="text-[#556277]">
-              요청을 보내도 자리는 바로 확정되지 않아요.
+              총무가 수락하면 참석이 확정됩니다. 확정 전에는 바로 철회할 수 있고, 이후에는 취소 승인이 필요해요.
               {match.fee > 0 && " 참가비는 모집자와 직접 정산해 주세요."}
             </p>
           </div>
@@ -93,7 +93,7 @@ export function MatchReviewSheet(props: Review) {
             </p>
             {match.note && <p className="whitespace-pre-wrap text-[#556277]">{match.note}</p>}
             <div className="border-t border-[#e4e8f0] pt-3">
-              <p className="flex items-center gap-1.5 font-bold"><LockKeyhole aria-hidden className="size-4 shrink-0 text-[#244ff1]" />수락한 신청자에게만 보이는 연락처</p>
+              <p className="flex items-center gap-1.5 font-bold"><LockKeyhole aria-hidden className="size-4 shrink-0 text-[#244ff1]" />참가 확정 후에만 공개되는 연락처</p>
               <p className="mt-1 text-[15px] font-medium [overflow-wrap:anywhere]">
                 {match.contact_type === "phone" ? formatPhoneNumber(match.contact_link) : match.contact_link}
               </p>
@@ -106,7 +106,7 @@ export function MatchReviewSheet(props: Review) {
             {creating ? "수정하기" : "취소"}
           </Button>
           <Button type="button" size="lg" className="px-1" disabled={pending} onClick={onConfirm}>
-            {creating ? (pending ? "등록 중..." : "모집 글 올리기") : (pending ? "요청 중..." : "참여 요청 보내기")}
+            {creating ? (pending ? "저장 중..." : props.editing ? "수정 내용 저장" : "모집 글 올리기") : (pending ? "요청 중..." : "참여 요청 보내기")}
           </Button>
         </div>
       </SheetContent>

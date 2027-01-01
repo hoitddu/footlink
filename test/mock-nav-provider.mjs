@@ -1,6 +1,6 @@
 // Imported only by test/connected-local.mjs's disposable Next process.
 import assert from "node:assert/strict";
-assert.equal(process.env.NEXT_PUBLIC_SUPABASE_URL, "http://127.0.0.1:51422");
+assert.equal(process.env.NEXT_PUBLIC_SUPABASE_URL, "http://127.0.0.1:15422");
 const original = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input));

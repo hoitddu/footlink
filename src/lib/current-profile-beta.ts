@@ -1,8 +1,8 @@
 import { containsContact } from "@/lib/public-text";
 
-export const CONSENT_VERSION = "2027-01-01";
+export const CONSENT_VERSION = "2027-01-01.v2";
 
-export type BetaStatus = { enrolled: boolean; operator: boolean; suspended: boolean };
+export type BetaStatus = { enrolled: boolean; operator: boolean; suspended: boolean; renew?: boolean; recovery?: boolean };
 
 export function parseBetaStatus(value: unknown): BetaStatus {
   if (!value || typeof value !== "object" ||
@@ -11,8 +11,12 @@ export function parseBetaStatus(value: unknown): BetaStatus {
       !("suspended" in value) || typeof value.suspended !== "boolean") {
     throw new Error("INVALID_BETA_STATUS");
   }
+  const renew = "renew" in value && value.renew === true;
+  const recovery = "recovery" in value && value.recovery === true;
   return {
-    enrolled: value.enrolled && !value.suspended,
+    ...(renew && !value.suspended ? { renew: true } : {}),
+    ...(recovery && !value.suspended ? { recovery: true } : {}),
+    enrolled: value.enrolled && !value.suspended && !renew && !recovery,
     operator: value.operator && !value.suspended,
     suspended: value.suspended,
   };
@@ -22,11 +26,12 @@ export type EnrollmentInput = {
   code: string;
   adult: boolean;
   consent: boolean;
+  sharing: boolean;
   version: string;
 };
 
 export function enrollmentParams(input: EnrollmentInput) {
-  if (!input || input.adult !== true || input.consent !== true ||
+  if (!input || input.adult !== true || input.consent !== true || input.sharing !== true ||
       input.version !== CONSENT_VERSION || typeof input.code !== "string" ||
       !/^[A-Za-z0-9]{16}$/.test(input.code.trim())) return null;
   return { p_code: input.code.trim().toUpperCase(), p_adult: true, p_consent_version: CONSENT_VERSION };

@@ -129,7 +129,7 @@ test("one-person participation and database action inputs are checked before use
   expect(() => assertRequestAction("not-a-uuid")).toThrow();
 });
 
-test("demo reveals the host action only on acceptance and deducts the slot on confirmation", () => {
+test("single-step host confirmation grants contact and deducts a slot atomically", () => {
   const seed = createDemoSeed();
   const draft = { ...listing, start_at: new Date(Date.now() + 3_600_000).toISOString() };
   expect(validateListing(draft)).toBeNull();
@@ -141,16 +141,17 @@ test("demo reveals the host action only on acceptance and deducts the slot on co
   expect(getParticipationContactActions(pending.state, pending.request)).toEqual([]);
   expect(() => submitParticipation(pending.state, input)).toThrow();
   const host = switchProfile(pending.state, seed.currentProfileId);
-  const accepted = acceptParticipation(host, pending.request.id);
-  expect(getParticipationContactActions(accepted.state, accepted.request)).toEqual([]);
-  const viewer = switchProfile(accepted.state, applicant.currentProfileId);
-  expect(getParticipationContactActions(viewer, accepted.request)).toMatchObject([
+  expect(() => acceptParticipation(host, pending.request.id)).toThrow();
+  const confirmed = confirmParticipation(host, pending.request.id);
+  expect(getParticipationContactActions(confirmed.state, confirmed.request)).toEqual([]);
+  const viewer = switchProfile(confirmed.state, applicant.currentProfileId);
+  expect(getParticipationContactActions(viewer, confirmed.request)).toMatchObject([
     { kind: "openchat", href: listing.contact_link },
   ]);
   const afterMatch = Date.parse(draft.start_at) + draft.duration_minutes * 60_000;
-  expect(canViewSharedContact(viewer.currentProfileId, accepted.request, created.match, afterMatch)).toBe(false);
-  expect(accepted.state.matches[0].remaining_slots).toBe(1);
-  const confirmed = confirmParticipation(accepted.state, accepted.request.id);
+  expect(canViewSharedContact(viewer.currentProfileId, confirmed.request, created.match, afterMatch)).toBe(false);
+  expect(host.matches[0].remaining_slots).toBe(1);
+  expect(() => confirmParticipation(confirmed.state, confirmed.request.id)).toThrow();
   expect(confirmed.state.matches[0]).toMatchObject({ remaining_slots: 0, status: "matched" });
 });
 
@@ -167,12 +168,12 @@ test("filling two spots expires surplus applications and undo restores one spot"
     const pending = submitParticipation(switchProfile(state, player.id), {
       matchId: created.match.id, requestedCount: 1, message: "",
     });
-    state = acceptParticipation(switchProfile(pending.state, seed.currentProfileId), pending.request.id).state;
+    state = switchProfile(pending.state, seed.currentProfileId);
     ids.push(pending.request.id);
   }
 
   expect(state.matches[0].remaining_slots).toBe(2);
-  expect(() => cancelMatch(state, created.match.id)).toThrow();
+  expect(cancelMatch(state, created.match.id).match.status).toBe("cancelled");
   state = confirmParticipation(state, ids[0]).state;
   expect(state.matches[0]).toMatchObject({ status: "open", remaining_slots: 1 });
   state = confirmParticipation(state, ids[1]).state;

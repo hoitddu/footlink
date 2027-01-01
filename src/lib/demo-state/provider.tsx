@@ -45,35 +45,35 @@ export function DemoAppProvider({
   children: React.ReactNode;
   initialState?: DemoAppState;
 }) {
-  const initialStateRef = useRef<DemoAppState>(initialState ?? createDemoSeed());
-  const initialStateJsonRef = useRef(serializeDemoState(initialStateRef.current));
-  const [state, setState] = useState<DemoAppState>(() => initialStateRef.current);
+  const [state, setState] = useState<DemoAppState>(() => initialState ?? createDemoSeed());
   // Actions return their new record synchronously. React can defer or replay state updaters,
   // so compute each transition exactly once against the latest in-memory snapshot.
   const latest = useRef(state);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
-    try {
-      const rawState = window.localStorage.getItem(DEMO_STORAGE_KEY);
-
-      if (rawState) {
-        const parsed = JSON.parse(rawState) as unknown;
-
-        if (validateDemoState(parsed)) {
+    // Hydrate after the server snapshot is mounted. React Strict Mode may
+    // dispose this mount before the browser read runs.
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        const rawState = window.localStorage.getItem(DEMO_STORAGE_KEY);
+        const parsed: unknown = rawState ? JSON.parse(rawState) : null;
+        if (parsed && validateDemoState(parsed)) {
           const normalized = normalizeDemoState(parsed);
-
-          if (serializeDemoState(normalized) !== initialStateJsonRef.current) {
+          if (serializeDemoState(normalized) !== serializeDemoState(latest.current)) {
             latest.current = normalized;
             setState(normalized);
           }
         }
+      } catch {
+        // Keep the server seed if storage is missing or corrupted.
+      } finally {
+        setHydrated(true);
       }
-    } catch {
-      // Keep the server seed if storage is missing or corrupted.
-    } finally {
-      setHydrated(true);
-    }
+    });
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
@@ -123,8 +123,8 @@ export function DemoAppProvider({
         updateCurrentProfile(updates) {
           commit(updateCurrentProfileState(latest.current, updates));
         },
-        createMatch(input) {
-          const result = createMatchState(latest.current, input);
+        createMatch(input, edit) {
+          const result = createMatchState(latest.current, input, edit);
           commit(result.state);
           return result.match;
         },

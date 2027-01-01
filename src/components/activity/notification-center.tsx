@@ -94,7 +94,7 @@ export function NotificationCenter({
                         {id && <time dateTime={notification.created_at} className="tabular-nums">{formatTimeOnly(notification.created_at)}</time>}
                       </div>
                       <p className={cn("mt-1 text-[16px] leading-6 tracking-tight", read ? "font-semibold text-[#45536a]" : "font-extrabold text-[#101828]")}>
-                        {notification.kind === "request_accepted" ? "모집자가 연락처를 공유했어요" : notification.title}
+                        {notification.kind === "request_accepted" ? "모집자가 검토를 시작했어요" : notification.title}
                       </p>
                       <p className="mt-1 text-[14px] leading-[1.55] text-[#556277]">
                         {notification.body}

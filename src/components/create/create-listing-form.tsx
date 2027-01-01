@@ -14,9 +14,11 @@ import {
   MessageCircleMore,
   Phone,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { createMatchAction } from "@/app/actions/matches";
+import { listingTemplate, type ListingTemplate, type EditTarget } from "@/lib/listing-template";
+import { createMatchAction, listingDraftsAction } from "@/app/actions/matches";
 import type { Venue } from "@/lib/favorite-venues";
 import { FavoriteVenue } from "@/components/maps/favorite-venue";
 import { trackBeta } from "@/lib/beta-events";
@@ -296,11 +298,15 @@ function DurationWheelColumn({
 }
 
 function CreateListingFormBody({
+  template,
+  editing,
   currentProfile,
   onCreateListing,
   profileCompletionEnabled = false,
 }: {
   currentProfile?: Profile | null;
+  template?: ListingTemplate;
+  editing?: boolean;
   onCreateListing: (input: CreateMatchInput) => Promise<{ id: string }>;
   profileCompletionEnabled?: boolean;
 }) {
@@ -309,25 +315,26 @@ function CreateListingFormBody({
   const [clock, setClock] = useState<number | null>(null);
   const [completedProfile, setCompletedProfile] = useState<Profile | null>(null);
   const resolvedProfile = completedProfile ?? currentProfile ?? null;
-  const [sport, setSport] = useState<SportType>("futsal");
-  const [neededCount, setNeededCount] = useState(1);
-  const [date, setDate] = useState("");
-  const [time, setTime] = useState("");
-  const [durationMinutes, setDurationMinutes] = useState(120);
-  const [isCustomDuration, setIsCustomDuration] = useState(false);
+  const original = editing && template ? inKorea(Date.parse(template.start)) : null;
+  const [sport, setSport] = useState<SportType>(template?.sport ?? "futsal");
+  const [neededCount, setNeededCount] = useState(template?.slots ?? 1);
+  const [date, setDate] = useState(original?.date ?? "");
+  const [time, setTime] = useState(original?.time ?? "");
+  const [durationMinutes, setDurationMinutes] = useState(template?.duration ?? 120);
+  const [isCustomDuration, setIsCustomDuration] = useState(!QUICK_DURATION_OPTIONS.some(v => v === durationMinutes));
   const [durationPickerOpen, setDurationPickerOpen] = useState(false);
   const [durationPickerHours, setDurationPickerHours] = useState(2);
   const [durationPickerMinutes, setDurationPickerMinutes] = useState(0);
-  const [futsalFormat, setFutsalFormat] = useState<FutsalFormatOption>("5vs5");
-  const [positionTargets, setPositionTargets] = useState<MatchPosition[]>([]);
-  const [selectedPlace, setSelectedPlace] = useState<Venue | null>(null);
+  const [futsalFormat, setFutsalFormat] = useState<FutsalFormatOption>(template?.format ?? "5vs5");
+  const [positionTargets, setPositionTargets] = useState<MatchPosition[]>(template?.positions ?? []);
+  const [selectedPlace, setSelectedPlace] = useState<Venue | null>(template?.place ?? null);
   const [isPlacePickerOpen, setIsPlacePickerOpen] = useState(false);
-  const [fee, setFee] = useState(10000);
-  const [level, setLevel] = useState<SkillLevel>("mid");
-  const [setting, setSetting] = useState<CreateMatchInput["setting"]>();
-  const [inclusions, setInclusions] = useState("대관료");
-  const [rules, setRules] = useState("구장에 맞는 신발을 착용하고 위험한 태클은 삼가 주세요.");
-  const [policy, setPolicy] = useState("취소는 경기 시작 전에 요청해 주세요. 우천 등으로 경기가 취소되면 참가비를 받지 않아요.");
+  const [fee, setFee] = useState(template?.fee ?? 10000);
+  const [level, setLevel] = useState<SkillLevel>(template?.level ?? "mid");
+  const [setting, setSetting] = useState<CreateMatchInput["setting"]>(template?.setting);
+  const [inclusions, setInclusions] = useState(template?.inclusions ?? "대관료");
+  const [rules, setRules] = useState(template?.rules ?? "구장에 맞는 신발을 착용하고 위험한 태클은 삼가 주세요.");
+  const [policy, setPolicy] = useState(template?.policy ?? "취소는 경기 시작 전에 요청해 주세요. 우천 등으로 경기가 취소되면 참가비를 받지 않아요.");
   const [confirmedSlot, setConfirmedSlot] = useState("");
   const settingPanel = useRef<HTMLFieldSetElement>(null);
   const booking = useRef<HTMLInputElement>(null);
@@ -342,7 +349,7 @@ function CreateListingFormBody({
   const [contactDrafts, setContactDrafts] = useState<Partial<Record<DirectContactType, string>>>({});
   const contactType = chosenContact ?? getProfileDefaultContactType(resolvedProfile);
   const contactValue = contactDrafts[contactType] ?? getProfileContactValue(resolvedProfile, contactType);
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(template?.note ?? "");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [createdId, setCreatedId] = useState<string>();
@@ -372,6 +379,7 @@ function CreateListingFormBody({
       const now = Date.now();
       const next = getDefaultSchedule(now);
       setClock(now);
+      if (template && !editing) return;
       setDate((current) => current || next.date);
       setTime((current) => current || next.time);
     });
@@ -380,7 +388,7 @@ function CreateListingFormBody({
       window.cancelAnimationFrame(frame);
       window.clearInterval(timer);
     };
-  }, []);
+  }, [editing, template]);
 
   function openDurationPicker() {
     const { hours, minutes } = splitDuration(durationMinutes);
@@ -535,6 +543,11 @@ function CreateListingFormBody({
 
   async function submitListing() {
     if (!review || submitLockRef.current) return;
+    if (!navigator.onLine) {
+      setReview(null);
+      setError("오프라인이에요. 연결되면 내용을 다시 확인하고 저장해 주세요.");
+      return;
+    }
     // Revalidate the reviewed snapshot in case the start time passed with the sheet open.
     const validationError = validateVenueTerms(review) ?? validateListing(review);
     if (validationError) {
@@ -557,7 +570,7 @@ function CreateListingFormBody({
       if (profileCompletionEnabled && requiresProfileSetup(createError)) {
         setProfileSheetOpen(true);
       } else {
-        setError(getUserFacingErrorMessage(createError, "모집 글을 올리지 못했어요. 잠시 후 다시 시도해 주세요."));
+        setError(getUserFacingErrorMessage(createError, "저장 결과를 확인할 수 없어요. 내 활동에서 먼저 확인한 뒤 다시 시도해 주세요."));
       }
       submitLockRef.current = false;
       setIsSubmitting(false);
@@ -592,6 +605,11 @@ function CreateListingFormBody({
           ? "오늘부터 7일 안에 열리는 수원 경기만 올릴 수 있어요. 신청은 한 명씩 받아요."
           : "미리보기용 모집이에요. 실제 연락처는 입력하지 마세요."}
       </p>
+      {template && <p className="mb-3 rounded-xl bg-[#e8efff] p-3 text-sm leading-6 text-[#1d3fad]">
+        <strong className="block">{editing ? "모집 글 수정" : "지난 모집 조건을 불러왔어요"}</strong>
+        {editing ? "신청이 한 건이라도 접수되면 수정할 수 없어요. 수정 후에는 운영자의 대조를 다시 받아야 해요." : "새 일정을 입력하세요. 이전 연락처, 메모와 신청 명단은 복사하지 않아요."}
+        {" "}구장, 비용, 모집 인원, 취소 규칙과 내 연락처를 확인하세요.
+      </p>}
       <SectionNavigation current={current} complete={complete} />
       <div className={styles.layout}>
         <div className="min-w-0 space-y-4" onFocusCapture={(event) => {
@@ -855,7 +873,7 @@ function CreateListingFormBody({
                 />
               </div>
               <p className="mt-2 flex items-start gap-1.5 text-sm leading-5 text-[#556277]">
-                <LockKeyhole aria-hidden className="mt-0.5 size-4 shrink-0" />수락한 신청자에게만 연락처가 보여요.
+                <LockKeyhole aria-hidden className="mt-0.5 size-4 shrink-0" />참가가 확정된 선수에게만 경기 시작 전까지 연락처가 보여요.
               </p>
             </fieldset>
 
@@ -914,7 +932,7 @@ function CreateListingFormBody({
                 {error}
               </p>
             ) : null}
-            <FlashBanner key={createdId ?? "create-flash"} flash={createdId ? "created" : undefined} placement="cta" durationMs={2800} />
+            <FlashBanner key={createdId ?? "create-flash"} flash={createdId ? (editing ? "saved" : "created") : undefined} placement="cta" durationMs={2800} />
             <Button
               className="w-full gap-[6px] px-[10px]"
               size="lg"
@@ -923,7 +941,7 @@ function CreateListingFormBody({
               aria-haspopup="dialog"
               onClick={() => reviewListing()}
             >
-              <span>{createdId ? "등록 완료" : isSubmitting ? "등록 중..." : "용병 모집하기"}</span>
+              <span>{createdId ? "저장 완료" : isSubmitting ? "저장 중..." : editing ? "수정 내용 확인" : "용병 모집하기"}</span>
               <ChevronRight aria-hidden="true" className="size-[20px]" />
             </Button>
           </div>
@@ -933,6 +951,7 @@ function CreateListingFormBody({
       {review && (
         <MatchReviewSheet
           kind="create"
+          editing={editing}
           match={review}
           profile={resolvedProfile}
           demo={!profileCompletionEnabled}
@@ -1041,46 +1060,98 @@ function CreateListingFormBody({
   );
 }
 
-function DemoCreateListingForm() {
-  const { actions, currentProfile } = useDemoApp();
+type Source = { sourceId?: string; editing?: boolean };
 
-  return (
-    <CreateListingFormBody
-      currentProfile={currentProfile}
-      onCreateListing={async (input) => {
-        const match = actions.createMatch(input);
-        return { id: match.id };
-      }}
-    />
+function ListingEditor({ currentProfile, sourceId, editing, demo }: Source & {
+  currentProfile?: Profile | null;
+  demo?: ReturnType<typeof useDemoApp>;
+}) {
+  const [draft, setDraft] = useState<ListingTemplate | null>();
+  const [recent, setRecent] = useState<ListingTemplate[]>();
+  const [status, setStatus] = useState("");
+  const owner = currentProfile?.id;
+  const matches = demo?.state.matches;
+  const requests = demo?.state.participationRequests;
+
+  useEffect(() => {
+    if (!sourceId || !owner || matches) return;
+    let active = true;
+    void listingDraftsAction(owner, sourceId, editing)
+      .then(result => { if (active) setDraft(result.ok ? result.value[0] ?? null : null); })
+      .catch(() => { if (active) setDraft(null); });
+    return () => { active = false; };
+  }, [editing, sourceId, owner, matches]);
+
+  let template = draft;
+  if (sourceId && matches) {
+    const row = matches.find(m => m.id === sourceId && m.creator_profile_id === owner && !m.on_hold && m.status !== "cancelled");
+    template = !row || (editing && (row.status !== "open" || requests?.some(r => r.match_id === row.id)))
+      ? null : listingTemplate(row, editing);
+  }
+
+  async function browse() {
+    if (!owner) return;
+    setStatus("지난 경기를 불러오는 중이에요.");
+    try {
+      const previous = matches ? matches
+        .filter(m => m.creator_profile_id === owner && !m.on_hold && m.status !== "cancelled" && Date.parse(m.start_at) < Date.now())
+        .sort((a, b) => Date.parse(b.start_at) - Date.parse(a.start_at)).slice(0, 5)
+        .map(m => listingTemplate(m)) : unwrapAction(await listingDraftsAction(owner));
+      setRecent(previous);
+      setStatus(previous.length ? "" : "아직 복사할 지난 경기가 없어요.");
+    } catch { setStatus("지난 경기를 불러오지 못했어요. 다시 시도해 주세요."); }
+  }
+
+  if (sourceId && (!owner || template === null)) return (
+    <div role="alert" className="space-y-3 rounded-xl bg-white p-5">
+      <p>이 모집 글을 불러올 수 없어요. 내 모집 글만 복사할 수 있고 신청이 접수되면 수정할 수 없어요.</p>
+      <Link className="inline-flex min-h-11 items-center font-bold text-accent" href="/activity?tab=listings" prefetch={false}>내 모집으로 돌아가기</Link>
+    </div>
   );
+  if (sourceId && !template) return <p role="status">경기 내용을 확인하고 있어요.</p>;
+  const target: EditTarget | undefined = editing && template ? { id: template.id, version: template.version } : undefined;
+  return <>
+    {owner && !sourceId && (
+      <details onToggle={event => { if (event.currentTarget.open) void browse(); }}
+        className="rounded-xl bg-white px-4 text-sm">
+        <summary className="min-h-11 cursor-pointer py-3 font-bold text-accent">지난 모집 글 복사</summary>
+        <p role="status" className="pb-3 empty:hidden">{status}</p>
+        {recent?.length ? <p>경기를 선택하면 작성 중인 내용을 바꾸고 새 일정을 입력합니다.</p> : null}
+        {recent?.map(item => <Link key={item.id} href={"/create?copy=" + encodeURIComponent(item.id)}
+          prefetch={false} className="flex min-h-12 items-center justify-between gap-2 border-b border-[#e8edf5] py-2 wrap-anywhere">
+          <span>{scheduleDay.format(Date.parse(item.start))} · {item.place.name}</span><ChevronRight aria-hidden className="size-4 shrink-0" />
+        </Link>)}
+      </details>
+    )}
+    <CreateListingFormBody currentProfile={currentProfile} template={template ?? undefined} editing={editing}
+      profileCompletionEnabled={!demo}
+      onCreateListing={async input => demo ? demo.actions.createMatch(input, target)
+        : unwrapAction(await createMatchAction(input, target))} />
+  </>;
+}
+
+function DemoCreateListingForm(props: Source) {
+  const demo = useDemoApp();
+  if (!demo.hydrated) return <p role="status">경기 정보를 불러오고 있어요.</p>;
+  return <ListingEditor {...props} key={demo.currentProfile?.id} currentProfile={demo.currentProfile} demo={demo} />;
 }
 
 export function CreateListingForm({
   currentProfile,
   dataSource = currentProfile !== undefined ? "supabase" : "demo",
-}: {
+  ...source
+}: Source & {
   currentProfile?: Profile | null;
   dataSource?: AppDataSource;
 }) {
   const { profile: shellProfile, ready, failed } = useCurrentProfileState();
-  const initialProfile =
-    currentProfile === undefined ? shellProfile : currentProfile;
-
-  if (dataSource === "supabase") {
-    if (currentProfile === undefined && failed) return <ProfileLoadError />;
-    if (currentProfile === undefined && !ready) {
-      return <p role="status" className="p-4 text-sm text-[#556277]">프로필을 불러오고 있어요.</p>;
-    }
-    return (
-      <CreateListingFormBody
-        currentProfile={initialProfile ?? null}
-        profileCompletionEnabled
-        onCreateListing={async (input) => {
-          return unwrapAction(await createMatchAction(input));
-        }}
-      />
-    );
+  const initialProfile = currentProfile === undefined ? shellProfile : currentProfile;
+  if (dataSource === "demo") return <DemoCreateListingForm {...source} />;
+  if (currentProfile === undefined && failed) return <ProfileLoadError />;
+  if (currentProfile === undefined && !ready) {
+    return <p role="status" className="p-4 text-sm text-[#556277]">프로필을 불러오고 있어요.</p>;
   }
-
-  return <DemoCreateListingForm />;
+  // Completing a first profile updates the context in place. Keep the new
+  // draft mounted through that save. Account switches reload the app shell.
+  return <ListingEditor {...source} key={source.sourceId ? initialProfile?.id : "new"} currentProfile={initialProfile ?? null} />;
 }

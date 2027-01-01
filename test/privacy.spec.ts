@@ -24,7 +24,7 @@ test("public projections omit profile settings and listing contacts", () => {
 test("snapshots only reveal a release flag to the requester before kickoff", () => {
   const seed = createDemoSeed();
   const match = seed.matches[0];
-  const request = { ...seed.participationRequests[0], status: "accepted" as const, accepted_contact_link: "01012345678", contact_released: true };
+  const request = { ...seed.participationRequests[0], status: "confirmed" as const, accepted_contact_link: "01012345678", contact_released: true };
   const viewer = seed.profiles.find((profile) => profile.id === request.requester_profile_id)!;
   const host = seed.profiles.find((profile) => profile.id === match.creator_profile_id)!;
   const base = { currentProfile: viewer, matches: [match], requests: [request] };

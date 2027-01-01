@@ -22,7 +22,7 @@ const flashMessages = {
   },
   accepted: {
     tone: "success" as FlashTone,
-    text: "호스트가 요청을 수락했습니다. 연락 후 확정 여부를 정하면 됩니다.",
+    text: "모집자가 검토를 시작했어요. 확정 기한은 내 활동에서 확인하세요.",
   },
   confirmed: {
     tone: "success" as FlashTone,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent } from "react";
 import { ArrowUpRight, Bookmark, Check, ChevronRight, LoaderCircle, MapPin, Search, X } from "lucide-react";
 
 import { useFavoriteVenues } from "@/components/maps/favorite-venue";
@@ -154,6 +154,17 @@ export function NaverPlacePicker({
     setLongitude(lng.toString());
   }
 
+  function pastePoint(event: ClipboardEvent<HTMLInputElement>) {
+    // Handle an explicit pair without any clipboard permission or network request.
+    // A single coordinate follows the native paste path.
+    const parts = event.clipboardData.getData("text/plain").trim().match(/^(\d{2,3}(?:\.\d+)?)\s*[,，]\s*(\d{2,3}(?:\.\d+)?)$/);
+    if (!parts) return;
+    event.preventDefault();
+    const a = Number(parts[1]), b = Number(parts[2]);
+    if (a > 90 && b < 90) pickPin(b, a);
+    else pickPin(a, b);
+  }
+
   function chooseResult(place: Result) {
     if (!isMappableCoordinate(place.lat, place.lng)) {
       setMessage("수원시 안에 있는 구장을 선택해 주세요.");
@@ -285,7 +296,16 @@ export function NaverPlacePicker({
         </SheetDescription>
         <SavedVenues profileId={profileId} choose={choose} />
         <div className="mt-4 space-y-4">
+          {searchEnabled && <p className="rounded-xl bg-[#edf2ff] p-3 text-sm leading-5">
+            구장명 검색은 위치 참고용이에요. {mapsEnabled
+              ? "예약 주소를 입력한 뒤 ‘주소로 찾기’를 누르거나 지도에서 직접 선택하세요."
+              : "예약 주소와 위치를 직접 입력하세요."}
+          </p>}
           {field("search")}
+          {preview && <p className="text-sm leading-5 text-[#556277] wrap-anywhere">
+            참고 주소 · {preview.roadAddress || preview.address}<br />
+            예약 내역과 비교한 뒤 아래에 직접 적어 주세요.
+          </p>}
           {field("address")}
           {mapsEnabled && (
             <div ref={mapRegion} className="space-y-2">
@@ -297,17 +317,20 @@ export function NaverPlacePicker({
                 onPick={pickPin} label="경기장 위치 선택" />
             </div>
           )}
-          <div className="grid grid-cols-2 gap-2">
-            <label className="min-w-0 space-y-1.5 text-sm font-bold">
-              <span className="block">위도</span>
-              <Input inputMode="decimal" placeholder="37.xxxxxx" value={latitude} maxLength={20}
-                onChange={(event) => { resetLookup(); setLinkedAddress(false); setLatitude(event.target.value); }} />
-            </label>
-            <label className="min-w-0 space-y-1.5 text-sm font-bold">
-              <span className="block">경도</span>
-              <Input inputMode="decimal" placeholder="127.xxxxxx" value={longitude} maxLength={20}
-                onChange={(event) => { resetLookup(); setLinkedAddress(false); setLongitude(event.target.value); }} />
-            </label>
+          <div>
+            <p className="mb-2 text-sm text-[#556277]">검색이나 지도를 사용할 수 없다면 좌표를 직접 입력하세요. 위도와 경도를 쉼표로 구분해 한 번에 붙여넣어도 돼요.</p>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="min-w-0 space-y-1.5 text-sm font-bold">
+                <span className="block">위도</span>
+                <Input onPaste={pastePoint} inputMode="decimal" placeholder="37.xxxxxx" value={latitude} maxLength={20}
+                  onChange={(event) => { resetLookup(); setLinkedAddress(false); setLatitude(event.target.value); }} />
+              </label>
+              <label className="min-w-0 space-y-1.5 text-sm font-bold">
+                <span className="block">경도</span>
+                <Input onPaste={pastePoint} inputMode="decimal" placeholder="127.xxxxxx" value={longitude} maxLength={20}
+                  onChange={(event) => { resetLookup(); setLinkedAddress(false); setLongitude(event.target.value); }} />
+              </label>
+            </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-x-2 text-[13px] text-[#556277]">
             <span>실제 구장 좌표로 거리를 계산해요.</span>

@@ -7,15 +7,18 @@ import { safeAction, createAppError, isAppError, toUserFacingError } from "@/lib
 import { normalizeContactValue } from "@/lib/contact";
 import { assertDatabaseId, validateListing, validateVenueTerms } from "@/lib/listing-validation";
 import { requireCurrentProfile } from "@/lib/repositories/profiles";
+import { listingTemplate, type EditTarget } from "@/lib/listing-template";
 import { mapMatchRow } from "@/lib/supabase/mappers";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
   MATCH_CREATE_RETURN_SELECT,
+  MATCH_DETAIL_SELECT,
+  type DetailMatchRow,
   type CreateMatchReturnRow,
 } from "@/lib/supabase/selects";
 import type { CreateMatchInput } from "@/lib/types";
 
-export async function createMatchAction(input: CreateMatchInput) {
+export async function createMatchAction(input: CreateMatchInput, edit?: EditTarget) {
   return safeAction(async () => {
     try {
       const errorMessage = validateListing(input) ?? validateVenueTerms(input);
@@ -59,7 +62,13 @@ export async function createMatchAction(input: CreateMatchInput) {
         cancel_policy: input.cancel_policy,
       };
 
-      const { data: id, error: publishError } = await supabase.rpc("beta_publish", { p_listing: payload });
+      if (edit) {
+        assertDatabaseId(edit.id);
+        if (!Number.isSafeInteger(edit.version) || edit.version < 1) throw createAppError("LISTING_LOCKED");
+      }
+      const { data: id, error: publishError } = edit
+        ? await supabase.rpc("edit_listing", { p_match_id: edit.id, p_version: edit.version, p_listing: payload })
+        : await supabase.rpc("beta_publish", { p_listing: payload });
       if (publishError) throw publishError;
       const { data, error } = await supabase
         .from("matches")
@@ -77,6 +86,7 @@ export async function createMatchAction(input: CreateMatchInput) {
 
       revalidatePath("/home");
       revalidatePath("/activity");
+      revalidatePath("/ops");
       revalidatePath(`/match/${match.id}`);
 
       return match;
@@ -112,6 +122,7 @@ export async function cancelMatchAction(matchId: string) {
 
       revalidatePath("/home");
       revalidatePath("/activity");
+      revalidatePath("/ops");
       revalidatePath(`/match/${matchId}`);
 
       return { id: matchId };
@@ -123,4 +134,43 @@ export async function cancelMatchAction(matchId: string) {
       throw toUserFacingError(error, "모집을 마감하지 못했습니다. 잠시 후 다시 시도해 주세요.");
     }
   });
+}
+
+
+export async function listingDraftsAction(ownerId: string, sourceId?: string, editing = false) {
+  return safeAction(async () => {
+    const profile = await requireCurrentProfile();
+    if (ownerId !== profile.id) throw createAppError("AUTH_REQUIRED");
+    if (sourceId) assertDatabaseId(sourceId);
+    const db = await createServerSupabaseClient();
+    const query = db.from("matches").select(MATCH_DETAIL_SELECT)
+      .eq("creator_profile_id", profile.id).eq("on_hold", false)
+      .eq("venue_confirmed", true).eq("settlement", "onsite")
+      .neq("status", "cancelled").order("start_at", { ascending: false });
+    const { data, error } = await (sourceId ? query.eq("id", sourceId).limit(1)
+      : query.lt("start_at", new Date().toISOString()).limit(5))
+      .abortSignal(AbortSignal.timeout(5000)).returns<DetailMatchRow[]>();
+    if (error || !data) throw new Error("LISTING_UNAVAILABLE");
+    if (editing) {
+      if (!sourceId || data[0]?.status !== "open" || Date.parse(data[0].start_at) <= Date.now())
+        throw createAppError("LISTING_LOCKED");
+      const { data: requests, error } = await db.from("match_requests").select("id")
+        .eq("match_id", sourceId).limit(1);
+      if (error || !requests || requests.length) throw createAppError("LISTING_LOCKED");
+    }
+    return data.map(row => listingTemplate(mapMatchRow(row), editing));
+  });
+}
+
+export async function reviewVenueAction(id: string, version: number, verified: boolean) {
+  assertDatabaseId(id);
+  if (!Number.isSafeInteger(version) || version < 1 || typeof verified !== "boolean") return false;
+  const db = await createServerSupabaseClient();
+  const { data, error } = await db.rpc("review_venue", {
+    p_match_id: id, p_version: version, p_verified: verified,
+  });
+  if (error || data !== true) return false;
+  revalidatePath("/ops");
+  revalidatePath("/match/" + id);
+  return true;
 }

@@ -35,13 +35,13 @@ test("profile gate rejects underage members and public contact disclosures", () 
 const row = {
   match_id: "00000000-0000-0000-0000-000000000001",
   request_id: "00000000-0000-0000-0000-000000000002",
-  title: "수원 풋살장", confirmed: true, nickname: "수원킥", start_at: "2026-12-31T19:00:00+09:00", outcome: null, refunded: null,
+  title: "수원 풋살장", version: 1, confirmed: true, nickname: "수원킥", start_at: "2026-12-31T19:00:00+09:00", outcome: null, refunded: null,
 };
 const now = Date.parse("2027-01-01T00:00:00+09:00");
 
 test("attendance admits only past requests and drops unexpected private RPC fields", () => {
   expect(parseRecords([{ ...row, contact_link: "private" }], now)).toEqual([row]);
-  for (const payload of [null, [row, row], [{ ...row, request_id: "bad" }], [{ ...row, outcome: "accepted" }],
+  for (const payload of [null, [{ ...row, version: 0 }], [{ ...row, disputed: "false" }], [row, row], [{ ...row, request_id: "bad" }], [{ ...row, outcome: "accepted" }],
     [{ ...row, start_at: new Date(now + 1000).toISOString() }], [{ ...row, refunded: true }], [{ ...row, confirmed: false, outcome: "attended" }]]) {
     expect(() => parseRecords(payload, now)).toThrow();
   }
@@ -54,6 +54,7 @@ test("attendance admits only past requests and drops unexpected private RPC fiel
 });
 
 test("attendance denominator excludes unverified people and cancellations", () => {
+  expect(attendanceSummary([{ outcome: "no_show", disputed: true }]).known).toBe(0);
   expect(attendanceSummary([{ outcome: null }, { outcome: "cancelled" }]).known).toBe(0);
   expect(attendanceSummary([
     { outcome: "attended" }, { outcome: null }, { outcome: "no_show" }, { outcome: "cancelled" },

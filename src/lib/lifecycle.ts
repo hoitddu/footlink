@@ -51,9 +51,13 @@ export function projectLifecycle(state: DemoAppState, now: number): DemoAppState
       changed = true;
       return {
         ...request, status: "expired" as const, shared_at: null, accepted_contact_link: null, contact_released: false,
-        host_note: started ? "경기가 시작되어 신청이 종료됐어요." : "연락처 공유 후 60분 안에 자리가 확정되지 않아 신청이 종료됐어요.",
+        host_note: started ? "경기가 시작되어 신청이 종료됐어요." : "검토 시작 후 60분 안에 자리가 확정되지 않아 신청이 종료됐어요.",
         decided_at: new Date(now).toISOString(),
       };
+    }
+    if ((request.status !== "confirmed" || match.on_hold) && (request.contact_released || request.accepted_contact_link)) {
+      changed = true;
+      return { ...request, contact_released: false, accepted_contact_link: null };
     }
     if (started && (request.contact_released || request.accepted_contact_link || request.shared_at)) {
       changed = true;

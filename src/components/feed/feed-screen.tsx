@@ -37,8 +37,8 @@ const FeedMap = dynamic(() => import("./feed-map").then(module => module.FeedMap
 });
 
 function FeedScreenView({
-  initialContext, initialReferenceNow, source, demo = false,
-}: FeedProps & { source: FeedDataSource; demo?: boolean }) {
+  initialContext, initialReferenceNow, source, demo = false, ready = true, paging, retry,
+}: FeedProps & { source: FeedDataSource; demo?: boolean; ready?: boolean; paging?: "loading"|"error"; retry?: ()=>void }) {
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
   // Back/forward may restore the original server props after a filter was applied
@@ -103,21 +103,29 @@ function FeedScreenView({
   const lastView = useRef("");
   useEffect(() => {
     const key = query + "|" + (emptyReason ?? "results");
-    if (demo || lastView.current === key) return;
+    if (demo || (paging && emptyReason) || lastView.current === key) return;
     lastView.current = key;
     trackBeta(emptyReason ? "feed_empty" : "feed_ok", undefined, emptyReason);
-  }, [demo, emptyReason, query]);
+  }, [demo, emptyReason, query, paging]);
   const [limit, setLimit] = useState(24);
 
+  // replaceState updates location synchronously. A second action can arrive
+  // before useSearchParams re-renders, so merge with the latest URL in handlers.
+  function latestFilters() {
+    const search = new URLSearchParams(window.location.search);
+    return { values: parseFeedContext(Object.fromEntries(search)), map: search.get("view") === "map" };
+  }
+
   function changeView(map: boolean, selected?: string) {
-    window.history.replaceState(null, "", `/home?${feedQuery(context, map, selected)}`);
+    window.history.replaceState(null, "", `/home?${feedQuery(latestFilters().values, map, selected)}`);
   }
 
   function apply(next: Partial<FeedContext>) {
-    const updated = { ...context, ...next };
-    if (!demo && (feedQuery(updated) !== query || updated.window !== context.window)) trackBeta("filter");
+    const { values, map } = latestFilters();
+    const updated = { ...values, ...next };
+    if (!demo && feedQuery(updated) !== feedQuery(values)) trackBeta("filter");
     setLimit(24);
-    window.history.replaceState(null, "", `/home?${feedQuery(updated, mapView)}`);
+    window.history.replaceState(null, "", `/home?${feedQuery(updated, map)}`);
   }
 
   function selectDate(id?: string, clearSport = false) {
@@ -175,7 +183,7 @@ function FeedScreenView({
         </button>
         <div role="group" aria-label="종목" className={styles.sports}>
           {FEED_SPORT_OPTIONS.map(({ value, label }) => (
-            <button type="button" key={value} aria-pressed={context.sport === value}
+            <button type="button" key={value} disabled={!ready} aria-pressed={context.sport === value}
               onClick={() => apply({ sport: value })}>{label}</button>
           ))}
         </div>
@@ -189,7 +197,7 @@ function FeedScreenView({
             <DateFilterBar counts={counts} referenceNow={now} selected={date} onSelect={selectDate} />
             <div className={styles.controls}>
               <div className={styles.summary}>
-                <p role="status" aria-live="polite">모집 중 <b>{items.length}</b>건</p>
+                <p role="status" aria-live="polite">{paging && !items.length ? "경기 확인 중" : <>모집 중 <b>{items.length}</b>건{paging && " 이상"}</>}</p>
                 <div role="group" aria-label="경기 보기 방식" className={styles.viewSwitch}>
                   <button type="button" aria-label="목록 보기" aria-pressed={!mapView}
                     onClick={() => { if (mapView) changeView(false); }}>
@@ -238,7 +246,7 @@ function FeedScreenView({
             ) : items.length ? items.slice(0,limit).map(match => (
               <MatchCard key={match.id} match={match} showDate={!date} hasPosition={hasPosition || context.sort === "distance"}
                 detailHref={`/match/${match.id}?${query}`} />
-            )) : (
+            )) : paging ? null : (
               <FeedEmpty mapView={mapView} filtered={filtered && hasSupply} onClear={() => selectDate(undefined, true)}
                 suggestion={available ? {
                   label: `${Number(available.slice(5, 7))}월 ${Number(available.slice(8))}일 경기 ${counts.get(available)}건 보기`,
@@ -247,6 +255,10 @@ function FeedScreenView({
               />
             )}
           </div>
+          {paging && <div className="mt-3 text-center text-sm text-muted" role="status">
+            {paging==="loading" ? "나머지 경기를 확인하고 있어요. 정렬과 날짜별 건수가 바뀔 수 있어요." :
+              <>일부 경기를 불러오지 못했어요. <button className="min-h-11 font-bold text-accent" onClick={retry}>나머지 다시 불러오기</button></>}
+          </div>}
           {!mapView && items.length > limit && (
             <button type="button" className="mt-4 min-h-12 w-full rounded-2xl bg-white font-semibold text-accent"
               onClick={() => setLimit(value => value + 24)}>
@@ -261,10 +273,37 @@ function FeedScreenView({
 }
 
 function DemoFeedScreen(props: FeedProps) {
-  const { state } = useDemoApp();
-  return <FeedScreenView {...props} source={state} demo />;
+  const { state, hydrated } = useDemoApp();
+  return <FeedScreenView {...props} source={state} demo ready={hydrated} />;
+}
+
+function ProgressiveFeed({ source, ...props }: FeedProps & {source:FeedDataSource}) {
+  const [current, setCurrent] = useState(source);
+  const [failed, setFailed] = useState(false);
+  const cursor = current.nextCursor;
+  useEffect(()=>{
+    if (!cursor || failed) return;
+    const controller = new AbortController();
+    const timeout = setTimeout(()=>controller.abort(),9000);
+    let active=true;
+    fetch("/api/feed-page?cursor="+encodeURIComponent(cursor), {cache:"no-store",signal:controller.signal})
+      .then(async response=>{
+        if (!response.ok) throw Error();
+        const page = await response.json();
+        if (!Array.isArray(page.matches) || page.nextCursor===cursor) throw Error();
+        if (!active) return;
+        setCurrent(prev=>{
+          const byId = new Map(prev.matches.map(match=>[match.id,match]));
+          for(const row of page.matches) byId.set(row.id,row);
+          return {...prev,matches:[...byId.values()],nextCursor:page.nextCursor};
+        });
+      }).catch(()=>{ if(active) setFailed(true); }).finally(()=>clearTimeout(timeout));
+    return ()=>{ active=false; clearTimeout(timeout); controller.abort(); };
+  },[cursor,failed]);
+  return <FeedScreenView {...props} source={current} paging={failed?"error":cursor?"loading":undefined}
+    retry={()=>setFailed(false)} />;
 }
 
 export function FeedScreen({ source, ...props }: FeedProps & { source?: FeedDataSource }) {
-  return source ? <FeedScreenView {...props} source={source} /> : <DemoFeedScreen {...props} />;
+  return source ? <ProgressiveFeed key={props.initialReferenceNow} {...props} source={source} /> : <DemoFeedScreen {...props} />;
 }

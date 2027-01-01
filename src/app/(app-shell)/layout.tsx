@@ -1,3 +1,4 @@
+import { ConnectionStatus } from "@/components/app/connection-status";
 import { BottomNav } from "@/components/app/bottom-nav";
 import { MobileShell } from "@/components/app/mobile-shell";
 import { PullToRefreshShell } from "@/components/app/pull-to-refresh-shell";
@@ -14,6 +15,7 @@ export default async function AppShellLayout({
   if (getAppDataSource() !== "demo") {
     return (
       <CurrentProfileProvider>
+        <ConnectionStatus />
         <BottomNav />
         <PullToRefreshShell>
           <MobileShell>{children}</MobileShell>
@@ -27,6 +29,7 @@ export default async function AppShellLayout({
 
   return (
     <DemoAppProvider initialState={initialState}>
+      <ConnectionStatus />
       <BottomNav demo />
       <PullToRefreshShell>
         <MobileShell>{children}</MobileShell>

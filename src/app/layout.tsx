@@ -1,14 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import localFont from "next/font/local";
 
 import "@/app/globals.css";
-
-const pretendard = localFont({
-  src: "./fonts/PretendardVariable.woff2",
-  variable: "--font-pretendard",
-  display: "swap",
-  weight: "100 900",
-});
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -55,7 +47,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ko" className={pretendard.variable}>
+    <html lang="ko">
       <body className="antialiased">{children}</body>
     </html>
   );

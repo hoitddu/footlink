@@ -335,10 +335,10 @@ export function createParticipationRequests(referenceNow?: number): Participatio
       requested_count: 3,
       message: "3명이 같이 합류하고 싶습니다.",
       status: "accepted",
-      accepted_contact_link: "https://open.kakao.com/o/example4",
+      accepted_contact_link: null,
       created_at: minutesAgo(baseDate, 65),
       decided_at: minutesAgo(baseDate, 50),
-      host_note: "오픈채팅으로 일정 공유드릴게요.",
+      host_note: "확정 후 연락해 주세요.",
     },
     {
       id: "request-3",

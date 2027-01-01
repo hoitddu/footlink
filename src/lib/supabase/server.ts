@@ -8,6 +8,7 @@ export async function createServerSupabaseClient() {
   const cookieStore = await cookies();
 
   return createServerClient(getSupabaseUrl(), getSupabasePublishableKey(), {
+    db: { retry: false }, // Surface transient failures once and let the user retry.
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -25,6 +26,7 @@ export async function createServerSupabaseClient() {
 
 export function createPublicServerSupabaseClient() {
   return createServerClient(getSupabaseUrl(), getSupabasePublishableKey(), {
+    db: { retry: false }, // Surface transient failures once and let the user retry.
     cookies: {
       getAll() {
         return [];

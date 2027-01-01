@@ -22,13 +22,13 @@ function setup(minutes = 120, slots = 1) {
     ...seed.matches[0], start_at: new Date(Date.now() + minutes * 60_000).toISOString(),
     remaining_slots: slots, total_slots: slots,
   };
-  const pending = seed.participationRequests[0];
+  const pending = { ...seed.participationRequests[0], single_step: false };
   const host = { ...seed, matches: [game], participationRequests: [pending], currentProfileId: game.creator_profile_id };
   const accepted = acceptParticipation(host, pending.id);
   return { game, ...accepted, player: pending.requester_profile_id, targetId: pending.id };
 }
 
-test("30-minute reminder is sent once and contact expires at the 60-minute boundary", () => {
+test("legacy approval keeps its deadline and reminder but never discloses contact", () => {
   const { game, state, request, player, targetId } = setup();
   const shared = Date.parse(request.shared_at!);
   const { reminder, deadline } = contactWindow(request, game);
@@ -41,7 +41,7 @@ test("30-minute reminder is sent once and contact expires at the 60-minute bound
   expect(reminded.notifications[0]).toMatchObject({ kind: "contact_reminder", profile_id: game.creator_profile_id });
   expect(sweepDemoLifecycle(reminded, reminder + 1)).toBe(reminded);
   expect(nextLifecycleChange(reminded, reminder)).toBe(deadline);
-  expect(canViewSharedContact(player, request, game, deadline - 1)).toBe(true);
+  expect(canViewSharedContact(player, request, game, deadline - 1)).toBe(false);
   expect(canViewSharedContact(player, request, game, deadline)).toBe(false);
   expect(describeDecision(state, { kind: "confirm", targetId }, deadline)).toBeNull();
   const expired = sweepDemoLifecycle(reminded, deadline);

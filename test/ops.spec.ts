@@ -13,7 +13,9 @@ test("an evidence record cannot by itself open the beta", () => {
   expect(canOpen({ ...base, P01: "" }, 5)).toBe(false);
   expect(canOpen(base, 10)).toBe(false);
   const full = { ...base, S01: "대관", S02: "목록", G01: "승인" };
-  expect(canOpen(full, 30)).toBe(true);
+  expect(canOpen(full, 10)).toBe(true);
+  expect(canOpen(full, 30)).toBe(false);
+  expect(canOpen({ ...full, G02: "10인 결과 승인" }, 30)).toBe(true);
   expect(canOpen(full, 31)).toBe(false);
   for (const note of ["", "０１０－００００－００００", "링크 https://example.invalid", "a@b.invalid"]) {
     expect(validEvidence(note, 200)).toBe(false);
@@ -30,12 +32,12 @@ test("only allowlisted server error codes reach the page", async () => {
 
 test("report blocks contact text and block requires explicit confirmation", async ({ page }) => {
   await page.goto(origin + "/safety?match=match-suwon-ingye-urgent&target=profile-junseo");
-  await expect(page.getByText(/미리보기입니다/)).toBeVisible();
+  await expect(page.getByText(/미리보기입니다/).filter({ visible: true })).toBeVisible();
   await page.getByLabel("사유").selectOption("privacy");
   await page.getByLabel("발생한 일").fill("010-0000-0000");
   await page.getByRole("button", { name: "신고 접수하기" }).click();
   await expect(page.locator("form").getByRole("alert")).toContainText("연락처나 링크 없이");
-  await page.getByText("상대방 차단", { exact: true }).press("Enter");
+  await page.getByText("상대방 차단", { exact: true }).filter({ visible: true }).press("Enter");
   await page.getByRole("checkbox").press("Space");
   await page.getByRole("button", { name: "차단하기", exact: true }).press("Enter");
   await expect(page.getByRole("status").filter({ hasText: "연습이 끝났어요" })).toBeVisible();
@@ -43,14 +45,14 @@ test("report blocks contact text and block requires explicit confirmation", asyn
 
 test("operator demo is read-only and exposes all launch checks by keyboard", async ({ page }) => {
   await page.goto(origin + "/ops");
-  await expect(page.getByText("미리보기 · 변경 불가")).toBeVisible();
-  await page.getByText("출시 확인표 · 0 / 22").press("Enter");
-  await expect(page.locator("summary").filter({ hasText: "대기 ·" })).toHaveCount(22);
-  await page.getByText(/대기 · P01/).press("Enter");
+  await expect(page.getByText("미리보기 · 변경 불가").filter({ visible: true })).toBeVisible();
+  await page.getByText("출시 확인표 · 0 / 22").filter({ visible: true }).press("Enter");
+  await expect(page.locator("summary").filter({ hasText: "대기 ·", visible: true })).toHaveCount(22);
+  await page.getByText(/대기 · P01/).filter({ visible: true }).press("Enter");
   await expect(page.getByRole("button", { name: "확인표 저장" })).toBeDisabled();
-  await page.getByText("초대 관리", { exact: true }).press("Enter");
+  await page.getByText("초대 관리", { exact: true }).filter({ visible: true }).press("Enter");
   await expect(page.getByRole("button", { name: "초대 열기" })).toBeDisabled();
-  await expect(page.getByText("· 표본 부족")).toBeVisible();
+  await expect(page.getByText("· 표본 부족").filter({ visible: true })).toBeVisible();
 });
 
 test("privacy and account pages support a 200% root font without horizontal scrolling", async ({ page }) => {

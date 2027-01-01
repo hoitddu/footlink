@@ -3,6 +3,7 @@ import { CalendarPlus, ClipboardCheck, Info } from "lucide-react";
 import { EmptyActivity } from "@/components/activity/activity-controls";
 import { ScreenHeader } from "@/components/app/screen-header";
 import { Button } from "@/components/ui/button";
+import { PersonalAttendance } from "@/components/attendance/personal-attendance";
 import { AttendanceList } from "@/components/attendance/attendance-list";
 import { parseRecords, type Attendance } from "@/components/attendance/records";
 import { getAppDataSource } from "@/lib/app-config";
@@ -12,7 +13,7 @@ async function loadAttendance(demo: boolean): Promise<Attendance[] | "signed-out
   if (demo) {
     return ["수원킥", "영통가드"].map((nickname, index) => ({
       match_id: "demo-match", title: "수원 풋살장", start_at: "2026-12-25T19:00:00+09:00",
-      request_id: "demo-" + index, nickname, confirmed: true, outcome: null, refunded: null,
+      request_id: "demo-" + index, version: 1, nickname, confirmed: true, outcome: null, refunded: null,
     }));
   }
   try {
@@ -46,6 +47,7 @@ export default async function AttendancePage() {
           예시 경기입니다. 새로고침하면 기록이 초기화돼요.
         </p>
       )}
+      {!demo && rows !== "signed-out" && <PersonalAttendance />}
       {rows === null ? (
         <div role="alert" className="surface-card flex flex-wrap items-center justify-between gap-2 rounded-[18px] p-5">
           기록을 불러오지 못했어요.
@@ -58,7 +60,7 @@ export default async function AttendancePage() {
         </EmptyActivity>
       ) : rows.length ? (
         <AttendanceList initialRows={rows} demo={demo}
-          key={rows.map((row) => [row.request_id, row.outcome, row.refunded, row.cancellation_requested_at, row.can_edit_attendance, row.refund_status].join("/")).join("|")} />
+          key={rows.map((row) => [row.request_id, row.version, row.outcome, row.refunded, row.cancellation_requested_at, row.can_edit_attendance, row.refund_status].join("/")).join("|")} />
       ) : (
         <EmptyActivity icon={ClipboardCheck} title="출석을 확인할 지난 경기가 없어요"
           hint="경기가 시작되면 확정된 참가자의 출석을 기록할 수 있어요.">

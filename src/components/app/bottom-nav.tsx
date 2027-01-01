@@ -27,9 +27,9 @@ export function BottomNav({ demo = false }: { demo?: boolean }) {
   return (
     <div className={styles.frame} data-focused={focused}>
       <nav aria-label="주 메뉴" className={styles.nav}>
-        <Link className={styles.brand} href="/" aria-label="풋링크 첫 화면"><Wordmark inverse /></Link>
+        <Link prefetch={false} className={styles.brand} href="/" aria-label="풋링크 첫 화면"><Wordmark inverse /></Link>
         {items.map(({ href, label, icon: Icon }) => (
-          <Link key={href} href={href}
+          <Link prefetch={false} key={href} href={href}
             onMouseEnter={() => warm(href)} onFocus={() => warm(href)} onTouchStart={() => warm(href)}
             aria-current={current === href ? (pathname === href ? "page" : "location") : undefined}
             className={href === "/create" ? styles.post : styles.item}>
@@ -37,7 +37,7 @@ export function BottomNav({ demo = false }: { demo?: boolean }) {
           </Link>
         ))}
         <span className={styles.city}><MapPin size={17} />수원</span>
-        <Link href="/notifications" className={styles.bell} aria-label="알림 보기"
+        <Link prefetch={false} href="/notifications" className={styles.bell} aria-label="알림 보기"
           aria-current={pathname === "/notifications" ? "page" : undefined}><Bell size={21} /></Link>
       </nav>
     </div>

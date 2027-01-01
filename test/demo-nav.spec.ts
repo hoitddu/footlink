@@ -9,7 +9,7 @@ test("demo navigation never warms a live activity snapshot", async ({ context, p
     return url.origin === origin ? route.continue() : route.abort();
   });
   await page.goto(origin + "/home");
-  await expect(page.getByText("미리보기용 예시 경기입니다.")).toBeVisible();
+  await expect(page.getByText("미리보기용 예시 경기입니다.").filter({ visible: true })).toBeVisible();
   const activity = page.getByRole("link", { name: "내 활동", exact: true });
   await activity.hover();
   await activity.focus();

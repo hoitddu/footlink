@@ -83,7 +83,7 @@ async function run(scenario) {
   const pins = page.locator("[data-pin]");
   try {
     await page.goto(origin + "/home");
-    await page.getByText("미리보기용 예시 경기입니다.").waitFor();
+    await page.getByText("미리보기용 예시 경기입니다.").filter({ visible: true }).waitFor();
     await page.getByRole("article").first().waitFor();
     assert.equal(loads, 0);
     if (scenario === "empty") {

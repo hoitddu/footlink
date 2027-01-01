@@ -12,16 +12,16 @@ const steps = {
   play: [
     ["경기 조건 확인하기", "저녁 8시에 열리는 초급 경기예요. 구장 위치와 참가비, 취소 조건을 확인해요."],
     ["한 명씩 참가 요청하기", "모집자에게 내 닉네임, 연령대, 실력이 보여요. 요청만으로 자리가 확정되지는 않아요."],
-    ["참가 확정 확인하기", "내 활동에 연락처가 뜨면 모집자에게 연락해요. 공유 후 60분과 경기 시작 중 더 이른 시각까지 모집자가 확정해야 해요."],
+    ["참가 확정 확인하기", "모집자가 수락하면 참가가 확정되고 연락처가 열려요. 경기 시작 전에 내 활동에서 결과와 구장 안내를 확인해요."],
   ],
   host: [
     ["구장과 시간 정하기", "영통 풋살파크 실내 코트를 예약한 뒤, 경기 시작 시간과 진행 시간을 정해요."],
     ["부족한 인원 모집하기", "5대5 경기에 두 명이 더 필요해요. 1인 참가비 10,000원과 취소 조건을 적어 모집 글을 올려요."],
-    ["참가자 확정하기", "내 활동에서 수락한 신청자에게만 연락처가 보여요. 공유 후 60분과 경기 시작 중 더 이른 시각까지 참가를 확정해요."],
+    ["참가자 확정하기", "신청 명단을 보고 참가를 확정해요. 확정된 선수만 경기 시작 전까지 연락처를 볼 수 있어요. 경기 후에는 출석을 기록해요."],
   ],
 };
 
-function Walkthrough({ initial }: { initial: Mode }) {
+function Walkthrough({ initial, closeLabel = "첫 화면으로 돌아가기" }: { initial: Mode; closeLabel?: string }) {
   const [mode, setMode] = useState(initial);
   const [index, setIndex] = useState(0);
   const step = useRef<HTMLDivElement>(null);
@@ -88,12 +88,13 @@ function Walkthrough({ initial }: { initial: Mode }) {
           {last ? <>처음부터<RotateCcw size={18} aria-hidden /></> : <>다음 단계<ArrowRight size={18} aria-hidden /></>}
         </button>
       </div>
-      <SheetClose className={styles.exit}>첫 화면으로 돌아가기</SheetClose>
+      <SheetClose className={styles.exit}>{closeLabel}</SheetClose>
     </div>
   );
 }
 
-export function TryMatch({ open, onOpenChange, initial }: {
+export function TryMatch({ open, onOpenChange, initial, closeLabel }: {
+  closeLabel?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initial: Mode;
@@ -118,7 +119,7 @@ export function TryMatch({ open, onOpenChange, initial }: {
           <span>체험용</span>
           <SheetTitle>예시 경기<span> 둘러보기</span></SheetTitle>
         </header>
-        <Walkthrough key={initial} initial={initial} />
+        <Walkthrough key={initial} initial={initial} closeLabel={closeLabel} />
       </SheetContent>
     </Sheet>
   );

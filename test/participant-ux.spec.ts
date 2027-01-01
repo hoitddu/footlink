@@ -79,7 +79,7 @@ test("a host sees their applicant and an unrelated profile cannot replace the ta
   await expect(page.getByText("신청자 민호FC").first()).toBeVisible();
   await expect(page.getByRole("link", { name: "내 활동으로 돌아가기" })).toBeVisible();
   await page.goto(route + "profile-yuna");
-  await expect(page.getByText("신고·차단 대상을 확인할 수 없어요")).toBeVisible();
+  await expect(page.getByText("신고·차단 대상을 확인할 수 없어요").filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "신고 접수하기" })).toHaveCount(0);
 });
 
@@ -99,7 +99,7 @@ test("review returns keyboard focus and keeps actions below the disclosure at 20
     await page.setViewportSize({ width, height });
     await expect(review).toBeVisible();
     await review.evaluate(el => { el.scrollTop = 0; });
-    const notice = await review.getByText(/요청을 보내도/).boundingBox();
+    const notice = await review.getByText(/총무가 수락하면 참석이 확정됩니다/).boundingBox();
     expect((await submit.boundingBox())!.y).toBeGreaterThanOrEqual(notice!.y + notice!.height);
     expect(await review.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   }

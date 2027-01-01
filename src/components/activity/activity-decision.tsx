@@ -40,7 +40,7 @@ export function describeDecision(state: DemoAppState, action: ActivityAction, no
     return {
       ...context,
       title: "모집을 마감할까요?",
-      description: "새 신청을 받지 않고 대기 중인 요청을 모두 거절해요. 이미 확정된 자리는 유지돼요.",
+      description: "새 신청은 닫고 대기 요청은 모두 거절해요. 확정된 자리는 유지되고 경기는 예정대로 진행돼요.",
       label: "모집 마감하기",
     };
   }
@@ -52,7 +52,7 @@ export function describeDecision(state: DemoAppState, action: ActivityAction, no
     return {
       ...context,
       title: "참가 취소를 요청할까요?",
-      description: "모집자가 승인할 때까지 참가 확정 상태가 유지돼요. 시작 전까지 답이 없으면 운영자에게 문의해 주세요.",
+      description: "승인 전까지 자리는 유지돼요. 30분이 지나거나 경기 시작이 2시간 이내라면 운영자에게 문의해 주세요.",
       label: "취소 요청 보내기",
     };
   }
@@ -76,7 +76,7 @@ export function describeDecision(state: DemoAppState, action: ActivityAction, no
       return {
         ...context,
         title: "참가 신청을 취소할까요?",
-        description: "이 신청이 종료되고 공유된 연락처는 앱에서 더 이상 볼 수 없어요.",
+        description: "확정 전 신청을 바로 철회해요.",
         label: "신청 취소하기",
       };
     }
@@ -111,25 +111,23 @@ export function describeDecision(state: DemoAppState, action: ActivityAction, no
   }
 
   const remaining = match.remaining_slots - request.requested_count;
-  if (remaining < 0 || request.requested_count < 1) return null;
-  if (kind === "accept" && request.status === "pending") {
-    const contact = match.contact_type === "phone"
-      ? "내 휴대폰 번호"
-      : match.contact_type === "openchat" ? "내 오픈채팅 링크" : "내 연락처";
+  if (match.on_hold || remaining < 0 || request.requested_count < 1) return null;
+  if (kind === "accept" && request.status === "pending" && request.single_step === false) {
     return {
       ...context,
-      title: `${participant}에게 연락처를 공유할까요?`,
-      description: `신청자가 ${contact}를 볼 수 있어요. 공유 후 60분 또는 경기 시작 중 더 이른 시각까지 자리를 확정해 주세요. 기한이 지나면 신청이 종료돼요.`,
-      label: "연락처 공유하기",
+      title: `${participant}의 이전 신청을 검토할까요?`,
+      description: "이전 신청은 검토 시작 후 60분 또는 경기 시작 중 더 이른 시각까지 확정해야 해요. 연락처는 확정 후에만 보여요.",
+      label: "검토 시작하기",
     };
   }
-  if (kind === "confirm" && request.status === "accepted") {
+  if (kind === "confirm" && (request.status === "accepted" ||
+      (request.status === "pending" && request.single_step !== false))) {
+    const contact = match.contact_type === "phone" ? "내 휴대폰 번호" : "내 오픈채팅 링크";
     return {
       ...context,
       title: `${participant}의 참가를 확정할까요?`,
-      description: remaining === 0
-        ? `${request.requested_count}자리를 확정하면 모집이 마감돼요. 다른 미확정 신청은 모두 종료돼요.`
-        : `${request.requested_count}자리를 확정하면 ${remaining}자리가 남아요.`,
+      description: `확정하면 이 참가자에게 ${contact}가 공개돼요. 이미 복사한 연락처는 회수할 수 없어요. ` +
+        (remaining === 0 ? "모집이 마감되고 다른 미확정 신청은 모두 종료돼요." : `${remaining}자리가 남아요.`),
       label: "참가 확정하기",
     };
   }

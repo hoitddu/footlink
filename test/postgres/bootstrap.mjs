@@ -5,7 +5,7 @@ import { Client } from "pg";
 const cluster = process.env.FOOTLINK_TEST_CLUSTER;
 assert.match(cluster || "", /^\/tmp\/footlink-pg\.[A-Za-z0-9]{8}\/data$/);
 async function connect(database) {
-  const client = new Client({ host: "127.0.0.1", port: 54375, user: "postgres", database, ssl: false });
+  const client = new Client({ host: "127.0.0.1", port: 15475, user: "postgres", database, ssl: false });
   await client.connect();
   assert.equal((await client.query("show data_directory")).rows[0].data_directory, cluster);
   return client;
@@ -21,6 +21,7 @@ const db = await connect("beta_lab");
 try {
   await db.query(`
     create schema auth;
+    create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz, is_anonymous boolean);
     create function auth.uid() returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
     $$;
@@ -49,6 +50,47 @@ try {
       console.log("PASS populated 17 to 18 preserves legacy prepayment and fills missing attendance");
     }
   }
+  // Upgrade a populated database with a short-lived, already accepted request.
+  // Rehearse rollback to the last release (not just an empty database).
+  await db.query(`
+    do $$
+    declare member uuid:=gen_random_uuid(); owner_id uuid; game uuid; rid uuid;
+    begin
+      select m.id,p.auth_user_id into game,owner_id from public.matches m
+        join public.profiles p on p.id=m.creator_profile_id where m.venue_confirmed limit 1;
+      insert into footlink_private.members(user_id,consent_version) values(member,'2027-01-01');
+      perform set_config('request.jwt.claim.sub',member::text,true);
+      insert into public.profiles(auth_user_id,nickname,age,skill_level) values(member,'진행중',29,'mid');
+      rid:=public.submit_match_request(game);
+      perform set_config('request.jwt.claim.sub',owner_id::text,true);
+      perform public.accept_match_request(rid);
+      perform set_config('request.jwt.claim.sub',member::text,true);
+    end $$;
+  `);
+  const legacy = async () => (await db.query(`
+    select shared_at::text as original_deadline_base, id,
+      public.beta_contact_status(array[id]) as visible
+    from public.match_requests where status='accepted'
+  `)).rows;
+  const [before] = await legacy();
+  assert.deepEqual(before.visible, { [before.id]: true });
+  await db.query("savepoint current_release");
+  const upgrades = files.filter(f => f >= "20270102");
+  for (const file of upgrades) {
+    await db.query(read(file).replace(/^begin;\s*$/mi, "").replace(/commit;\s*$/i, ""));
+  }
+  assert.deepEqual(await legacy(), [{ ...before, visible: {} }]);
+  assert.equal((await db.query("select single_step from public.match_requests where id=$1", [before.id])).rows[0].single_step, false);
+  assert.equal((await db.query("select count(*)::int as n from footlink_private.settlement_rows where refund_status='unknown'")).rows[0].n, 1);
+  await db.query(`select set_config('request.jwt.claim.sub',(
+    select p.auth_user_id::text from public.profiles p join public.match_requests r
+    on r.host_profile_id=p.id where r.id=$1),true)`, [before.id]);
+  await db.query("select public.confirm_match_request($1)", [before.id]);
+  assert.equal((await db.query("select status from public.match_requests where id=$1",[before.id])).rows[0].status,"confirmed");
+  await db.query("rollback to savepoint current_release");
+  assert.deepEqual(await legacy(), [before]);
+  assert.equal((await db.query("select to_regprocedure('public.apply_to_match(uuid,integer,integer,text)') as rpc")).rows[0].rpc, null);
+  console.log("PASS legacy deadline preserved, unconfirmed contact removed, old confirmation supported, rollback to populated release", upgrades.length);
   const hasSchema = async () => (await db.query("select to_regnamespace('footlink_private') is not null as present")).rows[0].present;
   assert.equal(await hasSchema(), true);
   await db.query("rollback");

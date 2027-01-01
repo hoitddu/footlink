@@ -1,3 +1,4 @@
+import { AlertQueue } from "@/components/delivery/alerts";
 import { getAppDataSource } from "@/lib/app-config";
 import { ActivityScreen } from "@/components/activity/activity-screen";
 
@@ -15,6 +16,8 @@ export default async function ActivityPage({ searchParams }: ActivityPageProps) 
     dataSource === "supabase" ? [tab ?? "", highlight ?? "", flash ?? ""].join(":") : undefined;
 
   return (
+    <>
+    {dataSource==="supabase" && tab==="listings" && <AlertQueue scope="host" />}
     <ActivityScreen
       dataSource={dataSource}
       flash={
@@ -33,5 +36,6 @@ export default async function ActivityPage({ searchParams }: ActivityPageProps) 
       initialTab={tab === "listings" ? "listings" : "requests"}
       refreshKey={refreshKey}
     />
+    </>
   );
 }

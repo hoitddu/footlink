@@ -208,7 +208,7 @@ export function updateCurrentProfile(
   return next;
 }
 
-export function createMatch(state: DemoAppState, input: CreateMatchInput) {
+export function createMatch(state: DemoAppState, input: CreateMatchInput, edit?: { id: string; version: number }) {
   if (isPastKoreaDateTime(input.start_at)) {
     throw new Error("MATCH_START_IN_PAST");
   }
@@ -222,17 +222,26 @@ export function createMatch(state: DemoAppState, input: CreateMatchInput) {
   const next = cloneState(projectLifecycle(state, Date.now()));
   const currentProfile = getCurrentProfile(next);
   const createdAt = new Date().toISOString();
+  const previous = edit && getMatch(next, edit.id);
+  if (edit && (!previous || previous.creator_profile_id !== currentProfile.id || previous.status !== "open" ||
+      previous.on_hold || isPastKoreaDateTime(previous.start_at) || (previous.terms_version ?? 1) !== edit.version ||
+      next.participationRequests.some(row => row.match_id === edit.id))) throw new Error("LISTING_LOCKED");
+  if (next.matches.some(row => row.creator_profile_id === currentProfile.id && row.id !== edit?.id &&
+      row.start_at === input.start_at && row.sport_type === input.sport_type && row.title.trim() === input.title.trim() &&
+      (row.status === "open" || row.status === "matched"))) throw new Error("LISTING_DUPLICATE");
   const createdMatch: Match = {
     ...input,
+    venue_verified: false,
+    terms_version: (edit?.version ?? 0) + 1,
     contact_link: normalizedContactValue,
-    id: createId("match"),
+    id: previous?.id ?? createId("match"),
     creator_profile_id: currentProfile.id,
     status: "open",
-    created_at: createdAt,
+    created_at: previous?.created_at ?? createdAt,
     updated_at: createdAt,
   };
 
-  next.matches = [createdMatch, ...next.matches];
+  next.matches = [createdMatch, ...next.matches.filter(row => row.id !== createdMatch.id)];
 
   return { state: next, match: createdMatch };
 }
@@ -246,7 +255,7 @@ export function cancelMatch(state: DemoAppState, matchId: string) {
     throw new Error("내가 만든 모집만 마감할 수 있습니다.");
   }
 
-  if (match.status !== "open") {
+  if (match.on_hold || match.status !== "open") {
     throw new Error("이미 마감된 모집입니다.");
   }
 
@@ -301,7 +310,7 @@ export function submitParticipation(state: DemoAppState, input: SubmitParticipat
     throw new Error("내가 만든 매치에는 참가 요청을 보낼 수 없습니다.");
   }
 
-  if (match.status !== "open") {
+  if (match.on_hold || match.status !== "open") {
     throw new Error("이미 마감된 매치입니다.");
   }
 
@@ -332,6 +341,7 @@ export function submitParticipation(state: DemoAppState, input: SubmitParticipat
     requested_count: requestedCount,
     message: input.message.trim(),
     status: "pending",
+    single_step: true,
     created_at: now,
     updated_at: now,
   };
@@ -359,7 +369,7 @@ export function acceptParticipation(state: DemoAppState, requestId: string, host
     throw new Error("호스트만 요청을 수락할 수 있습니다.");
   }
 
-  if (request.status !== "pending") {
+  if (request.status !== "pending" || request.single_step !== false) {
     throw new Error("수락할 수 없는 요청 상태입니다.");
   }
 
@@ -370,7 +380,7 @@ export function acceptParticipation(state: DemoAppState, requestId: string, host
     throw new Error("CONTACT_LINK_REQUIRED");
   }
 
-  if (match.status !== "open") {
+  if (match.on_hold || match.status !== "open") {
     throw new Error("이미 마감된 매치입니다.");
   }
 
@@ -382,14 +392,14 @@ export function acceptParticipation(state: DemoAppState, requestId: string, host
   request.decided_at = new Date().toISOString();
   request.updated_at = request.decided_at;
   request.host_note = hostNote?.trim() || request.host_note;
-  request.accepted_contact_link = acceptedContactValue;
+  request.accepted_contact_link = null;
   request.shared_at = request.decided_at;
 
   pushNotification(next, {
     profile_id: requester.id,
     kind: "request_accepted",
-    title: "참가 요청이 수락됐어요",
-    body: `${currentProfile.nickname}님이 ${match.title} 요청을 수락했어요.`,
+    title: "참가 요청을 검토하고 있어요",
+    body: `${currentProfile.nickname}님이 ${match.title} 검토를 시작했어요.`,
     href: `/activity?tab=requests&highlight=${request.id}&flash=accepted`,
     related_match_id: match.id,
     related_request_id: request.id,
@@ -407,7 +417,7 @@ export function confirmParticipation(state: DemoAppState, requestId: string, hos
     throw new Error("호스트만 최종 확정할 수 있습니다.");
   }
 
-  if (request.status !== "accepted") {
+  if (!(request.status === "accepted" || (request.status === "pending" && request.single_step !== false))) {
     throw new Error("최종 확정할 수 없는 요청 상태입니다.");
   }
 
@@ -415,7 +425,7 @@ export function confirmParticipation(state: DemoAppState, requestId: string, hos
   const match = getMatch(next, request.match_id);
   const now = new Date().toISOString();
 
-  if (match.status !== "open") {
+  if (match.on_hold || match.status !== "open") {
     throw new Error("이미 마감된 매치입니다.");
   }
 
@@ -423,6 +433,10 @@ export function confirmParticipation(state: DemoAppState, requestId: string, hos
     throw new Error("남은 자리가 부족합니다.");
   }
 
+  const contactValue = normalizeContactValue(match.contact_type, match.contact_link);
+  if (!contactValue) throw new Error("CONTACT_LINK_REQUIRED");
+  request.accepted_contact_link = contactValue;
+  request.shared_at = now;
   match.remaining_slots -= request.requested_count;
   match.updated_at = now;
 
@@ -515,7 +529,7 @@ export function cancelEntireMatch(state: DemoAppState, matchId: string) {
     row.host_note = "모집자가 경기 전체를 취소했습니다.";
     pushNotification(next, {
       profile_id: row.requester_profile_id, kind: "request_expired", title: "경기 취소",
-      body: `${match.title} 경기가 취소됐어요.`, href: `/activity?tab=requests&highlight=${row.id}`,
+      body: `${match.title} 경기가 취소됐어요. 방문하지 마세요.`, href: `/activity?tab=requests&highlight=${row.id}`,
       related_match_id: match.id, related_request_id: row.id,
     });
   }
@@ -547,9 +561,9 @@ export function sweepDemoLifecycle(state: DemoAppState, now: number) {
     if (result === state) result = { ...state };
     pushNotification(result, {
       profile_id: reminder ? row.host_profile_id : row.requester_profile_id,
-      kind, title: reminder ? "연락 후 자리 확정 확인" : "신청 종료",
+      kind, title: reminder ? "이전 신청 확정 기한 확인" : "신청 종료",
       body: `${matches.get(row.match_id)?.title ?? "경기"} · ${reminder
-        ? "연락처 공유 후 30분이 지났어요. 자리 확정 여부를 확인해 주세요."
+        ? "검토 시작 후 30분이 지났어요. 자리 확정 여부를 확인해 주세요."
         : row.host_note ?? "신청이 종료됐어요."}`,
       href: reminder ? `/activity?tab=listings&highlight=${row.match_id}` : `/activity?tab=requests&highlight=${row.id}`,
       related_match_id: row.match_id, related_request_id: row.id,

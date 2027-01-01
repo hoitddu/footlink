@@ -26,6 +26,7 @@
   --radius: 18px;
   --app-bottom-nav-visual-height: 4.35rem;
   --app-bottom-nav-offset: calc(var(--app-bottom-nav-visual-height) + env(safe-area-inset-bottom) + 1.35rem);
+  --font-pretendard: "Pretendard Variable", Pretendard, -apple-system, system-ui;
   --font-brand: var(--font-pretendard), sans-serif;
   --font-korean:
     var(--font-pretendard), "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "Segoe UI", system-ui, sans-serif;

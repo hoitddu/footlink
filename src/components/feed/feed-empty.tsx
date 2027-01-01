@@ -1,3 +1,8 @@
+import { useEffect, useState } from "react";
+import { getEnrollmentAction, getInviteWindowAction } from "@/app/actions/account";
+import { isDemoDataSource } from "@/lib/app-config";
+import { InviteGuide } from "@/components/entry/invite-guide";
+import { TryMatch } from "@/components/entry/try-match";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { Plus, RotateCcw } from "lucide-react";
@@ -6,6 +11,32 @@ import { naverMapEnabled } from "@/lib/naver-map-sdk";
 const AreaMap = dynamic(() => import("@/components/maps/naver-map").then(module => module.NaverMap), {
   loading: () => <p role="status" className="grid h-60 place-items-center text-sm text-muted">수원 지도를 불러오고 있어요.</p>,
 });
+
+function EmptyActions({ button }: { button: string }) {
+  const [mode, setMode] = useState<"host" | "closed" | "invite" | "restricted" | "unknown">(
+    isDemoDataSource() ? "host" : "unknown",
+  );
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (isDemoDataSource()) return;
+    let active = true;
+    void getEnrollmentAction().then(async status => {
+      if (!active) return;
+      const next = status.suspended ? "restricted" : status.enrolled ? "host"
+        : await getInviteWindowAction() ? "invite" : "closed";
+      if (active) setMode(next);
+    }).catch(() => { /* Retain the read-only preview. */ });
+    return () => { active = false; };
+  }, []);
+  if (mode === "host") return <Link href="/create" prefetch={false} className={button}><Plus size={19} />용병 모집하기</Link>;
+  if (mode === "restricted") return <Link href="/account" prefetch={false} className={button}>계정 상태 확인</Link>;
+  return <>
+    {mode === "closed" && <p className="mt-1 text-sm text-[#556277]">신규 초대를 준비하고 있어요.</p>}
+    <button className={button} aria-haspopup="dialog" onClick={() => setOpen(true)}>예시 경기 둘러보기</button>
+    <div className="mt-1 text-sm font-bold text-accent [&_button]:min-h-11"><InviteGuide /></div>
+    <TryMatch open={open} onOpenChange={setOpen} initial="play" closeLabel="경기 목록으로 돌아가기" />
+  </>;
+}
 
 export function FeedEmpty({ mapView, filtered, onClear, suggestion }: {
   mapView: boolean;
@@ -37,12 +68,12 @@ export function FeedEmpty({ mapView, filtered, onClear, suggestion }: {
       <p className="mt-2 text-[15px] text-[#556277]">
         {filtered ? "다른 날짜와 종목도 함께 살펴보세요." : showMap
           ? "모집이 시작되면 지도에 경기장 위치가 표시돼요."
-          : "경기가 잡혔다면 함께 뛸 용병을 구해 보세요."}
+          : "앞으로 7일 동안 수원에 등록된 모집이 없어요."}
       </p>
       {suggestion && <button type="button" className={button} onClick={suggestion.select}>{suggestion.label}</button>}
       {filtered
         ? <button type="button" onClick={onClear} className={suggestion ? "mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold" : button}><RotateCcw size={17} />전체 경기 보기</button>
-        : <Link href="/create" prefetch={false} className={button}><Plus size={19} />용병 모집하기</Link>}
+        : <EmptyActions button={button} />}
     </section>
   );
 }

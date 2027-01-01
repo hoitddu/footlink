@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { MessageCircle, Shirt } from "lucide-react";
@@ -78,23 +78,6 @@ function ProfileEditor({
   const flashAt = searchParams.get("flashAt");
   const resolvedFlash =
     flashParam === "saved" ? "saved" : (localFlash ?? flash);
-
-  useEffect(() => {
-    setNickname(profile?.nickname ?? "");
-    setAgeBand(profile?.age ?? 20);
-    setSkillLevel(profile?.skill_level ?? "mid");
-    setPreferredSport(profile?.preferred_sport ?? "futsal");
-    setOpenChatLink(profile?.open_chat_link ?? "");
-    setPhoneNumber(profile?.phone_number ?? "");
-    setDefaultContactType(
-      profile?.default_contact_type ??
-        (profile?.open_chat_link
-          ? "openchat"
-          : profile?.phone_number
-            ? "phone"
-            : "openchat"),
-    );
-  }, [profile]);
 
   async function handleSave() {
     if (saveLockRef.current) {
@@ -269,17 +252,22 @@ function DemoProfileForm({
   returnTo?: string;
   flash?: "saved";
 }) {
-  const { currentProfile, actions } = useDemoApp();
+  const { currentProfile, actions, hydrated } = useDemoApp();
+  const [reset, setReset] = useState(0);
 
   return (
     <ProfileEditor
+      key={`${currentProfile?.id}:${hydrated}:${reset}`}
       profile={currentProfile ?? null}
       returnTo={returnTo}
       flash={flash}
       onSaveProfile={async (input) => {
         actions.updateCurrentProfile(input);
       }}
-      onReset={() => actions.resetDemoState()}
+      onReset={() => {
+        actions.resetDemoState();
+        setReset(n => n + 1);
+      }}
     />
   );
 }
@@ -310,6 +298,7 @@ export function ProfileForm({
 
     return (
       <ProfileEditor
+        key={`${initialProfile?.id}:${initialProfile?.updated_at}`}
         profile={initialProfile ?? null}
         returnTo={returnTo}
         flash={flash}

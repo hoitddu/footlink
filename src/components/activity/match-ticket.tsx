@@ -23,7 +23,7 @@ export function MatchTicket({ match }: { match: Match }) {
       <div className="min-w-0 flex-1">
         <h2 className="text-[21px] leading-tight font-extrabold tracking-[-0.04em] text-[#101828]">
           <Link href={`/match/${encodeURIComponent(match.id)}`} prefetch={false}
-            className="group flex min-h-7 items-center justify-between gap-1 wrap-anywhere hover:text-[#244ff1]">
+            className="group flex min-h-11 items-center justify-between gap-1 wrap-anywhere hover:text-[#244ff1]">
             <span>{match.title}<span className="sr-only"> 경기 상세 보기</span></span>
             <ChevronRight aria-hidden="true" className="size-[17px] shrink-0 text-[#556277] transition-transform group-hover:translate-x-0.5" />
           </Link>
@@ -44,7 +44,7 @@ export function JoinProgress({ status }: { status: ParticipationRequest["status"
   const current = status === "confirmed" ? 2 : status === "accepted" ? 1 : 0;
   return (
     <ol aria-label="참가 단계" className="mt-4 grid grid-cols-3 gap-1.5 border-t border-dashed border-[#d1d8e4] pt-4">
-      {["신청 접수", "연락처 공유", "참가 확정"].map((label, index) => (
+      {["신청 접수", "총무 확인", "참가 확정"].map((label, index) => (
         <li key={label} aria-current={index === current ? "step" : undefined}
           className={cn("flex min-w-0 flex-col gap-1.5 text-[12px] tracking-tight",
             index <= current ? "font-bold text-[#2145c7]" : "font-medium text-[#556277]")}>

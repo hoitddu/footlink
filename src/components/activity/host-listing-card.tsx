@@ -151,14 +151,14 @@ export function HostListingCard({
                       className="h-9 flex-1 rounded-[0.95rem] px-3 text-[13px] shadow-[0_12px_24px_rgba(6,21,12,0.14)]"
                       size="sm"
                       type="button"
-                      onClick={() => onAccept(request.id)}
+                      onClick={() => request.single_step === false ? onAccept(request.id) : onConfirm(request.id)}
                       disabled={
                         isActionPending ||
                         match.remaining_slots < request.requested_count ||
                         match.status !== "open"
                       }
                     >
-                      {acceptPending ? "수락 중..." : "수락"}
+                      {acceptPending ? "처리 중..." : request.single_step === false ? "검토 시작" : "참가 확정"}
                     </Button>
                     <Button
                       className="h-9 flex-1 rounded-[0.95rem] px-3 text-[13px]"
@@ -176,7 +176,7 @@ export function HostListingCard({
                 {canConfirm ? (
                   <div className="mt-4 space-y-2">
                     <p className="text-sm text-muted">
-                      연락 후 최종 참가가 맞으면 확정하세요.
+                      참가 확정 후 연락처가 공개돼요.
                     </p>
                     <Button
                       className="h-9 w-full rounded-[0.95rem] px-3 text-[13px] shadow-[0_12px_24px_rgba(6,21,12,0.14)]"
