@@ -26,14 +26,14 @@ try {
     $$;
     grant usage on schema auth to anon, authenticated;
     alter default privileges in schema public grant all on tables to anon, authenticated;
-    alter default privileges in schema public grant all on functions to anon, authenticated;
+    alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
   `);
   const dir = new URL("../../supabase/migrations/", import.meta.url);
   const files = readdirSync(dir).filter(f => f.endsWith(".sql")).sort();
   const read = file => readFileSync(new URL(file, dir), "utf8");
   for (const file of files.filter(f => f < "20270101")) await db.query(read(file));
   const beta = files.filter(f => f.startsWith("20270101"));
-  assert.equal(beta.length, 3);
+  assert.equal(beta.length, 4);
   // Rehearse a failed cutover inside a disposable transaction before the real test.
   await db.query("begin");
   for (const file of beta) {
@@ -43,6 +43,7 @@ try {
   assert.equal(await hasSchema(), true);
   await db.query("rollback");
   assert.equal(await hasSchema(), false);
+  assert.equal((await db.query("select to_regprocedure('public.beta_invites_open()') as rpc")).rows[0].rpc, null);
   for (const file of files.filter(f => f >= "20270101")) await db.query(read(file));
   assert.equal(await hasSchema(), true);
   assert.equal((await db.query("select recruiting from footlink_private.control")).rows[0].recruiting, false);

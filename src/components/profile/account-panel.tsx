@@ -57,7 +57,7 @@ export function AccountPanel({ owner, email }: { owner: string | null; email: st
         ) : (
           <p className="text-sm leading-6 text-[#556277]">
             {owner ? "현재 활동을 유지하려면 쿠키를 지우거나 기기를 바꾸기 전에 이메일을 연결하세요. 다른 계정의 기록은 합칠 수 없어요."
-              : "이전에 연결한 이메일로만 로그인할 수 있어요. 처음이라면 프로필에서 초대 코드를 입력하세요."}
+              : "이전에 연결한 이메일로만 로그인할 수 있어요. 신규 초대가 열리면 프로필에서 초대 코드를 입력할 수 있어요."}
           </p>
         )}
         <form onSubmit={changeAccount} className="space-y-4">

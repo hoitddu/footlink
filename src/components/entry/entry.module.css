@@ -1,118 +1,237 @@
 .entry {
+  --night: #040e20;
   position: relative;
   isolation: isolate;
-  background: #040e20;
-  color: white;
   overflow: hidden;
-  --volt: #c4fa35;
-}
-.photograph {position: absolute; inset: 0; z-index: -2; overflow: hidden}
-.photograph img {object-fit: cover; object-position: 65% 54%}
-.entry::before {
-  content: ""; position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(90deg, #030c1fe8 0%, #030c1f60 38%, transparent 66%),
-    linear-gradient(180deg,#02091566,transparent 24% 73%, #040d1e9c);
+  color: white;
+  background: var(--night);
 }
 .container {
-  margin: 0 auto; display: flex; flex-direction: column; max-width: 1580px; min-height: 100svh;
-  padding: max(24px,env(safe-area-inset-top)) clamp(36px,7vw,128px) max(18px,env(safe-area-inset-bottom));
+  --gutter: clamp(14px, 4.4vw, 32px);
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100svh;
+  max-width: 640px;
+  margin-inline: auto;
+  padding: max(16px, env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right))
+    env(safe-area-inset-bottom) max(var(--gutter), env(safe-area-inset-left));
 }
-.head, .actions, .entry a, .location {display: flex; align-items: center}
-.head {justify-content: space-between; padding-bottom: clamp(12px,2.8vh,26px); border-bottom: 1px solid #fff3}
-.head a {
-  gap: 8px; border-radius: 50px; border: 1px solid #ffffff56; min-height: 44px; padding: 6px 17px;
-  font-size: 15px; font-weight: 700; background: #05132b40;
+.head, .head a, .location, .ticketHead, .ticketHead div, .aux, .aux > *, .entry footer a, .action {
+  display: flex;
+  align-items: center;
 }
-.entry a {transition: background-color .18s, transform .18s}
-.entry a:focus-visible {outline-color: white}
-.head a:hover {background: #ffffff20}
-.intro {margin: auto 0 0; padding-top: 56px}
-.location {gap: 7px; font-weight: 700; font-size: clamp(15px,1.22vw,20px); color: white}
-.location svg {color: var(--volt)}
-.location span {height: 13px; width: 1px; background: #ffffff75; margin: 0 6px}
+.entry :is(a,button) {
+  min-height: 44px;
+  gap: 5px;
+  font-weight: 720;
+  letter-spacing: -.03em;
+}
+.entry :is(a,button):focus-visible { outline: 3px solid white; outline-offset: 2px }
+.entry svg { flex-shrink: 0 }
+.head {
+  flex-wrap: wrap;
+  gap: 0 clamp(10px, 4vw, 24px);
+  padding-inline: 6px;
+  font-size: .875rem;
+  text-shadow: 0 1px 5px var(--night);
+}
+.head :global(.fl-wordmark) { margin-right: auto; font-size: clamp(17px, 5vw, 25px) }
+.head .switch { font-size: .78rem; color: #d2e0fc; text-decoration: underline; text-underline-offset: 4px }
+.intro { margin: clamp(14px, 3.6svh, 54px) 6px 0 }
+.location { flex-wrap: wrap; gap: 6px; color: #e4ebfc; font-weight: 680; font-size: .875rem }
+.location svg { color: var(--volt) }
+.location i { height: .78em; width: 1px; background: #8a92a7; margin-inline: 5px }
+.location b { white-space: nowrap; font-size: .8em; border: 1px solid #687a98; padding: 1px 6px; margin-left: 2px; border-radius: 5px }
 .intro h1 {
-  margin: 24px 0 0 -.048em; font-size: clamp(54px,6.65vw,110px); font-weight: 920;
-  line-height: 1.1; letter-spacing: -.065em;
+  margin: 9px 0 0 -.04em;
+  font-size: clamp(2.5rem, min(13.5vw, 6.5svh), 5rem);
+  line-height: 1.07;
+  letter-spacing: -.072em;
+  font-weight: 900;
+  -webkit-text-stroke: .012em;
 }
-.intro em {
-  display: inline-block; color: var(--volt); font-style: normal; transform: skew(-8deg);
-  padding: 0 .07em;
+.intro em { display: inline-block; padding-inline: .04em; color: var(--volt); font-style: normal; transform: skew(-7deg) }
+.field { position: relative; flex: 1 0 152px }
+.photograph {
+  position: absolute;
+  z-index: -1;
+  inset: -7.5svh auto -4.6svh 50%;
+  width: min(100vw, 870px);
+  transform: translateX(-50%);
+  mask-image: linear-gradient(transparent, black 18% 77%, transparent);
 }
-.intro p {color: #ecf1fa; margin-top: 22px; font-size: clamp(16px,1.44vw,23px); letter-spacing: -.032em; font-weight: 500}
-.actions {gap: 12px; margin-top: clamp(30px,5vh,54px); margin-bottom: auto; flex-wrap: wrap}
-.actions a {
-  border-radius: 14px; min-height: 62px; padding: 12px 24px; justify-content: center;
-  gap: 8px; letter-spacing: -.025em; font-size: 18px; font-weight: 750;
+.photograph img { object-fit: cover; object-position: 94% 50% }
+.photograph::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(133deg, var(--night), transparent 38%);
 }
-.actions a:first-child {background: var(--volt); color: #0b1324; min-width: clamp(190px,16vw,248px); justify-content: space-between; font-weight: 850}
-.actions a:first-child:hover {background: #d4ff6a}
-.actions a:nth-child(2) {border: 1px solid #ffffff66; background: #07132573; backdrop-filter: blur(14px)}
-.actions a:nth-child(2):hover {background: #ffffff22}
-.actions a:active {transform: scale(.98)}
-.actions a svg {transition: transform .25s ease}
-.actions a:first-child:hover svg {transform: translateX(4px)}
-.actions a:nth-child(2):hover svg {transform: rotate(90deg)}
-.entry footer {padding-top: 60px}
-.entry footer a {width: fit-content; min-height: 44px; font-size: 13px; font-weight: 550; color: #d1daea; gap: 3px}
-.entry footer a:hover {color: white; text-decoration: underline}
-@media(min-aspect-ratio: 17/10) {
-  .photograph {left: auto; width: min(100%, 161svh); mask-image: linear-gradient(90deg, transparent,black 36%)}
+.schedule { min-width: 0 }
+.ticket {
+  --pad: clamp(14px, 4.6vw, 22px);
+  color: #0d1931;
+  background: #f9fbff;
+  border-radius: 19px;
+  overflow: hidden;
+  box-shadow: 0 10px 20px #0002;
+  letter-spacing: -.028em;
 }
-@media (max-aspect-ratio: 11/10), (max-width: 760px) {
-  .container {padding: max(18px,env(safe-area-inset-top)) clamp(20px,6vw,48px) max(6px,env(safe-area-inset-bottom))}
-  .head {border: 0; padding: 0}
-  .head a {font-size: 14px; padding: 5px 14px}
-  .intro {margin-top: clamp(22px,4svh,60px); padding: 0}
-  .intro h1 {margin-top: 12px; font-size: clamp(2.5rem, min(12.75vw, 6.5svh), 5.4rem); line-height: 1.06}
-  .intro p {font-size: clamp(14px,3.8vw,19px); margin-top: 12px}
-  .location {font-size: 14px}
+.ticketHead {
+  position: relative;
+  min-height: 48px;
+  justify-content: space-between;
+  padding: 9px var(--pad);
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: .9rem;
+  font-weight: 770;
+  line-height: 1.35;
+  border-bottom: 1px dashed #b3c0d4;
+}
+.ticketHead::before, .ticketHead::after {
+  content: "";
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  bottom: -8px;
+  background: var(--night);
+  border-radius: 50%;
+}
+.ticketHead::before { left: -8px }
+.ticketHead::after { right: -8px }
+.ticketHead div { gap: 6px; min-width: 0 }
+.ticketHead svg { color: var(--accent) }
+.ticketHead > span {
+  padding: 4px 9px;
+  margin-left: auto;
+  color: #1c40c8;
+  background: #e5edff;
+  border-radius: 6px;
+  font-size: .8rem;
+}
+.ticketHead .remaining { background: #dafe81; color: #1d330a }
+.ticketMain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 14px var(--pad) 15px;
+}
+.ticketMain h2 { font-size: 1.32rem; line-height: 1.35; letter-spacing: -.05em; font-weight: 830 }
+.ticketMain p { margin-top: 4px; font-size: .9rem; color: #516078; line-height: 1.45; font-weight: 500 }
+.entry .action, .placeholder {
+  justify-content: space-between;
+  min-height: 54px;
+  padding: 10px 16px;
+  border-radius: 11px;
+  font-size: 1.075rem;
+  line-height: 1.3;
+  font-weight: 810;
+  color: #0b1a26;
+  background: var(--volt);
+}
+.placeholder { background: #e7edf6 }
+.entry .action:focus-visible { outline-color: var(--accent) }
+.action:hover { background: #d4ff6a }
+.aux {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 30px;
+  margin-top: 6px;
+  font-size: .89rem;
+  color: #f2f6ff;
+}
+.aux > * { position: relative; justify-content: center; text-align: center }
+.aux > * + *::before {
+  content: "";
+  position: absolute;
+  left: -15px;
+  height: 12px;
+  width: 1px;
+  background: #60708a;
+}
+.entry footer a { margin: 0 auto; width: fit-content; color: #bdcbdf; font-size: .77rem; font-weight: 530; gap: 2px }
+.entry :is(.head, .aux, footer) :is(a,button):hover { color: var(--volt) }
+@media (prefers-reduced-motion: no-preference) {
+  .action svg { transition: transform .2s ease }
+  .action:hover svg { transform: translateX(3px) }
+}
+@media (max-width: 359px) {
+  .head { gap: 0 8px; padding-inline: 2px; font-size: .8rem }
+  .head .switch { font-size: .73rem }
+  .ticketMain h2 { font-size: 1.2rem }
+  .ticketMain p, .ticketHead { font-size: .84rem }
+}
+@media (max-height: 740px) and (orientation: portrait) {
+  .container { padding-top: max(6px, env(safe-area-inset-top)) }
+  .intro { margin-top: 8px }
+  .intro h1 { margin-top: 5px }
+  .ticketMain { padding-block: 11px 12px; gap: 11px }
+  .ticketHead { min-height: 42px; padding-block: 7px }
+  .entry .action, .placeholder { min-height: 48px }
+  .aux { margin-top: 0 }
+}
+@media (min-aspect-ratio: 11/10) and (min-width: 580px) {
+  .container {
+    --gutter: clamp(28px, 5.9vw, 104px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto 1fr auto;
+    max-width: 1750px;
+    padding-top: max(3svh, env(safe-area-inset-top));
+    padding-bottom: max(3svh, env(safe-area-inset-bottom));
+  }
+  .head { grid-column: 1 / -1; padding: 0; font-size: 1rem }
+  .head :global(.fl-wordmark) { font-size: clamp(20px, 1.9vw, 30px) }
+  .intro { grid-column: 1 / -1; margin: clamp(16px, 9svh, 110px) 0 0 }
+  .location { font-size: clamp(.92rem, 1.28vw, 1.25rem) }
+  .intro h1 { font-size: clamp(3.1rem, min(7.3vw, 12svh), 7.6rem); margin-top: 16px }
+  .field { position: static }
   .photograph {
-    inset: 26% 0 11% 0; mask-image: linear-gradient(180deg, transparent, black 20% 78%, transparent);
+    inset: 50% 0 auto auto;
+    width: min(89vw, 162svh);
+    aspect-ratio: 3 / 2;
+    transform: translateY(-50%);
+    mask-image: linear-gradient(90deg, transparent, black 45%);
   }
-  .photograph img {object-position: 93% 58%}
-  .entry::before {
-    background: linear-gradient(140deg, #040e20 4%,#040e2000 43%),linear-gradient(0deg, #040e20 0 9%, transparent 27% 74%, #040e2099 95%);
+  .photograph img { object-position: 78% 51% }
+  .photograph::after {
+    background: linear-gradient(90deg, #040e20 0%, #040e20dc 26%, transparent 64%),
+      linear-gradient(0deg, #040e2099, transparent 25%), linear-gradient(180deg, #040e2066, transparent 17%);
   }
-  .actions {display: grid; grid-template-columns: 1.22fr 1fr; margin: auto 0 0; padding-top: clamp(210px,42svh,550px); gap: 10px}
-  .actions a {min-height: 56px; font-size: clamp(15px,3.95vw,18px); padding-inline: 8px; gap: 4px}
-  .actions a:first-child {min-width: 0; padding-inline: 18px; font-size: clamp(17px,4.2vw,21px)}
-  .actions svg {flex-shrink: 0}
-  .entry footer {padding-top: 6px}
-  .entry footer a {font-size: 12px; margin: 0 auto; color: #bac5d8}
+  .schedule { grid-column: 1; grid-row: 4; width: min(100%, clamp(360px, 41vw, 596px)); margin-top: 24px }
+  .ticketMain { grid-template-columns: minmax(0, 1fr) minmax(148px, 42%); padding-block: 18px }
+  .ticketMain h2 { font-size: clamp(1.25rem, 1.75vw, 1.55rem) }
+  .entry .action { font-size: 1.02rem; padding-inline: 12px }
+  .aux { justify-content: flex-start; margin-top: 12px; font-size: 1rem }
+  .entry footer { grid-column: 2; grid-row: 4; align-self: end; max-width: 27vw }
+  .entry footer a { color: #ecf2fc; text-shadow: 0 1px 4px var(--night); font-size: .85rem }
 }
-@media(max-width: 359px) {
-  .photograph {inset: 31% 0 11%}
-  .intro p {text-shadow: 0 1px 5px #030b21}
-  .actions {gap: 7px; grid-template-columns: 1.05fr 1fr}
-  .actions a:first-child {padding-inline: 13px}
+@media (min-aspect-ratio: 11/10) and (max-aspect-ratio: 17/10) and (min-width: 580px) {
+  .photograph::after {
+    background: linear-gradient(90deg, var(--night), #040e20dc 26%, transparent 63%),
+      linear-gradient(180deg, var(--night), transparent 14% 83%, var(--night));
+  }
 }
-@media(max-height: 540px) and (orientation: landscape) {
-  .container {padding: 10px 6vw}
-  .head {padding: 0; border: 0}
-  .intro {padding-top: 14px; margin-top: 0}
-  .intro h1 {font-size: 40px; margin-top: 6px}
-  .intro p {margin-top: 6px; font-size: 14px}
-  .actions {margin: 14px 0 0; display: flex; padding: 0}
-  .actions a {min-height: 48px; padding: 8px 14px; font-size:16px}
-  .actions a:first-child {min-width: 150px}
-  .entry footer {padding-top: 0}
-  .photograph {inset:0 0 0 auto; width: min(100%, 154svh); mask-image: linear-gradient(90deg,transparent,black 50%)}
+@media (min-aspect-ratio: 11/10) and (min-width: 580px) and (max-width: 900px) {
+  .ticketMain { padding-inline: 14px; gap: 10px }
+  .ticketMain p { font-size: .825rem }
+  .entry .action { padding-inline: 9px; font-size: .92rem }
 }
-@media (prefers-reduced-motion:no-preference) {
-  .intro,.actions {animation: emerge .48s cubic-bezier(.2,.8,.2,1) both}
-  .actions {animation-delay: .08s}
-  @keyframes emerge {from {opacity: .1; transform: translateY(10px)} to {opacity: 1; transform: none}}
-}
-
-@media(max-height:735px) and (orientation:portrait) {
-  .photograph {inset: 30% 0 12%}
-  .intro {margin-top: 15px}
-  .intro p {margin-top: 8px}
-  .actions {padding-top: max(175px,37svh)}
-}
-@media(max-aspect-ratio: 1/2) and (min-height: 736px) {
-  .photograph {inset: 28% 0 14%}
-}
-@media(max-height: 540px) and (orientation:landscape) {
-  .entry footer a {margin: 0; text-shadow: 0 1px 4px #030c1f}
+@media (min-aspect-ratio: 11/10) and (min-width: 580px) and (max-height: 580px) {
+  .container { --gutter: 4vw; padding-block: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-bottom)) }
+  .head, .location, .ticketHead, .aux { font-size: .855rem }
+  .intro { margin: 2px 0 0 }
+  .intro h1 { margin: 4px 0 0; font-size: 2.15rem }
+  .schedule { margin-top: 8px }
+  .ticket { --pad: 14px; border-radius: 14px }
+  .ticketHead { padding-block: 6px; min-height: 37px }
+  .ticketMain { padding-block: 9px; gap: 10px }
+  .ticketMain h2 { font-size: 1.07rem }
+  .ticketMain p { font-size: .78rem }
+  .entry .action, .placeholder { min-height: 46px; padding: 8px 10px; font-size: .92rem }
+  .aux { margin-top: 0 }
+  .entry footer a { font-size: .75rem }
 }

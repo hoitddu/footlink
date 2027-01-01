@@ -60,7 +60,7 @@ async function run() {
   await root.query("insert into footlink_private.operators(user_id) values ($1)", [admin.uid]);
   const stranger = await actor();
   await access(root, anon, admin, stranger);
-  const people = await enrollment(root, admin, stranger);
+  const people = await enrollment(root, anon, admin, stranger);
   const match = await supply(root, admin.db, people);
   await moderation(anon, admin.db, people, stranger, match);
   await attendance(root, admin.db, people, match);
@@ -84,6 +84,14 @@ function enroll(db, token, adult = true, consent = "2027-01-01") {
 }
 function status(db) {
   return value(db, "select public.beta_status()");
+}
+async function checkInvites(db, expected) {
+  await db.query("begin read only");
+  try {
+    assert.equal(await value(db, "select public.beta_invites_open()"), expected);
+  } finally {
+    await db.query("rollback");
+  }
 }
 function inbox(db) {
   return value(db, "select public.beta_inbox()");
@@ -109,7 +117,17 @@ async function stats(db, expected) {
 }
 
 async function access(root, anon, admin, stranger) {
-  for (const table of ["events", "attendance", "cases", "checklist", "control", "invites"]) {
+  for (const schema of ["public", "footlink_private"]) {
+    const { rows } = await root.query(`
+      select prosecdef, provolatile, proconfig, has_function_privilege('service_role', oid, 'execute') as service
+      from pg_proc where oid = $1::regprocedure`, [schema + ".beta_invites_open()"]);
+    assert.deepEqual(rows, [{
+      prosecdef: schema === "footlink_private", provolatile: "s", proconfig: ["search_path=pg_catalog"], service: false,
+    }]);
+  }
+  await checkInvites(anon, false);
+  await checkInvites(stranger.db, false);
+  for (const table of ["events", "attendance", "cases", "checklist", "control", "invites", "members"]) {
     for (const db of [anon, stranger.db, admin.db]) {
       await denied(db.query("select * from footlink_private." + table));
     }
@@ -136,7 +154,7 @@ async function access(root, anon, admin, stranger) {
   console.log("PASS operator-only access, suspension, private tables, zero-denominator dashboard");
 }
 
-async function enrollment(root, admin, stranger) {
+async function enrollment(root, anon, admin, stranger) {
   const db = admin.db;
   const invite = () => control(db, "invite");
   const start = (cap) => control(db, "start", String(cap));
@@ -151,9 +169,12 @@ async function enrollment(root, admin, stranger) {
   await check("M01");
   assert.equal(Object.keys((await dashboard(db)).checks).length, 16);
   await start(5);
+  await checkInvites(anon, true);
+  await checkInvites(stranger.db, true);
   const revoked = await invite();
   await check("P02", "");
   assert.equal((await dashboard(db)).control.recruiting, false);
+  await checkInvites(anon, false);
   await blocked(start(5), "GATE_INCOMPLETE");
   await check("P02");
   await start(5);
@@ -161,6 +182,7 @@ async function enrollment(root, admin, stranger) {
 
   const expired = await invite();
   await control(db, "pause");
+  await checkInvites(stranger.db, false);
   await blocked(invite(), "INVALID_ACTION");
   await start(5);
   assert.equal(await enroll(stranger.db, expired), false);
@@ -173,6 +195,7 @@ async function enrollment(root, admin, stranger) {
   tokens.push(last.find((r) => r.status === "fulfilled").value);
   assert.equal(new Set(tokens).size, 5);
   await blocked(invite(), "CAPACITY");
+  await checkInvites(anon, true);
   for (const token of tokens) {
     assert.match(token, /^[A-Z0-9]{16}$/);
     assert.ok(!JSON.stringify(await dashboard(db)).includes(token));
@@ -199,6 +222,10 @@ async function enrollment(root, admin, stranger) {
   }
   await blocked(invite(), "CAPACITY");
   await stats(db, { invited: 5 });
+  assert.equal((await dashboard(db)).control.recruiting, true);
+  await checkInvites(anon, false);
+  await checkInvites(stranger.db, false);
+  console.log("PASS read-only invite status for anon and authenticated, reserved codes vs full membership");
   await blocked(start(10), "GATE_INCOMPLETE");
   await check("S01");
   await check("S02");
@@ -285,8 +312,10 @@ async function moderation(anon, admin, [host, player, peer], stranger, match) {
   await blocked(value(player.db, "select public.submit_match_request($1)", [match]), "NOT_ELIGIBLE");
 
   const token = await control(admin, "invite");
+  await checkInvites(anon, true);
   const ticket = await fileCase(player.db, "money", match, host.id, "참가비 문의 테스트");
   assert.equal((await dashboard(admin)).control.recruiting, false);
+  await checkInvites(anon, false);
   await blocked(control(admin, "start", "10"), "GATE_INCOMPLETE");
   await stats(admin, { unresolved_safety: 1 });
   assert.deepEqual((await inbox(host.db)).cases, []);

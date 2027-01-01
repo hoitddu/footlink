@@ -6,7 +6,7 @@ test.use({ timezoneId: "Asia/Seoul", viewport: { width: 390, height: 844 } });
 
 async function enterDemo(page: Page) {
   await page.goto(origin);
-  await page.getByRole("link", { name: "경기 찾기", exact: true }).click();
+  await page.getByRole("link", { name: "전체 경기 보기", exact: true }).click();
   await expect(page.getByText("미리보기용 예시 경기입니다.")).toBeVisible();
   await expect(page.getByRole("group", { name: "경기 날짜" }).getByRole("button")).toHaveCount(8);
 }

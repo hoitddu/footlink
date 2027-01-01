@@ -60,7 +60,7 @@ test("desktop filters immediately apply fee caps, allow keyboard use and reset",
   await expect(page.getByRole("article")).toHaveCount(5);
 });
 
-test("small phones, landscape, tablets and desktop show both entry actions without clipping", async ({ page }) => {
+test("small phones, landscape, tablets and desktop show all entry actions without clipping", async ({ page }) => {
   await page.goto(origin);
   await page.evaluate(() => document.fonts.ready);
   const assets = await page.evaluate(async () => {
@@ -77,7 +77,7 @@ test("small phones, landscape, tablets and desktop show both entry actions witho
   expect(assets).toEqual([[1200, 630], [192, 192], [512, 512]]);
   for (const [width, height] of [[320,640], [390,844], [812,375], [768,1024], [1366,850]]) {
     await page.setViewportSize({ width, height });
-    for (const name of ["경기 찾기", "용병 모집하기"]) {
+    for (const name of ["이 경기 보기", "전체 경기 보기", "용병 모집하기"]) {
       await expect(page.getByRole("link", { name })).toBeInViewport({ ratio: 1 });
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
@@ -127,4 +127,43 @@ test("narrow screens with 200% text keep filter actions readable and fee on one 
   const price = page.getByRole("complementary", { name: "경기 참여" }).getByText("10,000원", { exact: true });
   await expect(price).toBeInViewport({ ratio: 1 });
   expect(await price.evaluate(el => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThan(1.1);
+});
+
+test("visitor preview is keyboard accessible, local and readable with doubled text", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(origin);
+  await expect(page.getByRole("link", { name: "이 경기 보기" })).toBeVisible();
+  await page.getByRole("button", { name: "첫 방문자 시안" }).press("Enter");
+  await expect(page.getByRole("link", { name: "용병 모집하기" })).toHaveCount(0);
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" });
+  const host = page.getByRole("button", { name: "모집 방법 보기" });
+  const guide = page.getByRole("dialog", { name: "예시 경기 둘러보기" });
+  await host.press("Enter");
+  await expect(guide.getByRole("button", { name: "모집", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(guide).toContainText("구장과 시간 정하기");
+  await expect(guide).toContainText("체험용");
+  await page.keyboard.press("Escape");
+  await expect(host).toBeFocused();
+  const sample = page.getByRole("button", { name: "예시 경기 둘러보기" });
+  await sample.press("Enter");
+  await expect(guide).toContainText("경기 조건 확인하기");
+  await guide.getByRole("button", { name: "첫 화면으로 돌아가기" }).press("Enter");
+  await expect(sample).toBeFocused();
+  await page.getByRole("button", { name: "초대 베타 안내" }).click();
+  await expect(page.getByRole("dialog")).toContainText("예시 화면에서는");
+  await expect(page.getByRole("link", { name: "초대 코드 입력" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  for (const width of [320, 390, 430, 812, 1280]) {
+    await page.setViewportSize({ width, height: width === 812 ? 375 : 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    expect(await page.locator("main :is(button,a)").evaluateAll(items => items.every(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth && rect.height >= 44 && el.scrollWidth <= el.clientWidth + 1;
+    }))).toBe(true);
+  }
+  await page.getByRole("button", { name: "회원 시안" }).click();
+  await expect(page.getByRole("link", { name: "이 경기 보기" })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("footlink-demo-state-v1"))).toBeNull();
+  await page.getByRole("link", { name: "이 경기 보기" }).click();
+  await expect(page.getByRole("heading", { name: "경기 상세" })).toBeVisible();
 });
