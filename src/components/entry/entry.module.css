@@ -154,7 +154,8 @@
   width: 1px;
   background: #60708a;
 }
-.entry footer a { margin: 0 auto; width: fit-content; color: #bdcbdf; font-size: .77rem; font-weight: 530; gap: 2px }
+.entry footer { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 16px }
+.entry footer a { width: fit-content; color: #bdcbdf; font-size: .77rem; font-weight: 530; gap: 2px }
 .entry :is(.head, .aux, footer) :is(a,button):hover { color: var(--volt) }
 @media (prefers-reduced-motion: no-preference) {
   .action svg { transition: transform .2s ease }

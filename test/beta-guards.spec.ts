@@ -53,3 +53,13 @@ test("reserved mailboxes and malformed public help links stay hidden", () => {
   }
   expect(publicMailbox({ FOOTLINK_SUPPORT_EMAIL: "ops@example.invalid", NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:1555.evil" })).toBeNull();
 });
+
+test("a dedicated support address is available independently of enrollment approval", () => {
+  const source = { FOOTLINK_SUPPORT_EMAIL: "help@sample-club.kr" };
+  expect(publicMailbox(source)).toBe(source.FOOTLINK_SUPPORT_EMAIL);
+  expect(publicPolicy(source)).toBeNull();
+  expect(incompletePolicy(source)).toEqual([
+    "FOOTLINK_PRIVACY_OWNER", "FOOTLINK_PRIVACY_RETENTION",
+    "FOOTLINK_PRIVACY_PROCESSORS", "FOOTLINK_PRIVACY_TRANSFER",
+  ]);
+});

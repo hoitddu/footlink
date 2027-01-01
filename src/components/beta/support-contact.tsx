@@ -4,10 +4,10 @@ export function SupportContact() {
   const email = publicMailbox(process.env);
   return (
     <div className="mt-3 min-w-0 rounded-xl bg-[#eef3ff] p-4 text-sm leading-6 text-[#34466c]">
-      <strong className="block text-[#11254b]">로그인이나 신고가 어려운가요?</strong>
+      <strong className="block text-[#11254b]">풋링크 운영 문의</strong>
       {email ? (
         <p>
-          운영자에게 이메일로 문의하세요. 인증번호나 비밀번호는 보내지 마세요.
+          계정 복구, 신고, 개인정보 관련 문의를 받습니다. 인증번호나 비밀번호는 보내지 마세요.
           <a className="block min-h-11 py-2.5 font-bold text-[#1946cc] underline underline-offset-4 wrap-anywhere"
             href={`mailto:${email}`}>{email}</a>
         </p>

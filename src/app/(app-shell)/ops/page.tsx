@@ -97,7 +97,7 @@ export default async function OpsPage() {
         {!demo && <p className="mt-3 text-sm leading-6 text-[#d7dfef]">
           미사용 코드 {reserved}개 포함 · 잔여 {Math.max(0, control.seats - capacityUsed)}명
           {!policyReady && (
-            <span className="block text-[#ffdea0]">신규 초대 불가 · 개인정보 안내의 책임자, 문의처, 보관·파기, 위탁 및 국외 처리 설정을 확인하세요.</span>
+            <span className="block text-[#ffdea0]">신규 초대 불가 · 아래 초대 준비에서 아직 게시하지 않은 안내 항목을 확인하세요.</span>
           )}
         </p>}
       </section>
