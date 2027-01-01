@@ -88,7 +88,7 @@ export function JoinIntentSheet({
       <SheetContent>
         <div className="space-y-5">
           <div>
-            <SheetTitle className="text-[1.4rem] font-bold tracking-[-0.04em] text-[#112317]">
+            <SheetTitle className="text-[1.4rem] font-bold tracking-[-0.04em] text-[#101828]">
               참가 요청 보내기
             </SheetTitle>
             <SheetDescription className="mt-2 text-sm leading-6 text-muted">
@@ -96,15 +96,15 @@ export function JoinIntentSheet({
             </SheetDescription>
           </div>
 
-          <div className="rounded-[1.25rem] bg-[#f7f9f7] px-4 py-4">
-            <p className="text-sm font-semibold text-[#112317]">{match.title}</p>
+          <div className="rounded-[16px] bg-[#f4f6fa] px-4 py-4">
+            <p className="text-sm font-semibold text-[#101828]">{match.title}</p>
             <p className="mt-1 text-sm text-muted">
               남은 자리 {match.mode === "team" ? "1팀" : `${match.remaining_slots}명`}
             </p>
           </div>
 
           <div className="space-y-2">
-            <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">요청 인원</span>
+            <span className="text-sm font-bold text-muted">요청 인원</span>
             {countEditable ? (
               <div className="flex items-center gap-3">
                 <Button
@@ -115,7 +115,7 @@ export function JoinIntentSheet({
                 >
                   -
                 </Button>
-                <div className="flex-1 rounded-[1rem] bg-[#eef2ee] px-4 py-3 text-center text-lg font-bold text-[#112317]">
+                <div className="flex-1 rounded-[1rem] bg-[#edf1ff] px-4 py-3 text-center text-lg font-bold text-[#101828]">
                   {requestedCount}명
                 </div>
                 <Button
@@ -130,13 +130,13 @@ export function JoinIntentSheet({
               <Input
                 readOnly
                 value={match.mode === "team" ? "팀 1개" : `${requestedCount}명`}
-                className="bg-[#eef2ee] text-center font-bold text-[#112317]"
+                className="bg-[#edf1ff] text-center font-bold text-[#101828]"
               />
             )}
           </div>
 
           <label className="space-y-2">
-            <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">도착 가능 시간</span>
+            <span className="text-sm font-bold text-muted">도착 가능 시간</span>
             <Input
               type="time"
               value={arrivalTime}
@@ -145,7 +145,7 @@ export function JoinIntentSheet({
           </label>
 
           <label className="space-y-2">
-            <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">한줄 소개</span>
+            <span className="text-sm font-bold text-muted">한줄 소개</span>
             <Input
               value={intro}
               onChange={(event) => setIntro(event.target.value)}

@@ -1,0 +1,83 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getAppDataSource } from "@/lib/app-config";
+import { assertDatabaseId } from "@/lib/listing-validation";
+import { decisions, gates, reports, validEvidence } from "@/lib/beta-safety";
+import { createServerSupabaseClient, getServerAuthUser } from "@/lib/supabase/server";
+
+export type Result = { ok: boolean; message: string; code?: string };
+const bad = (message: string): Result => ({ ok: false, message });
+const success = (message: string): Result => ({ ok: true, message });
+const field = (data: FormData, name: string) => String(data.get(name) ?? "").trim();
+
+export async function safetyAction(_: Result, form: FormData): Promise<Result> {
+  const action = field(form, "action");
+  const kind = field(form, "kind");
+  const note = field(form, "note");
+  if (action === "report" && (!Object.hasOwn(reports, kind) || !validEvidence(note,500))) {
+    return bad("연락처나 링크 없이 내용을 2~500자로 적어 주세요.");
+  }
+  if (!["report","block","unblock"].includes(action)) return bad("작업을 다시 선택해 주세요.");
+  if (getAppDataSource() === "demo") return success("연습이 끝났어요. 실제 신고나 차단은 이루어지지 않아요.");
+  try {
+    const id = field(form, "target");
+    const match = field(form, "match");
+    assertDatabaseId(id);
+    if (action !== "unblock") assertDatabaseId(match);
+    if (!(await getServerAuthUser())) return bad("계정에서 로그인한 뒤 다시 시도해 주세요.");
+    const client = await createServerSupabaseClient();
+    const params = { p_match_id: match || null, p_target_id: id };
+    const { data, error } = action === "report"
+      ? await client.rpc("beta_case", { ...params, p_kind: kind, p_note: note })
+      : await client.rpc("beta_block", { ...params, p_block: action === "block" });
+    if (error?.message === "RATE_LIMIT_HOUR") return bad("요청이 너무 많아요. 한 시간 뒤 다시 시도해 주세요.");
+    if (error || !data) return bad("대상과 프로필을 확인해 주세요. 저장하지 못했어요.");
+    revalidatePath("/safety");
+    revalidatePath("/activity");
+    if (match) revalidatePath(`/match/${match}`);
+    revalidatePath("/home");
+    if (action === "report") return success("접수했어요. 처리 내역에서 답변을 확인하세요.");
+    return success(action === "block" ? "차단했어요. 기존 참가 취소는 내 활동에서 요청하세요." : "차단을 해제했어요.");
+  } catch {
+    return bad("요청을 처리하지 못했어요. 새로고침 후 다시 시도해 주세요.");
+  }
+}
+
+export async function opsAction(_: Result, form: FormData): Promise<Result> {
+  const op = field(form,"action");
+  const value = field(form,"value");
+  const text = field(form,"note");
+  if (getAppDataSource() !== "supabase" || !form.has("confirmed")) return bad("대상과 처리 내용을 확인해 주세요.");
+  try {
+    const client = await createServerSupabaseClient();
+    const { data: status, error: authError } = await client.rpc("beta_status");
+    if (authError || status?.operator !== true || status.suspended) return bad("운영자 권한을 확인해 주세요.");
+    let result;
+    if (Object.hasOwn(decisions,op)) {
+      assertDatabaseId(value);
+      if (!validEvidence(text,500)) return bad("개인정보를 제외한 답변을 2~500자로 입력하세요.");
+      result = await client.rpc("beta_moderate", { p_case:value, p_action:op, p_reply:text });
+    } else if (op === "approve") {
+      assertDatabaseId(value);
+      result = await client.rpc("cancel_match_request_confirmation",{ p_request_id:value, p_host_note:null });
+    } else {
+      if (!["check","pause","start","invite"].includes(op) ||
+          (op === "check" && (!Object.hasOwn(gates,value) || (text && !validEvidence(text,200)))) ||
+          (op === "start" && !["5","10","30"].includes(value))) return bad("처리할 항목과 근거를 확인하세요.");
+      result = await client.rpc("beta_control",{ p_action:op,p_value:value,p_evidence:text });
+    }
+    if (result.error) {
+      if (result.error.message === "GATE_INCOMPLETE") return bad("필수 확인 항목이나 미해결 중대 신고가 남아 있어요.");
+      if (result.error.message === "SUPPLY_INCOMPLETE") return bad("모집자 5명, 3일 이상에 걸친 경기 10건, 한 모집자 비중 40% 이하가 필요해요.");
+      if (result.error.message === "CAPACITY") return bad("발급 가능한 초대가 남아 있지 않아요.");
+      return bad("현재 상태에서는 처리할 수 없어요. 최신 상태를 확인하세요.");
+    }
+    revalidatePath("/ops");
+    revalidatePath("/home");
+    revalidatePath("/activity");
+    return op === "invite" ? { ok:true, code:result.data, message:"한 번만 보이는 7일용 초대 코드예요." } : success("처리를 기록했어요.");
+  } catch {
+    return bad("저장 결과를 확인하지 못했어요. 새로고침 후 확인하세요.");
+  }
+}

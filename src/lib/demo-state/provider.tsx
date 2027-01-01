@@ -6,6 +6,9 @@ import { DEMO_STORAGE_KEY, createDemoSeed, normalizeDemoState } from "@/lib/demo
 import {
   acceptParticipation as acceptParticipationState,
   cancelMatch as cancelMatchState,
+  requestCancellation as requestCancellationState,
+  cancelEntireMatch as cancelEntireMatchState,
+  sweepDemoLifecycle,
   cancelParticipationConfirmation as cancelParticipationConfirmationState,
   confirmParticipation as confirmParticipationState,
   createMatch as createMatchState,
@@ -19,7 +22,8 @@ import {
   markNotificationsRead as markNotificationsReadState,
   withdrawParticipation as withdrawParticipationState,
 } from "@/lib/demo-state/store";
-import type { DemoAppActions, DemoAppState, Match, ParticipationRequest, Profile } from "@/lib/types";
+import { nextLifecycleChange } from "@/lib/lifecycle";
+import type { DemoAppActions, DemoAppState, Profile } from "@/lib/types";
 
 type DemoAppContextValue = {
   state: DemoAppState;
@@ -44,6 +48,9 @@ export function DemoAppProvider({
   const initialStateRef = useRef<DemoAppState>(initialState ?? createDemoSeed());
   const initialStateJsonRef = useRef(serializeDemoState(initialStateRef.current));
   const [state, setState] = useState<DemoAppState>(() => initialStateRef.current);
+  // Actions return their new record synchronously. React can defer or replay state updaters,
+  // so compute each transition exactly once against the latest in-memory snapshot.
+  const latest = useRef(state);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
@@ -57,6 +64,7 @@ export function DemoAppProvider({
           const normalized = normalizeDemoState(parsed);
 
           if (serializeDemoState(normalized) !== initialStateJsonRef.current) {
+            latest.current = normalized;
             setState(normalized);
           }
         }
@@ -73,148 +81,114 @@ export function DemoAppProvider({
       return;
     }
 
-    window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
+    try {
+      window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Continue this demo in memory if the browser blocks local storage.
+    }
   }, [hydrated, state]);
 
+  useEffect(() => {
+    if (!hydrated) return;
+    function refresh() {
+      const next = sweepDemoLifecycle(latest.current, Date.now());
+      if (next !== latest.current) {
+        latest.current = next;
+        setState(next);
+      }
+    }
+    const next = nextLifecycleChange(state, Date.now());
+    const timer = window.setTimeout(refresh, 0);
+    const deadline = Number.isFinite(next)
+      ? window.setTimeout(refresh, Math.max(0, next - Date.now() + 1)) : null;
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      if (deadline !== null) window.clearTimeout(deadline);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [state, hydrated]);
+
   const actions = useMemo<DemoAppActions>(
-    () => ({
-      switchProfile(profileId) {
-        setState((current) => switchProfileState(current, profileId));
-      },
-      updateCurrentProfile(updates) {
-        setState((current) => updateCurrentProfileState(current, updates));
-      },
-      createMatch(input) {
-        let created: Match | undefined;
+    () => {
+      function commit(next: DemoAppState) {
+        latest.current = next;
+        setState(next);
+      }
 
-        setState((current) => {
-          const result = createMatchState(current, input);
-          created = result.match;
-          return result.state;
-        });
-
-        if (!created) {
-          throw new Error("매치를 생성하지 못했습니다.");
-        }
-
-        return created;
-      },
-      cancelMatch(matchId) {
-        let updated: Match | undefined;
-
-        setState((current) => {
-          const result = cancelMatchState(current, matchId);
-          updated = result.match;
-          return result.state;
-        });
-
-        if (!updated) {
-          throw new Error("모집을 마감하지 못했습니다.");
-        }
-
-        return updated;
-      },
-      submitParticipation(input) {
-        let created: ParticipationRequest | undefined;
-
-        setState((current) => {
-          const result = submitParticipationState(current, input);
-          created = result.request;
-          return result.state;
-        });
-
-        if (!created) {
-          throw new Error("참가 기록을 생성하지 못했습니다.");
-        }
-
-        return created;
-      },
-      acceptParticipation(requestId, hostNote) {
-        let updated: ParticipationRequest | undefined;
-
-        setState((current) => {
-          const result = acceptParticipationState(current, requestId, hostNote);
-          updated = result.request;
-          return result.state;
-        });
-
-        if (!updated) {
-          throw new Error("요청을 수락하지 못했습니다.");
-        }
-
-        return updated;
-      },
-      confirmParticipation(requestId, hostNote) {
-        let updated: ParticipationRequest | undefined;
-
-        setState((current) => {
-          const result = confirmParticipationState(current, requestId, hostNote);
-          updated = result.request;
-          return result.state;
-        });
-
-        if (!updated) {
-          throw new Error("요청을 최종 확정하지 못했습니다.");
-        }
-
-        return updated;
-      },
-      cancelParticipationConfirmation(requestId, hostNote) {
-        let updated: ParticipationRequest | undefined;
-
-        setState((current) => {
-          const result = cancelParticipationConfirmationState(current, requestId, hostNote);
-          updated = result.request;
-          return result.state;
-        });
-
-        if (!updated) {
-          throw new Error("최종 확정을 취소하지 못했습니다.");
-        }
-
-        return updated;
-      },
-      rejectParticipation(requestId, hostNote) {
-        let updated: ParticipationRequest | undefined;
-
-        setState((current) => {
-          const result = rejectParticipationState(current, requestId, hostNote);
-          updated = result.request;
-          return result.state;
-        });
-
-        if (!updated) {
-          throw new Error("요청을 거절하지 못했습니다.");
-        }
-
-        return updated;
-      },
-      withdrawParticipation(requestId) {
-        let updated: ParticipationRequest | undefined;
-
-        setState((current) => {
-          const result = withdrawParticipationState(current, requestId);
-          updated = result.request;
-          return result.state;
-        });
-
-        if (!updated) {
-          throw new Error("요청을 취소하지 못했습니다.");
-        }
-
-        return updated;
-      },
-      dismissParticipationRequest(requestId) {
-        setState((current) => dismissParticipationRequestState(current, requestId));
-      },
-      markNotificationsRead(notificationIds) {
-        setState((current) => markNotificationsReadState(current, notificationIds));
-      },
-      resetDemoState() {
-        window.localStorage.removeItem(DEMO_STORAGE_KEY);
-        setState(createResetState());
-      },
-    }),
+      return {
+        switchProfile(profileId) {
+          commit(switchProfileState(latest.current, profileId));
+        },
+        updateCurrentProfile(updates) {
+          commit(updateCurrentProfileState(latest.current, updates));
+        },
+        createMatch(input) {
+          const result = createMatchState(latest.current, input);
+          commit(result.state);
+          return result.match;
+        },
+        requestCancellation(requestId) {
+          const result = requestCancellationState(latest.current, requestId);
+          commit(result.state);
+          return result.request;
+        },
+        cancelEntireMatch(matchId) {
+          const result = cancelEntireMatchState(latest.current, matchId);
+          commit(result.state);
+          return result.match;
+        },
+        cancelMatch(matchId) {
+          const result = cancelMatchState(latest.current, matchId);
+          commit(result.state);
+          return result.match;
+        },
+        submitParticipation(input) {
+          const result = submitParticipationState(latest.current, input);
+          commit(result.state);
+          return result.request;
+        },
+        acceptParticipation(requestId, hostNote) {
+          const result = acceptParticipationState(latest.current, requestId, hostNote);
+          commit(result.state);
+          return result.request;
+        },
+        confirmParticipation(requestId, hostNote) {
+          const result = confirmParticipationState(latest.current, requestId, hostNote);
+          commit(result.state);
+          return result.request;
+        },
+        cancelParticipationConfirmation(requestId, hostNote) {
+          const result = cancelParticipationConfirmationState(latest.current, requestId, hostNote);
+          commit(result.state);
+          return result.request;
+        },
+        rejectParticipation(requestId, hostNote) {
+          const result = rejectParticipationState(latest.current, requestId, hostNote);
+          commit(result.state);
+          return result.request;
+        },
+        withdrawParticipation(requestId) {
+          const result = withdrawParticipationState(latest.current, requestId);
+          commit(result.state);
+          return result.request;
+        },
+        dismissParticipationRequest(requestId) {
+          commit(dismissParticipationRequestState(latest.current, requestId));
+        },
+        markNotificationsRead(notificationIds) {
+          commit(markNotificationsReadState(latest.current, notificationIds));
+        },
+        resetDemoState() {
+          try {
+            window.localStorage.removeItem(DEMO_STORAGE_KEY);
+          } catch {
+            // A reset still works in memory.
+          }
+          commit(createResetState());
+        },
+      };
+    },
     [],
   );
 

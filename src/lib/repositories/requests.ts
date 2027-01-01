@@ -1,4 +1,5 @@
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { withReleasedContacts } from "@/lib/supabase/released";
+import { createServerSupabaseClient, getServerAuthUser } from "@/lib/supabase/server";
 import { getCachedActivitySnapshotServer } from "@/lib/activity-snapshot-server-cache";
 import { mapMatchRequestRow, mapMatchRow } from "@/lib/supabase/mappers";
 import {
@@ -6,15 +7,15 @@ import {
   getCurrentProfileByAuthUserId,
   listProfilesByIdsWithSupabase,
 } from "@/lib/repositories/profiles";
-import { scheduleMatchLifecycleMaintenance } from "@/lib/repositories/lifecycle";
+import { ensureMatchLifecycleMaintenance, scheduleMatchLifecycleMaintenance } from "@/lib/repositories/lifecycle";
 import {
   createAppStateSnapshot,
   deriveNotificationsFromRequests,
-  getDerivedNotificationId,
 } from "@/lib/repositories/snapshots";
 import {
   MATCH_ACTIVITY_SELECT,
   MATCH_REQUEST_ACTIVITY_SELECT,
+  MATCH_REQUEST_NOTIFICATION_SELECT,
   NOTIFICATION_READ_SELECT,
   type ActivityMatchRequestRow,
   type ActivityMatchRow,
@@ -25,10 +26,6 @@ export type ActivitySnapshotTab = "requests" | "listings";
 
 function dedupeById<T extends { id: string }>(items: T[]) {
   return Array.from(new Map(items.map((item) => [item.id, item])).values());
-}
-
-function isNotificationReadStorageMissing(error: { code?: string; message?: string }) {
-  return error.code === "42P01" || error.message?.includes("notification_reads");
 }
 
 type SupabaseClient = Awaited<ReturnType<typeof createServerSupabaseClient>>;
@@ -64,7 +61,7 @@ async function listMyRequests(supabase: SupabaseClient, currentProfileId: string
     throw error;
   }
 
-  return (data ?? []).map(mapMatchRequestRow);
+  return withReleasedContacts(supabase, (data ?? []).map(mapMatchRequestRow));
 }
 
 async function listDismissedRequestIds(supabase: SupabaseClient, currentProfileId: string) {
@@ -121,9 +118,9 @@ async function listInboundRequestsByMatchIds(supabase: SupabaseClient, matchIds:
 async function listRequesterNotifications(supabase: SupabaseClient, currentProfileId: string) {
   const { data, error } = await supabase
     .from("match_requests")
-    .select(MATCH_REQUEST_ACTIVITY_SELECT)
+    .select(MATCH_REQUEST_NOTIFICATION_SELECT)
     .eq("requester_profile_id", currentProfileId)
-    .in("status", ["accepted", "confirmed", "rejected"])
+    .or("status.in.(accepted,confirmed,rejected,expired),and(status.eq.withdrawn,cancellation_requested_at.not.is.null)")
     .order("created_at", { ascending: false })
     .limit(20)
     .returns<ActivityMatchRequestRow[]>();
@@ -138,9 +135,9 @@ async function listRequesterNotifications(supabase: SupabaseClient, currentProfi
 async function listPendingHostNotifications(supabase: SupabaseClient, hostProfileId: string) {
   const { data, error } = await supabase
     .from("match_requests")
-    .select(MATCH_REQUEST_ACTIVITY_SELECT)
+    .select(MATCH_REQUEST_NOTIFICATION_SELECT)
     .eq("host_profile_id", hostProfileId)
-    .eq("status", "pending")
+    .or("status.eq.pending,and(status.eq.confirmed,cancellation_requested_at.not.is.null),and(status.eq.accepted,shared_at.lte."+new Date(Date.now() - 30 * 60000).toISOString()+")")
     .order("created_at", { ascending: false })
     .limit(20)
     .returns<ActivityMatchRequestRow[]>();
@@ -169,10 +166,6 @@ async function listNotificationReads(
     .returns<NotificationReadSelectRow[]>();
 
   if (error) {
-    if (isNotificationReadStorageMissing(error)) {
-      return [] satisfies NotificationReadSelectRow[];
-    }
-
     throw error;
   }
 
@@ -197,9 +190,7 @@ export async function getActivitySnapshot({
   force?: boolean;
 } = {}) {
   const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getServerAuthUser();
 
   if (!user) {
     return createAppStateSnapshot({ currentProfile: null });
@@ -289,6 +280,7 @@ export async function getNotificationsSnapshot() {
 
   const supabase = await createServerSupabaseClient();
 
+  await ensureMatchLifecycleMaintenance();
   const [hostedMatches, requesterNotifications, hostNotifications] = await Promise.all([
     listHostedMatches(supabase, currentProfile.id),
     listRequesterNotifications(supabase, currentProfile.id),
@@ -342,42 +334,20 @@ export async function getNotificationsSnapshot() {
 
   return createAppStateSnapshot({
     currentProfile,
-    profiles,
-    matches,
-    requests,
     notifications: notificationsWithReads,
   });
 }
 
 export async function getUnreadNotificationCount() {
-  const currentProfile = await getCurrentProfile();
-
-  if (!currentProfile) {
-    return 0;
-  }
-
-  const supabase = await createServerSupabaseClient();
-
-  const [requesterNotifications, hostNotifications] = await Promise.all([
-    listRequesterNotifications(supabase, currentProfile.id),
-    listPendingHostNotifications(supabase, currentProfile.id),
-  ]);
-
-  const notificationIds = dedupeById([...requesterNotifications, ...hostNotifications])
-    .map((request) => getDerivedNotificationId(currentProfile.id, request))
-    .filter((notificationId): notificationId is string => Boolean(notificationId));
-
-  const readRows = await listNotificationReads(supabase, currentProfile.id, notificationIds);
-
-  return notificationIds.length - readRows.length;
+  const { notifications } = await getNotificationsSnapshot();
+  return notifications.filter((notification) => !notification.read_at).length;
 }
 
 export async function markNotificationsRead(notificationIds: string[]) {
   const currentProfile = await getCurrentProfile();
 
-  if (!currentProfile || notificationIds.length === 0) {
-    return;
-  }
+  if (!notificationIds.length) return;
+  if (!currentProfile) throw new Error("AUTH_REQUIRED");
 
   const supabase = await createServerSupabaseClient();
   const readAt = new Date().toISOString();
@@ -393,10 +363,6 @@ export async function markNotificationsRead(notificationIds: string[]) {
     .upsert(rows, { onConflict: "profile_id,notification_id" });
 
   if (error) {
-    if (isNotificationReadStorageMissing(error)) {
-      return;
-    }
-
     throw error;
   }
 }

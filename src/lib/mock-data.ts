@@ -1,4 +1,5 @@
 import { REGION_OPTIONS, SKILL_LEVELS } from "@/lib/constants";
+import { kstStartOfDay, KST_DAY_MS } from "@/lib/kst";
 import type {
   Match,
   ParticipationRequest,
@@ -26,6 +27,13 @@ function minutesAgo(baseDate: Date, minutes: number) {
 function match(values: Omit<Match, "status"> & { status?: Match["status"] }): Match {
   return {
     status: "open",
+    ...(values.listing_type === "mercenary" ? {
+      setting: values.title.includes("실내") ? "indoor" as const : "outdoor" as const,
+      venue_confirmed: true,
+      venue_rules: "참가비에 대관료가 포함돼요. 개인 운동화와 물을 챙겨 주세요.",
+      settlement: "onsite" as const,
+      cancel_policy: "경기가 취소되면 전액 환불해요. 개인 사정으로 빠질 때는 모집자에게 알려 주세요.",
+    } : {}),
     ...values,
     sport_type: values.sport_type ?? "futsal",
     futsal_format:
@@ -94,6 +102,15 @@ export const profiles: Profile[] = [
 
 export function createMatches(referenceNow?: number): Match[] {
   const baseDate = createBaseDate(referenceNow);
+
+  const kickoff = (day: number, hour: number, minutes = 0) =>
+    hoursFrom(new Date(kstStartOfDay(baseDate.getTime()) + day * KST_DAY_MS), hour, minutes);
+  const practice = {
+    mode: "solo", listing_type: "mercenary", region_slug: "suwon",
+    total_slots: 3, remaining_slots: 3, min_group_size: 1, max_group_size: 1,
+    duration_minutes: 120, contact_type: "openchat", contact_link: "https://open.kakao.com/o/example6",
+    creator_profile_id: "profile-dohyun",
+  } as const;
 
   return [
     match({
@@ -264,6 +281,32 @@ export function createMatches(referenceNow?: number): Match[] {
       contact_type: "request_only",
       contact_link: "",
       note: "중급 팀 위주로 받고 있어요. 매너 좋고 일정 정확한 팀이면 좋겠습니다.",
+    }),
+    match({
+      ...practice,
+      id: "match-suwon-gwanggyo-night", title: "광교 호수 풋살파크",
+      address: "경기 수원시 영통구 광교호수로 57", lat: 37.278, lng: 127.064,
+      start_at: kickoff(1, 20), fee: 12000, skill_level: "high",
+      futsal_format: "6vs6", position_targets: ["attack", "defense"],
+      note: "빠른 템포로 뛰는 야간 경기예요. 흰색 상의를 준비해 주세요.",
+    }),
+    match({
+      ...practice,
+      id: "match-suwon-formation", title: "화서 실내 풋살장",
+      address: "경기 수원시 팔달구 수성로 100", lat: 37.283, lng: 126.989,
+      start_at: kickoff(2, 10, 30), fee: 0, skill_level: "beginner",
+      futsal_format: "4vs4", position_targets: [], duration_minutes: 90,
+      note: "처음인 분도 환영해요. 몸을 푼 뒤 팀을 나눠 가볍게 뛰어요.",
+      venue_rules: "무료 체험 경기예요. 바닥에 자국이 남지 않는 실내화를 준비해 주세요.",
+      cancel_policy: "참가비가 없어요. 못 오시면 미리 취소해 주세요.",
+    }),
+    match({
+      ...practice,
+      id: "match-suwon-west", title: "서수원 그린필드",
+      address: "경기 수원시 권선구 금곡로 205", lat: 37.2665, lng: 126.9569,
+      sport_type: "soccer", start_at: kickoff(4, 19, 30), fee: 15000, skill_level: "mid",
+      total_slots: 4, remaining_slots: 4, position_targets: ["defense"],
+      note: "인조잔디 구장이에요. 축구화와 정강이 보호대를 준비해 주세요.",
     }),
   ];
 }

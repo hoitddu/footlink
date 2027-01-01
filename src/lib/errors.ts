@@ -1,4 +1,12 @@
 const APP_ERROR_MESSAGES = {
+  REQUEST_EXPIRED: "연락 기한이 끝났어요. 내 활동을 새로 불러와 주세요.",
+  REQUEST_STATE_CHANGED: "신청 상태가 바뀌었어요. 내 활동에서 확인해 주세요.",
+  RATE_LIMIT_HOUR: "한 시간 동안 요청 가능한 횟수를 넘었어요. 한 시간 뒤 다시 시도하거나 도움을 요청하세요.",
+  INVITE_REQUIRED: "내 계정에서 초대와 성인 확인을 완료해 주세요.",
+  NOT_ELIGIBLE: "신청할 수 없는 경기예요. 내 계정과 차단 상태를 확인하세요.",
+  MATCH_ON_HOLD: "운영자가 확인 중인 경기예요.",
+  PRIVATE_TEXT: "공개 글에 연락처나 링크를 넣을 수 없어요.",
+  INVALID_LISTING: "구장 예약과 모집 조건을 다시 확인해 주세요.",
   AUTH_REQUIRED: "인증 세션이 준비되지 않았습니다. 새로고침 후 다시 시도해 주세요.",
   PROFILE_REQUIRED: "프로필을 먼저 저장해 주세요.",
   CONTACT_LINK_REQUIRED: "연락 정보를 입력해 주세요.",
@@ -75,4 +83,20 @@ export function getUserFacingErrorMessage(error: unknown, fallbackMessage: strin
 
 export function toUserFacingError(error: unknown, fallbackMessage: string) {
   return new Error(getUserFacingErrorMessage(error, fallbackMessage));
+}
+
+// Only a recognized code may cross the Server Action boundary on failure.
+// Unexpected database, auth and transport errors must not be serialized to the page.
+type ActionResult<T> = { ok: true; value: T } | { ok: false; code: AppErrorCode | null };
+export async function safeAction<T>(run: () => Promise<T>): Promise<ActionResult<T>> {
+  try {
+    return { ok: true, value: await run() };
+  } catch (error) {
+    return { ok: false, code: getAppErrorCode(error) };
+  }
+}
+
+export function unwrapAction<T>(result: ActionResult<T>): T {
+  if (!result.ok) throw new Error(result.code ?? "ACTION_FAILED");
+  return result.value;
 }

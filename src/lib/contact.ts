@@ -17,7 +17,16 @@ export const DIRECT_CONTACT_OPTIONS: Array<{
 ];
 
 export function normalizePhoneNumber(value: string) {
-  return value.replace(/\D/g, "").slice(0, 11);
+  if (typeof value !== "string") {
+    return "";
+  }
+
+  // Never turn an overlong or unrelated value into a different person's number.
+  const compact = value.trim().replace(/[- ().]/g, "");
+  if (/^\+8210\d{8}$/.test(compact)) {
+    return `0${compact.slice(3)}`;
+  }
+  return /^\d+$/.test(compact) ? compact : "";
 }
 
 export function formatPhoneNumber(value: string) {
@@ -39,11 +48,43 @@ export function formatPhoneNumber(value: string) {
 }
 
 export function normalizeContactValue(type: ContactType, value: string) {
-  if (type === "phone") {
-    return normalizePhoneNumber(value);
+  if (typeof value !== "string") {
+    return "";
   }
 
-  return value.trim();
+  if (type === "phone") {
+    const digits = normalizePhoneNumber(value);
+    return /^010\d{8}$/.test(digits) ? digits : "";
+  }
+
+  const trimmed = value.trim();
+  if (
+    type === "openchat" &&
+    trimmed.length <= 2048 &&
+    /^https:\/\/open\.kakao\.com\/o\/[A-Za-z0-9_-]+\/?(?:[?#][^\s\\]*)?$/.test(trimmed)
+  ) {
+    return trimmed;
+  }
+  return "";
+}
+
+export function getContactError(
+  type: ContactType,
+  value?: string | null,
+  required = true,
+): string | null {
+  if (type !== "phone" && type !== "openchat") {
+    return "휴대폰이나 카카오톡 오픈채팅 중 연락 방법을 선택해 주세요.";
+  }
+  if (value == null || (typeof value === "string" && !value.trim())) {
+    return required ? "연락 정보를 입력해 주세요." : null;
+  }
+  if (normalizeContactValue(type, value)) {
+    return null;
+  }
+  return type === "phone"
+    ? "010으로 시작하는 휴대폰 번호 11자리를 입력해 주세요."
+    : "https://open.kakao.com/o/로 시작하는 카카오톡 오픈채팅 링크를 입력해 주세요.";
 }
 
 export function resolveContactType(
@@ -54,17 +95,11 @@ export function resolveContactType(
     return type;
   }
 
-  const trimmedValue = value?.trim() ?? "";
-
-  if (!trimmedValue) {
-    return type;
-  }
-
-  if (/^https?:\/\//i.test(trimmedValue)) {
+  if (normalizeContactValue("openchat", value ?? "")) {
     return "openchat";
   }
 
-  if (normalizePhoneNumber(trimmedValue).length >= 9) {
+  if (normalizeContactValue("phone", value ?? "")) {
     return "phone";
   }
 
@@ -153,7 +188,7 @@ export function getContactFieldLabel(type: DirectContactType) {
 }
 
 export function getContactFieldPlaceholder(type: DirectContactType) {
-  return type === "phone" ? "01012345678" : "https://open.kakao.com/...";
+  return type === "phone" ? "01012345678" : "https://open.kakao.com/o/...";
 }
 
 export function getContactDescription(type: ContactType) {

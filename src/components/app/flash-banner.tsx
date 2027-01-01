@@ -55,7 +55,7 @@ const toneStyles: Record<
   { container: string; icon: React.ComponentType<{ className?: string }> }
 > = {
   success: {
-    container: "bg-[#112317] text-[#e0f0d8]",
+    container: "bg-[#101828] text-[#ffffff]",
     icon: Check,
   },
   warning: {

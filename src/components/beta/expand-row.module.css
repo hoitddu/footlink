@@ -1,0 +1,24 @@
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding-block: 12px;
+  font-size: 16px;
+  line-height: 1.45;
+  letter-spacing: -0.025em;
+  color: #101828;
+  font-weight: 750;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  list-style: none;
+}
+
+.row::-webkit-details-marker { display: none; }
+.row:hover { color: #244ff1; }
+.arrow {
+  flex: none;
+  margin-left: auto;
+  color: #556277;
+}
+details[open] > .row > .arrow { transform: rotate(180deg); }

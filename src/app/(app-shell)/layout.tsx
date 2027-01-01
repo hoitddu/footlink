@@ -16,10 +16,10 @@ export default async function AppShellLayout({
     return (
       <CurrentProfileProvider>
         <ActivitySnapshotPrefetch />
+        <BottomNav />
         <PullToRefreshShell>
           <MobileShell>{children}</MobileShell>
         </PullToRefreshShell>
-        <BottomNav />
       </CurrentProfileProvider>
     );
   }
@@ -29,10 +29,10 @@ export default async function AppShellLayout({
 
   return (
     <DemoAppProvider initialState={initialState}>
+      <BottomNav />
       <PullToRefreshShell>
         <MobileShell>{children}</MobileShell>
       </PullToRefreshShell>
-      <BottomNav />
     </DemoAppProvider>
   );
 }

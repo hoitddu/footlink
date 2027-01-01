@@ -2,6 +2,7 @@ import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
 import { getAgeBandLabel, getSkillLevelLabel, getSportLabel } from "@/lib/constants";
+import { kstDateId } from "@/lib/kst";
 import type { SkillLevel, SportType } from "@/lib/types";
 
 const KOREA_TIME_ZONE = "Asia/Seoul";
@@ -96,7 +97,8 @@ export function formatTimeRange(startAt: string, durationMinutes = 120) {
     hour12: false,
   });
 
-  return `${start} - ${end}`;
+  const nextDay = kstDateId(Date.parse(startAt)) !== kstDateId(getMatchEndDate(startAt, durationMinutes).getTime());
+  return `${start} – ${nextDay ? "다음 날 " : ""}${end}`;
 }
 
 export function formatDistance(distanceKm: number) {

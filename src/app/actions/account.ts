@@ -1,0 +1,51 @@
+"use server";
+
+import { ensureAnonymousSessionAction } from "@/app/actions/auth";
+import { getAppDataSource } from "@/lib/app-config";
+import {
+  caseParams, enrollmentParams, parseBetaStatus, prepareEnrollment, redeemEnrollment,
+  type AccountCaseKind, type EnrollmentInput,
+} from "@/lib/current-profile-beta";
+import { createServerSupabaseClient, getServerAuthUser } from "@/lib/supabase/server";
+
+export async function getEnrollmentAction() {
+  if (getAppDataSource() !== "supabase") throw new Error("LIVE_ONLY");
+  const user = await getServerAuthUser();
+  if (!user) return { ownerId: null, enrolled: false, suspended: false, operator: false };
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase.rpc("beta_status").abortSignal(AbortSignal.timeout(6000));
+  if (error) throw new Error("BETA_STATUS_UNAVAILABLE");
+  return { ownerId: user.id, ...parseBetaStatus(data) };
+}
+
+export async function prepareEnrollmentAction(expectedOwner: string | null, input: EnrollmentInput) {
+  if (getAppDataSource() !== "supabase" || !enrollmentParams(input)) return null;
+  const user = await getServerAuthUser();
+  return prepareEnrollment(expectedOwner, user?.id ?? null, ensureAnonymousSessionAction);
+}
+
+export async function enrollAction(expectedOwner: string, input: EnrollmentInput) {
+  if (getAppDataSource() !== "supabase") throw new Error("LIVE_ONLY");
+  // This is a separate action request. Only an already persisted session can redeem.
+  const user = await getServerAuthUser();
+  return redeemEnrollment(expectedOwner, user?.id ?? null, input, async (params) => {
+    const supabase = await createServerSupabaseClient();
+    const { data, error } = await supabase.rpc("beta_enroll", params);
+    if (error?.message === "RATE_LIMIT_HOUR") return "limited";
+    if (error) throw new Error("ENROLLMENT_UNAVAILABLE");
+    return data === true;
+  });
+}
+
+export async function requestAccountCaseAction(
+  ownerId: string, kind: AccountCaseKind, note: string, confirmed: boolean,
+) {
+  const params = caseParams(kind, note, confirmed);
+  if (getAppDataSource() !== "supabase" || !params) return null;
+  const user = await getServerAuthUser();
+  if (!user || user.id !== ownerId) return null;
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase.rpc("beta_case", params);
+  if (error || typeof data !== "string" || !data) return null;
+  return data;
+}

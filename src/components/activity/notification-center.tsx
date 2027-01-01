@@ -1,142 +1,114 @@
 "use client";
 
 import Link from "next/link";
-import { BellRing, CheckCheck, CircleX, ShieldCheck, UserPlus } from "lucide-react";
-
+import { AlarmClock, Bell, CalendarMinus, CheckCheck, ChevronRight, CircleX, MessageCircle, ShieldCheck, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getNotificationTone } from "@/lib/demo-state/selectors";
+import { kstDateId } from "@/lib/kst";
 import type { DemoNotification } from "@/lib/types";
+import { cn, formatTimeOnly } from "@/lib/utils";
 
-function formatCreatedAt(date: string) {
-  return new Intl.DateTimeFormat("ko-KR", {
-    month: "numeric",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(new Date(date));
+function activityHref(notification: DemoNotification) {
+  const forHost = ["host_request_received", "contact_reminder", "cancellation_requested"].includes(notification.kind);
+  const params = new URLSearchParams({ tab: forHost ? "listings" : "requests" });
+  const target = forHost ? notification.related_match_id : notification.related_request_id;
+  if (target) params.set("highlight", target);
+  return `/activity?${params}`;
 }
 
-function getNotificationIcon(notification: DemoNotification) {
-  if (notification.kind === "host_request_received") {
-    return UserPlus;
-  }
-
-  if (notification.kind === "request_rejected") {
-    return CircleX;
-  }
-
-  if (notification.kind === "request_confirmed") {
-    return ShieldCheck;
-  }
-
-  return BellRing;
-}
-
-function getNotificationIconTone(notification: DemoNotification) {
-  if (notification.kind === "host_request_received") {
-    return "bg-[#fff0d7] text-[#9a6111]";
-  }
-
-  if (notification.kind === "request_rejected") {
-    return "bg-[#f6f1f0] text-[#6b5852]";
-  }
-
-  return "bg-[#e4f6e8] text-[#1f7a38]";
-}
+const icons = {
+  host_request_received: UserPlus,
+  request_accepted: MessageCircle,
+  request_confirmed: ShieldCheck,
+  cancellation_requested: CalendarMinus,
+  cancellation_approved: CheckCheck,
+  contact_reminder: AlarmClock,
+  request_expired: AlarmClock,
+  request_rejected: CircleX,
+};
+const date = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "long",
+});
 
 export function NotificationCenter({
   notifications,
   unreadCount,
   onMarkAllRead,
   onMarkRead,
-  limit,
-  title = "알림",
-  description = "",
-  emptyMessage = "아직 알림이 없습니다.",
+  title,
 }: {
   notifications: DemoNotification[];
   unreadCount: number;
   onMarkAllRead?: () => void | Promise<void>;
   onMarkRead?: (notificationId: string) => void | Promise<void>;
-  limit?: number;
-  title?: string;
-  description?: string;
-  emptyMessage?: string;
+  title: string;
 }) {
-  const visibleNotifications = typeof limit === "number" ? notifications.slice(0, limit) : notifications;
+  const groups = new Map<string, DemoNotification[]>();
+  for (const notification of notifications) {
+    const timestamp = Date.parse(notification.created_at);
+    const id = Number.isFinite(timestamp) ? kstDateId(timestamp) : "";
+    const entries = groups.get(id);
+    if (entries) entries.push(notification);
+    else groups.set(id, [notification]);
+  }
 
   return (
-    <section className="surface-card rounded-[1.4rem] px-4 py-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">Notifications</p>
-          <h2 className="mt-1 text-[1.35rem] font-bold tracking-[-0.03em] text-[#112317]">{title}</h2>
-          {description ? <p className="mt-1 text-sm text-[#5f6c64]">{description}</p> : null}
-        </div>
-        {unreadCount > 0 && onMarkAllRead ? (
-          <Button
-            className="h-8 rounded-[0.9rem] px-3 text-[12px]"
-            size="sm"
-            type="button"
-            variant="secondary"
-            onClick={onMarkAllRead}
-          >
-            <CheckCheck className="mr-1 h-3.5 w-3.5" />
+    <section className="space-y-3">
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3">
+        <h2 className="text-[18px] font-extrabold tracking-tight text-[#101828]">{title}</h2>
+        {unreadCount > 0 && onMarkAllRead && (
+          <Button className="min-h-11 gap-1.5 px-1 text-[14px] text-[#2145c7]" size="sm"
+            type="button" variant="ghost" onClick={onMarkAllRead}>
+            <CheckCheck className="size-[17px]" aria-hidden="true" />
             모두 읽음
           </Button>
-        ) : null}
+        )}
       </div>
-
-      {visibleNotifications.length === 0 ? (
-        <div className="mt-3 rounded-[1rem] bg-[#f7f9f7] px-4 py-3 text-sm text-muted">{emptyMessage}</div>
-      ) : (
-        <div className="mt-3 space-y-2">
-          {visibleNotifications.map((notification) => {
-            const Icon = getNotificationIcon(notification);
-
-            return (
-              <Link
-                key={notification.id}
-                href={notification.href}
-                className="block rounded-[1rem] bg-[#f7f9f7] px-3.5 py-3 transition hover:bg-[#f1f5f1]"
-                onClick={() => {
-                  if (!notification.read_at) {
-                    void onMarkRead?.(notification.id);
-                  }
-                }}
-              >
-                <div className="flex items-start gap-2.5">
-                  <div
-                    className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${getNotificationIconTone(notification)}`}
-                  >
-                    <Icon className="h-4 w-4" />
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[15px] font-semibold leading-5 text-[#112317]">
-                          {notification.title}
-                        </p>
-                        <p className="mt-1 text-[13px] leading-5 text-[#415047]">{notification.body}</p>
+      {[...groups].map(([id, entries]) => (
+        <div key={id} className="grid min-w-0 items-start gap-2 min-[960px]:grid-cols-[176px_1fr]">
+          <h3 className="text-[13px] font-bold tabular-nums text-[#556277] min-[960px]:pt-5">
+            {id ? <time dateTime={id}>{date.format(new Date(entries[0].created_at))}</time> : "이전 알림"}
+          </h3>
+          <ul className="surface-card min-w-0 divide-y divide-[#e4e9f2] rounded-[18px]">
+            {entries.map((notification) => {
+              const Icon = Object.hasOwn(icons, notification.kind) ? icons[notification.kind] : Bell;
+              const read = Boolean(notification.read_at);
+              return (
+                <li key={notification.id}>
+                  <Link href={activityHref(notification)}
+                    className="group flex items-start gap-3 rounded-[18px] p-4 transition hover:bg-[#f8faff] sm:p-5"
+                    onClick={() => { if (!read) void onMarkRead?.(notification.id); }}>
+                    <span aria-hidden="true" className={cn(
+                      "grid size-[40px] shrink-0 place-items-center rounded-[13px]",
+                      read ? "bg-[#edf1f7] text-[#556277]" :
+                        notification.kind === "request_confirmed" ? "bg-[#c4fa35] text-[#101828]" : "bg-[#e9eeff] text-[#244ff1]",
+                    )}>
+                      <Icon size={20} />
+                    </span>
+                    <div className="min-w-0 flex-1 wrap-anywhere">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-medium text-[#556277]">
+                        {read ? <span>읽음</span> : (
+                          <span className="inline-flex items-center gap-1 font-bold text-[#244ff1]">
+                            <span className="size-[6px] rounded-full bg-current" />새 알림
+                          </span>
+                        )}
+                        {id && <time dateTime={notification.created_at} className="tabular-nums">{formatTimeOnly(notification.created_at)}</time>}
                       </div>
-                      <span
-                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${getNotificationTone(notification)}`}
-                      >
-                        {notification.read_at ? "읽음" : "새 알림"}
-                      </span>
+                      <p className={cn("mt-1 text-[16px] leading-6 tracking-tight", read ? "font-semibold text-[#45536a]" : "font-extrabold text-[#101828]")}>
+                        {notification.kind === "request_accepted" ? "모집자가 연락처를 공유했어요" : notification.title}
+                      </p>
+                      <p className="mt-1 text-[14px] leading-[1.55] text-[#556277]">
+                        {notification.body}
+                        {notification.kind === "request_accepted" && " 참가 확정 여부는 내 활동에서 확인하세요."}
+                      </p>
                     </div>
-                    <p className="mt-1.5 text-[11px] font-medium text-muted">
-                      {formatCreatedAt(notification.created_at)}
-                    </p>
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
+                    <ChevronRight className="size-[17px] shrink-0 self-center text-[#66758d] group-hover:text-[#244ff1]" aria-hidden="true" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         </div>
-      )}
+      ))}
     </section>
   );
 }

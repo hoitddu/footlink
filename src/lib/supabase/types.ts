@@ -37,6 +37,11 @@ export interface MatchRow {
   listing_type: ListingType;
   sport_type: SportType | null;
   futsal_format: FutsalFormatOption | null;
+  venue_confirmed?: boolean;
+  setting?: "indoor" | "outdoor";
+  cancel_policy?: string;
+  settlement?: "onsite" | "advance";
+  venue_rules?: string;
   position_targets: MatchPosition[] | null;
   title: string;
   region_slug: RegionSlug;
@@ -64,6 +69,8 @@ export interface MatchRequestRow {
   match_id: string;
   requester_profile_id: string;
   host_profile_id: string;
+  shared_at?: string | null;
+  cancellation_requested_at?: string | null;
   requested_count: number;
   message: string | null;
   entry_channel: ContactType;

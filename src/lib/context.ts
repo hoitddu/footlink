@@ -1,4 +1,5 @@
-import { REGION_OPTIONS, getRegionLabel } from "@/lib/constants";
+import { REGION_OPTIONS, SKILL_LEVELS, getRegionLabel } from "@/lib/constants";
+import { normalizeKstDate } from "@/lib/kst";
 import type { FeedContext, FeedSort, FeedSportFilter, FeedTimeWindow } from "@/lib/types";
 
 function parseNumber(value?: string) {
@@ -27,7 +28,7 @@ function normalizeSport(value?: string): FeedSportFilter {
     return value;
   }
 
-  return "futsal";
+  return "all";
 }
 
 function normalizeSort(value?: string): FeedSort {
@@ -49,16 +50,19 @@ function normalizeSort(value?: string): FeedSort {
 }
 
 export function parseFeedContext(searchParams: Record<string, string | undefined>) {
-  const regionSlug = searchParams.region ?? "suwon";
+  const regionSlug = REGION_OPTIONS[0].slug;
   const regionLabel = getRegionLabel(regionSlug);
   const lat = parseNumber(searchParams.lat);
   const lng = parseNumber(searchParams.lng);
+  const selectedDateFrom = normalizeKstDate(searchParams.dateFrom) ?? normalizeKstDate(searchParams.date);
+  const dateTo = normalizeKstDate(searchParams.dateTo);
 
   const context: FeedContext = {
     sport: normalizeSport(searchParams.sport),
     window: normalizeWindow(searchParams.window),
     radiusKm: parseNumber(searchParams.radiusKm),
     onlyLastSpot: parseBoolean(searchParams.onlyLastSpot),
+    evening: parseBoolean(searchParams.evening),
     sort: normalizeSort(searchParams.sort),
     regionSlug,
     regionLabel,
@@ -66,10 +70,12 @@ export function parseFeedContext(searchParams: Record<string, string | undefined
     lng,
     mode: (searchParams.mode as FeedContext["mode"]) ?? "solo",
     groupSize: parseNumber(searchParams.groupSize) ?? 1,
-    skillLevel: searchParams.skill as FeedContext["skillLevel"],
-    selectedDateFrom: searchParams.dateFrom ?? searchParams.date,
-    selectedDateTo: searchParams.dateTo ?? searchParams.dateFrom ?? searchParams.date,
-    selectedDateLabel: searchParams.dateLabel,
+    skillLevel: SKILL_LEVELS.find(value => value === searchParams.skill),
+    setting: searchParams.setting === "indoor" || searchParams.setting === "outdoor" ? searchParams.setting : undefined,
+    maxFee: ([0, 10000, 15000] as const).find(value => String(value) === searchParams.maxFee),
+    selectedDateFrom,
+    selectedDateTo: selectedDateFrom && dateTo && dateTo >= selectedDateFrom ? dateTo : selectedDateFrom,
+    selectedDateLabel: selectedDateFrom ? searchParams.dateLabel : undefined,
   };
 
   if (!context.regionSlug) {
@@ -85,6 +91,13 @@ export function buildContextQuery(context: FeedContext) {
     sport: context.sport,
     sort: context.sort,
   });
+
+  if (context.window !== "all") params.set("window", context.window);
+  if (context.skillLevel) params.set("skill", context.skillLevel);
+  if (context.maxFee !== undefined) params.set("maxFee", String(context.maxFee));
+  if (context.setting) params.set("setting", context.setting);
+  if (context.onlyLastSpot) params.set("onlyLastSpot", "1");
+  if (context.evening) params.set("evening", "1");
 
   if (context.regionSlug) {
     params.set("region", context.regionSlug);

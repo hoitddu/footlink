@@ -5,14 +5,15 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import type { Profile } from "@/lib/types";
 import {
   fetchCurrentProfile,
-  getCachedCurrentProfile,
   primeCurrentProfile,
   subscribeCurrentProfile,
+  watchAccountChanges,
 } from "@/lib/current-profile-client";
 
 type CurrentProfileContextValue = {
   profile: Profile | null;
   ready: boolean;
+  failed: boolean;
   refresh: (options?: { force?: boolean }) => Promise<Profile | null>;
   setProfile: (profile: Profile | null) => void;
 };
@@ -20,6 +21,7 @@ type CurrentProfileContextValue = {
 const CurrentProfileContext = createContext<CurrentProfileContextValue>({
   profile: null,
   ready: false,
+  failed: false,
   refresh: async () => null,
   setProfile: () => {},
 });
@@ -31,17 +33,29 @@ export function CurrentProfileProvider({
   value?: Profile | null;
   children: ReactNode;
 }) {
-  const cachedProfile = value !== undefined ? value : getCachedCurrentProfile();
-  const [profile, setProfileState] = useState<Profile | null>(cachedProfile ?? null);
-  const [ready, setReady] = useState(value !== undefined || cachedProfile !== undefined);
+  const [profile, setProfileState] = useState<Profile | null>(value ?? null);
+  const [failed, setFailed] = useState(false);
+  const [ready, setReady] = useState(value !== undefined);
 
   useEffect(() => {
+    // Drop sensitive session caches written by older builds. Storage may be disabled.
+    try {
+      window.sessionStorage.removeItem("footlink.current-profile.v1");
+      window.sessionStorage.removeItem("footlink:activity-snapshot");
+    } catch {
+      // This application only caches these responses in memory.
+    }
     const unsubscribe = subscribeCurrentProfile((nextProfile) => {
       setProfileState(nextProfile);
+      setFailed(false);
       setReady(true);
     });
 
-    return unsubscribe;
+    const stopWatching = watchAccountChanges();
+    return () => {
+      unsubscribe();
+      stopWatching();
+    };
   }, []);
 
   useEffect(() => {
@@ -66,6 +80,7 @@ export function CurrentProfileProvider({
         }
 
         setProfileState(null);
+        setFailed(true);
         setReady(true);
       });
 
@@ -78,6 +93,7 @@ export function CurrentProfileProvider({
     () => ({
       profile,
       ready,
+      failed,
       refresh: async (options) => {
         const nextProfile = await fetchCurrentProfile({ force: options?.force });
         setProfileState(nextProfile);
@@ -90,7 +106,7 @@ export function CurrentProfileProvider({
         setReady(true);
       },
     }),
-    [profile, ready],
+    [profile, ready, failed],
   );
 
   return (

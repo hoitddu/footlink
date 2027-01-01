@@ -1,3 +1,4 @@
+import { RetryPanel } from "@/components/app/retry-panel";
 import { getAppDataSource } from "@/lib/app-config";
 import { FeedScreen } from "@/components/feed/feed-screen";
 import { parseFeedContext } from "@/lib/context";
@@ -16,7 +17,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const referenceNow = Date.now();
   const context = parseFeedContext(normalized);
   const isSupabase = getAppDataSource() === "supabase";
-  const source = isSupabase ? await getFeedDataSource(context) : undefined;
+  // A failed live query must never fall through to the demo provider or a false empty state.
+  const source = isSupabase ? await getFeedDataSource(context).catch((error: unknown) => {
+    const code = error && typeof error === "object" && "code" in error ? error.code : null;
+    console.error("[footlink] match feed unavailable", typeof code === "string" ? code : "unknown");
+    return null;
+  }) : undefined;
+
+  if (source === null) return <RetryPanel feed />;
 
   return (
     <FeedScreen

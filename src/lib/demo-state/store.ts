@@ -1,5 +1,6 @@
+import { contactWindow, projectLifecycle } from "@/lib/lifecycle";
 import { createDemoSeed } from "@/lib/demo-state/seed";
-import { getProfileContactValue, normalizeContactValue } from "@/lib/contact";
+import { normalizeContactValue } from "@/lib/contact";
 import { isPastKoreaDateTime } from "@/lib/utils";
 import type {
   AppNotification,
@@ -125,9 +126,21 @@ function closeOpenRequests(state: DemoAppState, matchId: string, keptRequestId: 
       return request;
     }
 
+    const match = state.matches.find((item) => item.id === matchId);
+    pushNotification(state, {
+      profile_id: request.requester_profile_id,
+      kind: "request_expired",
+      title: "참가 신청이 종료됐어요",
+      body: `${match?.title ?? "경기"} 모집이 끝나 자리가 확정되지 않았어요.`,
+      href: `/activity?tab=requests&highlight=${request.id}`,
+      related_match_id: matchId,
+      related_request_id: request.id,
+    });
     return {
       ...request,
       status: "expired",
+      accepted_contact_link: null,
+      shared_at: null,
       decided_at: now,
       updated_at: now,
       host_note: request.host_note ?? "정원이 모두 마감됐습니다.",
@@ -177,7 +190,7 @@ export function updateCurrentProfile(
     >
   >,
 ) {
-  const next = cloneState(state);
+  const next = cloneState(projectLifecycle(state, Date.now()));
   const currentProfile = getCurrentProfile(next);
 
   Object.assign(currentProfile, updates);
@@ -196,7 +209,7 @@ export function createMatch(state: DemoAppState, input: CreateMatchInput) {
     throw new Error("연락 정보를 입력해 주세요.");
   }
 
-  const next = cloneState(state);
+  const next = cloneState(projectLifecycle(state, Date.now()));
   const currentProfile = getCurrentProfile(next);
   const createdAt = new Date().toISOString();
   const createdMatch: Match = {
@@ -215,7 +228,7 @@ export function createMatch(state: DemoAppState, input: CreateMatchInput) {
 }
 
 export function cancelMatch(state: DemoAppState, matchId: string) {
-  const next = cloneState(state);
+  const next = cloneState(projectLifecycle(state, Date.now()));
   const currentProfile = getCurrentProfile(next);
   const match = getMatch(next, matchId);
 
@@ -223,7 +236,7 @@ export function cancelMatch(state: DemoAppState, matchId: string) {
     throw new Error("내가 만든 모집만 마감할 수 있습니다.");
   }
 
-  if (match.status === "cancelled") {
+  if (match.status !== "open") {
     throw new Error("이미 마감된 모집입니다.");
   }
 
@@ -260,7 +273,7 @@ export function cancelMatch(state: DemoAppState, matchId: string) {
 }
 
 export function submitParticipation(state: DemoAppState, input: SubmitParticipationInput) {
-  const next = cloneState(state);
+  const next = cloneState(projectLifecycle(state, Date.now()));
   const currentProfile = getCurrentProfile(next);
   const match = getMatch(next, input.matchId);
   const host = getProfile(next, match.creator_profile_id);
@@ -279,10 +292,10 @@ export function submitParticipation(state: DemoAppState, input: SubmitParticipat
     throw new Error("이미 진행 중인 참가 요청이 있습니다.");
   }
 
-  const requestedCount = Math.trunc(input.requestedCount);
+  const requestedCount = input.requestedCount;
   const allowed = getAllowedRequestCount(match);
 
-  if (!Number.isFinite(requestedCount) || requestedCount < allowed.min || requestedCount > allowed.max) {
+  if (!Number.isInteger(requestedCount) || requestedCount < allowed.min || requestedCount > allowed.max) {
     throw new Error("요청 가능한 인원 수가 아닙니다.");
   }
 
@@ -319,7 +332,7 @@ export function submitParticipation(state: DemoAppState, input: SubmitParticipat
 }
 
 export function acceptParticipation(state: DemoAppState, requestId: string, hostNote?: string) {
-  const next = cloneState(state);
+  const next = cloneState(projectLifecycle(state, Date.now()));
   const currentProfile = getCurrentProfile(next);
   const request = getRequest(next, requestId);
 
@@ -332,18 +345,8 @@ export function acceptParticipation(state: DemoAppState, requestId: string, host
   }
 
   const match = getMatch(next, request.match_id);
-  const host = getProfile(next, request.host_profile_id);
   const requester = getProfile(next, request.requester_profile_id);
-
-  let acceptedContactValue = normalizeContactValue(match.contact_type, match.contact_link);
-
-  if (!acceptedContactValue) {
-    acceptedContactValue = normalizeContactValue(
-      match.contact_type,
-      getProfileContactValue(host, match.contact_type === "phone" ? "phone" : "openchat"),
-    );
-  }
-
+  const acceptedContactValue = normalizeContactValue(match.contact_type, match.contact_link);
   if (!acceptedContactValue) {
     throw new Error("CONTACT_LINK_REQUIRED");
   }
@@ -361,6 +364,7 @@ export function acceptParticipation(state: DemoAppState, requestId: string, host
   request.updated_at = request.decided_at;
   request.host_note = hostNote?.trim() || request.host_note;
   request.accepted_contact_link = acceptedContactValue;
+  request.shared_at = request.decided_at;
 
   pushNotification(next, {
     profile_id: requester.id,
@@ -376,7 +380,7 @@ export function acceptParticipation(state: DemoAppState, requestId: string, host
 }
 
 export function confirmParticipation(state: DemoAppState, requestId: string, hostNote?: string) {
-  const next = cloneState(state);
+  const next = cloneState(projectLifecycle(state, Date.now()));
   const currentProfile = getCurrentProfile(next);
   const request = getRequest(next, requestId);
 
@@ -427,40 +431,104 @@ export function confirmParticipation(state: DemoAppState, requestId: string, hos
   return { state: next, request };
 }
 
-export function cancelParticipationConfirmation(
-  state: DemoAppState,
-  requestId: string,
-  hostNote?: string,
-) {
-  const next = cloneState(state);
-  const currentProfile = getCurrentProfile(next);
+export function requestCancellation(state: DemoAppState, requestId: string) {
+  const next = cloneState(projectLifecycle(state, Date.now()));
   const request = getRequest(next, requestId);
-
-  if (request.host_profile_id !== currentProfile.id) {
-    throw new Error("호스트만 확정을 취소할 수 있습니다.");
-  }
-
-  if (request.status !== "confirmed") {
-    throw new Error("확정을 취소할 수 없는 요청 상태입니다.");
-  }
-
-  const now = new Date().toISOString();
   const match = getMatch(next, request.match_id);
-
-  request.status = "accepted";
-  request.decided_at = now;
-  request.updated_at = now;
-  request.host_note = hostNote?.trim() || request.host_note;
-
-  match.remaining_slots = Math.min(match.total_slots, match.remaining_slots + request.requested_count);
-  match.status = "open";
-  match.updated_at = now;
-
+  if (request.requester_profile_id !== next.currentProfileId || request.status !== "confirmed" ||
+      !["open", "matched"].includes(match.status)) {
+    throw new Error("경기 시작 전 본인이 확정한 자리만 취소 요청할 수 있어요.");
+  }
+  if (request.cancellation_requested_at) return { state: next, request };
+  request.cancellation_requested_at = new Date().toISOString();
+  request.updated_at = request.cancellation_requested_at;
+  pushNotification(next, {
+    profile_id: request.host_profile_id, kind: "cancellation_requested", title: "참가 취소 요청이 있어요",
+    body: `${match.title} 참가자가 취소를 요청했어요.`,
+    href: `/activity?tab=listings&highlight=${match.id}`, related_match_id: match.id, related_request_id: request.id,
+  });
   return { state: next, request };
 }
 
+export function cancelParticipationConfirmation(state: DemoAppState, requestId: string, hostNote?: string) {
+  const next = cloneState(projectLifecycle(state, Date.now()));
+  const request = getRequest(next, requestId);
+  const match = getMatch(next, request.match_id);
+  if (request.host_profile_id !== next.currentProfileId || match.creator_profile_id !== next.currentProfileId ||
+      request.status !== "confirmed" || !request.cancellation_requested_at ||
+      !["open", "matched"].includes(match.status) ||
+      match.remaining_slots + request.requested_count > match.total_slots) {
+    throw new Error("취소 요청과 현재 경기 상태를 확인해 주세요.");
+  }
+  const now = new Date().toISOString();
+  request.status = "withdrawn";
+  request.decided_at = now;
+  request.updated_at = now;
+  request.host_note = hostNote?.trim() || "참가 취소가 승인됐어요.";
+  request.accepted_contact_link = null;
+  request.shared_at = null;
+  if (match.remaining_slots === 0) match.status = "open";
+  match.remaining_slots += request.requested_count;
+  match.updated_at = now;
+  pushNotification(next, {
+    profile_id: request.requester_profile_id, kind: "cancellation_approved", title: "참가 취소 승인",
+    body: `${match.title} 참가가 취소됐어요.`, href: `/activity?tab=requests&highlight=${request.id}`,
+    related_match_id: match.id, related_request_id: request.id,
+  });
+  return { state: next, request };
+}
+
+export function cancelEntireMatch(state: DemoAppState, matchId: string) {
+  const next = cloneState(projectLifecycle(state, Date.now()));
+  const match = getMatch(next, matchId);
+  if (match.creator_profile_id !== next.currentProfileId || !["open", "matched"].includes(match.status)) {
+    throw new Error("경기 시작 전 모집자만 경기를 취소할 수 있어요.");
+  }
+  match.status = "cancelled";
+  match.updated_at = new Date().toISOString();
+  for (const row of next.participationRequests) {
+    if (row.match_id !== matchId || !["pending", "accepted", "confirmed"].includes(row.status)) continue;
+    row.status = "expired";
+    row.accepted_contact_link = null;
+    row.shared_at = null;
+    row.decided_at = match.updated_at;
+    row.updated_at = match.updated_at;
+    row.host_note = "모집자가 경기 전체를 취소했습니다.";
+    pushNotification(next, {
+      profile_id: row.requester_profile_id, kind: "request_expired", title: "경기 취소",
+      body: `${match.title} 경기가 취소됐어요.`, href: `/activity?tab=requests&highlight=${row.id}`,
+      related_match_id: match.id, related_request_id: row.id,
+    });
+  }
+  return { state: next, match };
+}
+
+export function sweepDemoLifecycle(state: DemoAppState, now: number) {
+  const next = projectLifecycle(state, now);
+  let result = next;
+  function notify(row: ParticipationRequest, reminder: boolean) {
+    const kind = reminder ? "contact_reminder" : "request_expired";
+    if (result.notifications.some((n) => n.kind === kind && n.related_request_id === row.id)) return;
+    if (result === state) result = { ...state };
+    pushNotification(result, {
+      profile_id: reminder ? row.host_profile_id : row.requester_profile_id,
+      kind, title: reminder ? "연락 후 자리 확정 확인" : "신청 종료",
+      body: reminder ? "연락처 공유 후 30분이 지났어요. 자리 확정 여부를 확인해 주세요." : row.host_note ?? "신청이 종료됐어요.",
+      href: reminder ? `/activity?tab=listings&highlight=${row.match_id}` : `/activity?tab=requests&highlight=${row.id}`,
+      related_match_id: row.match_id, related_request_id: row.id,
+    });
+  }
+  for (const row of next.participationRequests) {
+    if (row.status === "expired") notify(row, false);
+    if (row.status !== "accepted") continue;
+    const match = next.matches.find((m) => m.id === row.match_id);
+    if (match && contactWindow(row, match).reminder <= now) notify(row, true);
+  }
+  return result;
+}
+
 export function rejectParticipation(state: DemoAppState, requestId: string, hostNote?: string) {
-  const next = cloneState(state);
+  const next = cloneState(projectLifecycle(state, Date.now()));
   const currentProfile = getCurrentProfile(next);
   const request = getRequest(next, requestId);
 
@@ -477,6 +545,8 @@ export function rejectParticipation(state: DemoAppState, requestId: string, host
   const now = new Date().toISOString();
 
   request.status = "rejected";
+  request.accepted_contact_link = null;
+  request.shared_at = null;
   request.decided_at = now;
   request.updated_at = now;
   request.host_note = hostNote?.trim() || request.host_note;
@@ -495,7 +565,7 @@ export function rejectParticipation(state: DemoAppState, requestId: string, host
 }
 
 export function withdrawParticipation(state: DemoAppState, requestId: string) {
-  const next = cloneState(state);
+  const next = cloneState(projectLifecycle(state, Date.now()));
   const currentProfile = getCurrentProfile(next);
   const request = getRequest(next, requestId);
 
@@ -503,7 +573,7 @@ export function withdrawParticipation(state: DemoAppState, requestId: string) {
     throw new Error("요청자만 참가 요청을 취소할 수 있습니다.");
   }
 
-  if (request.status !== "pending") {
+  if (!["pending", "accepted"].includes(request.status)) {
     throw new Error("취소할 수 없는 요청 상태입니다.");
   }
 
@@ -511,12 +581,14 @@ export function withdrawParticipation(state: DemoAppState, requestId: string) {
   request.status = "withdrawn";
   request.decided_at = now;
   request.updated_at = now;
+  request.shared_at = null;
+  request.accepted_contact_link = null;
 
   return { state: next, request };
 }
 
 export function dismissParticipationRequest(state: DemoAppState, requestId: string) {
-  const next = cloneState(state);
+  const next = cloneState(projectLifecycle(state, Date.now()));
   const currentProfile = getCurrentProfile(next);
   const request = getRequest(next, requestId);
 
@@ -538,7 +610,7 @@ export function dismissParticipationRequest(state: DemoAppState, requestId: stri
 }
 
 export function markNotificationsRead(state: DemoAppState, notificationIds?: string[]) {
-  const next = cloneState(state);
+  const next = cloneState(projectLifecycle(state, Date.now()));
   const now = new Date().toISOString();
   const ids = notificationIds ? new Set(notificationIds) : null;
 

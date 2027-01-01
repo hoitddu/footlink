@@ -15,6 +15,10 @@ function isFresh(entry: SnapshotCacheEntry | undefined) {
 }
 
 export function primeActivitySnapshotServerCache(profileId: string, snapshot: DemoAppState) {
+  if (snapshot.participationRequests.some((request) => request.contact_released || request.accepted_contact_link)) {
+    snapshotCache.delete(profileId);
+    return snapshot;
+  }
   snapshotCache.set(profileId, {
     snapshot,
     cachedAt: Date.now(),
@@ -48,10 +52,11 @@ export async function getCachedActivitySnapshotServer(
     return pending;
   }
 
-  const promise = load()
-    .then((snapshot) => primeActivitySnapshotServerCache(profileId, snapshot))
+  const promise: Promise<DemoAppState> = load()
+    .then((snapshot) => inFlightSnapshots.get(profileId) === promise
+      ? primeActivitySnapshotServerCache(profileId, snapshot) : snapshot)
     .finally(() => {
-      inFlightSnapshots.delete(profileId);
+      if (inFlightSnapshots.get(profileId) === promise) inFlightSnapshots.delete(profileId);
     });
 
   inFlightSnapshots.set(profileId, promise);

@@ -1,11 +1,11 @@
 "use server";
 
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidatePath } from "next/cache";
 
 import { invalidateActivitySnapshotServerCache } from "@/lib/activity-snapshot-server-cache";
-import { createAppError, isAppError, toUserFacingError } from "@/lib/errors";
-import { FEED_ROWS_CACHE_TAG } from "@/lib/repositories/matches";
+import { safeAction, createAppError, isAppError, toUserFacingError } from "@/lib/errors";
 import { normalizeContactValue } from "@/lib/contact";
+import { assertDatabaseId, validateListing, validateVenueTerms } from "@/lib/listing-validation";
 import { requireCurrentProfile } from "@/lib/repositories/profiles";
 import { mapMatchRow } from "@/lib/supabase/mappers";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -14,126 +14,113 @@ import {
   type CreateMatchReturnRow,
 } from "@/lib/supabase/selects";
 import type { CreateMatchInput } from "@/lib/types";
-import { isPastKoreaDateTime } from "@/lib/utils";
 
 export async function createMatchAction(input: CreateMatchInput) {
-  try {
-    const currentProfile = await requireCurrentProfile();
+  return safeAction(async () => {
+    try {
+      const errorMessage = validateListing(input) ?? validateVenueTerms(input);
+      if (errorMessage) {
+        throw new Error(errorMessage);
+      }
 
-    if (isPastKoreaDateTime(input.start_at)) {
-      throw createAppError("MATCH_START_IN_PAST");
-    }
+      const currentProfile = await requireCurrentProfile();
+      const normalizedContactValue = normalizeContactValue(input.contact_type, input.contact_link);
+      const title = input.title.trim();
+      const address = input.address.trim();
+      const supabase = await createServerSupabaseClient();
+      const payload = {
+        title,
+        address,
+        lat: input.lat,
+        lng: input.lng,
+        region_slug: input.region_slug,
+        sport_type: input.sport_type,
+        futsal_format: input.futsal_format ?? null,
+        mode: input.mode,
+        listing_type: input.listing_type,
+        start_at: input.start_at,
+        duration_minutes: input.duration_minutes,
+        fee: input.fee,
+        total_slots: input.total_slots,
+        remaining_slots: input.remaining_slots,
+        min_group_size: input.min_group_size,
+        max_group_size: input.max_group_size,
+        skill_level: input.skill_level,
+        position_targets: input.position_targets,
+        contact_type: input.contact_type,
+        creator_profile_id: currentProfile.id,
+        contact_link: normalizedContactValue,
+        note: input.note.trim() || null,
+        status: "open" as const,
+        venue_confirmed: input.venue_confirmed,
+        setting: input.setting,
+        settlement: input.settlement,
+        venue_rules: input.venue_rules,
+        cancel_policy: input.cancel_policy,
+      };
 
-    const normalizedContactValue = normalizeContactValue(input.contact_type, input.contact_link);
+      const { data: id, error: publishError } = await supabase.rpc("beta_publish", { p_listing: payload });
+      if (publishError) throw publishError;
+      const { data, error } = await supabase
+        .from("matches")
+        .select(MATCH_CREATE_RETURN_SELECT)
+        .eq("id", id)
+        .single();
 
-    if (!normalizedContactValue) {
-      throw createAppError("CONTACT_LINK_REQUIRED");
-    }
+      if (error) {
+        throw error;
+      }
 
-    const supabase = await createServerSupabaseClient();
-    const now = new Date().toISOString();
-    const duplicateCutoff = new Date(Date.now() - 15_000).toISOString();
+      const match = mapMatchRow(data as unknown as CreateMatchReturnRow);
 
-    const { data: duplicateRows, error: duplicateLookupError } = await supabase
-      .from("matches")
-      .select(MATCH_CREATE_RETURN_SELECT)
-      .eq("creator_profile_id", currentProfile.id)
-      .eq("listing_type", input.listing_type)
-      .eq("sport_type", input.sport_type)
-      .eq("title", input.title)
-      .eq("address", input.address)
-      .eq("start_at", input.start_at)
-      .eq("duration_minutes", input.duration_minutes)
-      .eq("fee", input.fee)
-      .eq("total_slots", input.total_slots)
-      .eq("remaining_slots", input.remaining_slots)
-      .eq("contact_type", input.contact_type)
-      .eq("contact_link", normalizedContactValue)
-      .gte("created_at", duplicateCutoff)
-      .in("status", ["open", "matched"])
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .returns<CreateMatchReturnRow[]>();
-
-    if (duplicateLookupError) {
-      throw duplicateLookupError;
-    }
-
-    const duplicateRow = duplicateRows?.[0];
-
-    if (duplicateRow) {
       invalidateActivitySnapshotServerCache(currentProfile.id);
-      return mapMatchRow(duplicateRow);
+
+      revalidatePath("/home");
+      revalidatePath("/activity");
+      revalidatePath(`/match/${match.id}`);
+
+      return match;
+    } catch (error) {
+      if (isAppError(error)) {
+        throw error;
+      }
+
+      throw toUserFacingError(error, "매치를 올리지 못했습니다. 잠시 후 다시 시도해 주세요.");
     }
-
-    const payload = {
-      ...input,
-      creator_profile_id: currentProfile.id,
-      contact_link: normalizedContactValue,
-      note: input.note.trim() || null,
-      status: "open" as const,
-      created_at: now,
-      updated_at: now,
-    };
-
-    const { data, error } = await supabase
-      .from("matches")
-      .insert(payload)
-      .select(MATCH_CREATE_RETURN_SELECT)
-      .single();
-
-    if (error) {
-      throw error;
-    }
-
-    const match = mapMatchRow(data as unknown as CreateMatchReturnRow);
-
-    invalidateActivitySnapshotServerCache(currentProfile.id);
-
-    revalidateTag(FEED_ROWS_CACHE_TAG, "max");
-    revalidatePath("/home");
-    revalidatePath("/activity");
-    revalidatePath(`/match/${match.id}`);
-
-    return match;
-  } catch (error) {
-    if (isAppError(error)) {
-      throw error;
-    }
-
-    throw toUserFacingError(error, "매치를 올리지 못했습니다. 잠시 후 다시 시도해 주세요.");
-  }
+  });
 }
 
 export async function cancelMatchAction(matchId: string) {
-  try {
-    const currentProfile = await requireCurrentProfile();
-    const supabase = await createServerSupabaseClient();
-    const { error } = await supabase.rpc("cancel_host_match", {
-      p_match_id: matchId,
-    });
+  return safeAction(async () => {
+    try {
+      assertDatabaseId(matchId);
+      const currentProfile = await requireCurrentProfile();
+      const supabase = await createServerSupabaseClient();
+      const { error } = await supabase.rpc("cancel_host_match", {
+        p_match_id: matchId,
+      });
 
-    if (error) {
-      if (error.message === "MATCH_DELETE_HAS_ACCEPTED_REQUESTS") {
-        throw createAppError("MATCH_DELETE_HAS_ACCEPTED_REQUESTS");
+      if (error) {
+        if (error.message === "MATCH_DELETE_HAS_ACCEPTED_REQUESTS") {
+          throw createAppError("MATCH_DELETE_HAS_ACCEPTED_REQUESTS");
+        }
+
+        throw error;
       }
 
-      throw error;
+      invalidateActivitySnapshotServerCache(currentProfile.id);
+
+      revalidatePath("/home");
+      revalidatePath("/activity");
+      revalidatePath(`/match/${matchId}`);
+
+      return { id: matchId };
+    } catch (error) {
+      if (isAppError(error)) {
+        throw error;
+      }
+
+      throw toUserFacingError(error, "모집을 마감하지 못했습니다. 잠시 후 다시 시도해 주세요.");
     }
-
-    invalidateActivitySnapshotServerCache(currentProfile.id);
-
-    revalidateTag(FEED_ROWS_CACHE_TAG, "max");
-    revalidatePath("/home");
-    revalidatePath("/activity");
-    revalidatePath(`/match/${matchId}`);
-
-    return { id: matchId };
-  } catch (error) {
-    if (isAppError(error)) {
-      throw error;
-    }
-
-    throw toUserFacingError(error, "모집을 마감하지 못했습니다. 잠시 후 다시 시도해 주세요.");
-  }
+  });
 }

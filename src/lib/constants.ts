@@ -1,7 +1,7 @@
 import type { FeedSportFilter, FeedTimeWindow, MatchPosition, RegionOption, SkillLevel, SportType } from "@/lib/types";
 
 export const AGE_BANDS = [
-  { value: 10, label: "10대" },
+  { value: 19, label: "만 19세" },
   { value: 20, label: "20대" },
   { value: 30, label: "30대" },
   { value: 40, label: "40대" },
@@ -98,6 +98,7 @@ export function getMatchPositionLabel(position: MatchPosition) {
 }
 
 export function getAgeBandLabel(age: number) {
+  if (age === 19) return "만 19세";
   if (age >= 50) return "50대+";
   if (age >= 40) return "40대";
   if (age >= 30) return "30대";

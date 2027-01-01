@@ -1,17 +1,19 @@
-import { unstable_cache } from "next/cache";
+import { withReleasedContacts } from "@/lib/supabase/released";
+import { cache } from "react";
 
 import { REGION_OPTIONS } from "@/lib/constants";
+import { assertDatabaseId } from "@/lib/listing-validation";
 import { getFeedMatches } from "@/lib/feed";
+import { KST_DAY_MS, kstStartOfDay } from "@/lib/kst";
 import { scheduleMatchLifecycleMaintenance } from "@/lib/repositories/lifecycle";
 import { getCurrentProfile } from "@/lib/repositories/profiles";
 import { createAppStateSnapshot } from "@/lib/repositories/snapshots";
-import { createPublicServerSupabaseClient, createServerSupabaseClient } from "@/lib/supabase/server";
+import { createPublicServerSupabaseClient, createServerSupabaseClient, getServerAuthUser } from "@/lib/supabase/server";
 import { mapMatchRequestRow, mapMatchRow, mapProfileRow } from "@/lib/supabase/mappers";
 import {
   MATCH_DETAIL_SELECT,
   MATCH_FEED_SELECT,
   MATCH_REQUEST_PERSONALIZATION_SELECT,
-  PROFILE_DETAIL_SELECT,
   type ActivityMatchRequestRow,
   type DetailMatchRow,
   type DetailProfileRow,
@@ -19,62 +21,48 @@ import {
 } from "@/lib/supabase/selects";
 import type { FeedContext, FeedDataSource } from "@/lib/types";
 
-export const FEED_ROWS_CACHE_TAG = "feed-rows-v2";
+// Deduplicate within a render only. Cross-request stale responses can hide an outage or a held game.
+const FEED_TIMEOUT_MS = 5_000;
 
-function endOfDayKst(date: Date) {
-  return new Date(
-    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}T23:59:59+09:00`,
-  );
-}
-
-function addDays(date: Date, days: number) {
-  const next = new Date(date);
-  next.setDate(next.getDate() + days);
-  return next;
-}
-
-function serializeFeedContext(context: FeedContext) {
-  return JSON.stringify({
-    regionSlug: context.regionSlug ?? "suwon",
-  });
-}
-
-const getCachedFeedRows = unstable_cache(
-  async (serializedContext: string) => {
-    const context = JSON.parse(serializedContext) as Pick<FeedContext, "regionSlug">;
+const getCachedFeedRows = cache(
+  async (regionSlug: string, todayKst: number) => {
     const supabase = createPublicServerSupabaseClient();
-    const now = new Date();
-    const bounds = {
-      start: now.toISOString(),
-      end: endOfDayKst(addDays(now, 6)).toISOString(),
-    };
+    const endExclusive = new Date(todayKst + 7 * KST_DAY_MS);
 
-    const query = supabase
-      .from("matches")
-      .select(MATCH_FEED_SELECT)
-      .eq("status", "open")
-      .eq("listing_type", "mercenary")
-      .eq("region_slug", context.regionSlug ?? "suwon")
-      .gt("remaining_slots", 0)
-      .gte("start_at", bounds.start)
-      .lte("start_at", bounds.end)
-      .order("start_at", { ascending: true })
-      .limit(120);
-
-    const { data, error } = await query.returns<FeedMatchRow[]>();
-
-    if (error) {
-      throw error;
+    // Keyset pagination keeps simultaneous kickoff times and changing rows
+    // from shifting offset pages. The client ranks the complete seven-day pool.
+    const pageSize = 120;
+    const rows: FeedMatchRow[] = [];
+    const cutoff = new Date().toISOString();
+    const signal = AbortSignal.timeout(FEED_TIMEOUT_MS);
+    let cursor: string | undefined;
+    while (true) {
+      const query = supabase
+        .from("matches")
+        .select(MATCH_FEED_SELECT)
+        .eq("status", "open")
+        .eq("listing_type", "mercenary")
+        .eq("region_slug", regionSlug)
+        .gt("remaining_slots", 0)
+        .gt("start_at", cutoff)
+        .lt("start_at", endExclusive.toISOString())
+        .order("id", { ascending: true })
+        .limit(pageSize);
+      if (cursor) query.gt("id", cursor);
+      const { data, error } = await query.abortSignal(signal).returns<FeedMatchRow[]>();
+      if (error) throw error;
+      if (!data) throw new Error("FEED_PAGE_UNAVAILABLE");
+      rows.push(...data);
+      if (data.length < pageSize) return rows;
+      const last = data[data.length - 1].id;
+      if (!last || (cursor && last <= cursor)) throw new Error("FEED_CURSOR_INVALID");
+      cursor = last;
     }
-
-    return data ?? [];
   },
-  [FEED_ROWS_CACHE_TAG],
-  { revalidate: 20, tags: [FEED_ROWS_CACHE_TAG] },
 );
 
 async function getPublicMatchRow(matchId: string) {
-  const supabase = createPublicServerSupabaseClient();
+  const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase
     .from("matches")
     .select(MATCH_DETAIL_SELECT)
@@ -88,7 +76,7 @@ async function getPublicMatchRow(matchId: string) {
   return (data as unknown as DetailMatchRow | null) ?? null;
 }
 
-const getCachedPublicProfiles = unstable_cache(
+const getCachedPublicProfiles = cache(
   async (serializedIds: string) => {
     const profileIds = serializedIds.split(",").filter(Boolean);
 
@@ -98,26 +86,31 @@ const getCachedPublicProfiles = unstable_cache(
 
     const supabase = createPublicServerSupabaseClient();
     const { data, error } = await supabase
-      .from("profiles")
-      .select(PROFILE_DETAIL_SELECT)
-      .in("id", profileIds)
-      .returns<DetailProfileRow[]>();
+      .rpc("beta_profiles", { p_ids: profileIds });
 
     if (error) {
       throw error;
     }
 
-    return data ?? [];
+    return (data ?? []) as DetailProfileRow[];
   },
-  ["public-profiles-v2"],
-  { revalidate: 60 },
 );
 
 export async function getFeedDataSource(context: FeedContext): Promise<FeedDataSource> {
-  const data = await getCachedFeedRows(serializeFeedContext(context));
+  // The seven-day window changes at Korean midnight.
+  const [data, user] = await Promise.all([
+    getCachedFeedRows(context.regionSlug ?? "suwon", kstStartOfDay(Date.now())),
+    getServerAuthUser(),
+  ]);
+  const blocked = new Set<string>();
+  if (user) {
+    const { data: ids, error } = await (await createServerSupabaseClient()).rpc("beta_hidden_hosts");
+    if (error) throw error;
+    for (const id of ids ?? []) blocked.add(id);
+  }
 
   return {
-    matches: (data ?? []).map(mapMatchRow),
+    matches: (data ?? []).filter((m) => !blocked.has(m.creator_profile_id)).map(mapMatchRow),
     participationRequests: [],
     profiles: [],
     regions: REGION_OPTIONS,
@@ -144,6 +137,11 @@ export async function getMatchDetail(id: string) {
 }
 
 export async function getMatchDetailSnapshot(matchId: string) {
+  try {
+    assertDatabaseId(matchId);
+  } catch {
+    return null;
+  }
   // Housekeeping runs in the background; never block detail render.
   scheduleMatchLifecycleMaintenance();
 
@@ -186,5 +184,7 @@ async function getMatchPersonalization(matchId: string, currentProfileId: string
     throw error;
   }
 
-  return data ? mapMatchRequestRow(data as unknown as ActivityMatchRequestRow) : null;
+  if (!data) return null;
+  const [request] = await withReleasedContacts(supabase, [mapMatchRequestRow(data as unknown as ActivityMatchRequestRow)]);
+  return request;
 }

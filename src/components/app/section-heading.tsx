@@ -14,7 +14,7 @@ export function SectionHeading({
   return (
     <div className={cn("space-y-2", className)}>
       {eyebrow ? (
-        <p className="font-display text-[11px] font-bold uppercase tracking-[0.22em] text-[#5d6d62]">
+        <p className="font-display text-[11px] font-bold uppercase tracking-[0.22em] text-[#62708a]">
           {eyebrow}
         </p>
       ) : null}

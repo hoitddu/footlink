@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { LoaderCircle, Search, X } from "lucide-react";
+import { ArrowRight, Info, LoaderCircle, MapPin, Search } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { Button, ChoiceButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { isSuwonPlace } from "@/lib/listing-validation";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 
 export type PlaceSearchResult = {
   id: string;
@@ -118,15 +120,12 @@ export function KakaoPlacePicker({
   const infoWindowRef = useRef<KakaoInfoWindow | null>(null);
   const [placeQuery, setPlaceQuery] = useState(initialQuery);
   const [placeResults, setPlaceResults] = useState<PlaceSearchResult[]>([]);
-  const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
   const [isMapReady, setIsMapReady] = useState(false);
   const [isSearchingPlaces, setIsSearchingPlaces] = useState(false);
   const [placeSearchError, setPlaceSearchError] = useState("");
   const [manualEntryEnabled, setManualEntryEnabled] = useState(!KAKAO_MAP_KEY);
   const [manualPlaceName, setManualPlaceName] = useState(initialQuery);
   const [manualAddress, setManualAddress] = useState("");
-  const missingKakaoKeyError = !KAKAO_MAP_KEY ? "카카오 지도 키가 설정되지 않았습니다." : "";
-  const showMapCanvas = isMapReady || !manualEntryEnabled;
 
   useEffect(() => {
     if (!KAKAO_MAP_KEY) {
@@ -180,11 +179,11 @@ export function KakaoPlacePicker({
   }, [isMapReady, manualEntryEnabled]);
 
   useEffect(() => {
-    if (!isMapReady || !mapContainerRef.current || !window.kakao?.maps) {
+    if (manualEntryEnabled || !isMapReady || !mapContainerRef.current || !window.kakao?.maps) {
       return;
     }
 
-    if (!mapRef.current) {
+    try {
       const kakao = window.kakao;
       const center = new kakao.maps.LatLng(SUWON_CENTER.lat, SUWON_CENTER.lng);
 
@@ -194,8 +193,22 @@ export function KakaoPlacePicker({
       });
       placesRef.current = new kakao.maps.services.Places();
       infoWindowRef.current = new kakao.maps.InfoWindow({ zIndex: 3 });
+    } catch {
+      const timer = window.setTimeout(() => {
+        setManualEntryEnabled(true);
+        setIsMapReady(false);
+        setPlaceSearchError("지도를 열 수 없어요. 경기장을 직접 입력해 주세요.");
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
-  }, [isMapReady]);
+    return () => {
+      markersRef.current.forEach((marker) => marker.setMap(null));
+      markersRef.current = [];
+      mapRef.current = null;
+      placesRef.current = null;
+      infoWindowRef.current = null;
+    };
+  }, [isMapReady, manualEntryEnabled]);
 
   function clearMarkers() {
     markersRef.current.forEach((marker) => marker.setMap(null));
@@ -203,7 +216,10 @@ export function KakaoPlacePicker({
   }
 
   function handleSelectPlace(place: PlaceSearchResult) {
-    setSelectedPlaceId(place.id);
+    if (!isSuwonPlace(place)) {
+      setPlaceSearchError("수원시 경기장을 선택해 주세요. 직접 입력할 때는 주소를 수원시로 시작해 주세요.");
+      return;
+    }
     setPlaceResults([]);
     setPlaceSearchError("");
     onSelectPlace(place);
@@ -216,11 +232,6 @@ export function KakaoPlacePicker({
 
     if (!name || !address) {
       setPlaceSearchError("경기장 이름과 수원 주소를 모두 입력해 주세요.");
-      return;
-    }
-
-    if (!address.includes("수원")) {
-      setPlaceSearchError("수원 주소만 직접 입력할 수 있습니다.");
       return;
     }
 
@@ -256,9 +267,10 @@ export function KakaoPlacePicker({
       });
 
       kakao.maps.event.addListener(marker, "mouseover", () => {
-        infoWindowRef.current?.setContent(
-          `<div style="padding:6px 10px;font-size:12px;">${result.name}</div>`,
-        );
+        const label = document.createElement("div");
+        label.style.cssText = "padding:8px 12px;font-size:13px;color:#101828;font-weight:600;";
+        label.textContent = result.name;
+        infoWindowRef.current?.setContent(label.outerHTML);
         infoWindowRef.current?.open(map, marker);
       });
 
@@ -294,9 +306,11 @@ export function KakaoPlacePicker({
 
     const kakao = window.kakao;
 
-    placesRef.current.keywordSearch(
+    const searchService = placesRef.current;
+    searchService.keywordSearch(
       query,
       (data: KakaoPlace[], status: KakaoSearchStatus) => {
+        if (searchService !== placesRef.current) return;
         setIsSearchingPlaces(false);
 
         if (status !== kakao.maps.services.Status.OK) {
@@ -321,49 +335,50 @@ export function KakaoPlacePicker({
     );
   }
 
+  function switchMode(manual: boolean) {
+    setManualEntryEnabled(manual);
+    setPlaceSearchError("");
+    setPlaceResults([]);
+    setIsSearchingPlaces(false);
+  }
+
   return (
-    <div className="fixed inset-0 z-[80]">
-      <button
-        type="button"
-        aria-label="장소 검색 닫기"
-        className="absolute inset-0 bg-[#09110c]/56 backdrop-blur-[3px]"
-        onClick={() => onOpenChange(false)}
-      />
+    <Sheet open onOpenChange={onOpenChange}>
+      <SheetContent>
+        <SheetTitle className="flex items-center gap-2 text-[23px] font-extrabold tracking-tight">
+          <MapPin aria-hidden className="size-5 text-[#244ff1]" />장소 찾기
+        </SheetTitle>
+        <SheetDescription className="mt-1 text-sm leading-6 text-[#556277]">
+          {manualEntryEnabled
+            ? "경기장 이름과 수원시 주소를 입력해 주세요."
+            : "수원 지역 경기장 이름이나 주소로 검색하세요."}
+        </SheetDescription>
+        {KAKAO_MAP_KEY && (isMapReady || !manualEntryEnabled) && (
+          <div role="group" aria-label="경기장 입력 방법" className="mt-4 grid grid-cols-2 gap-2">
+            <ChoiceButton onClick={() => { if (manualEntryEnabled) switchMode(false); }} selected={!manualEntryEnabled} disabled={!isMapReady}>
+              지도로 찾기
+            </ChoiceButton>
+            <ChoiceButton onClick={() => { if (!manualEntryEnabled) switchMode(true); }} selected={manualEntryEnabled}>직접 입력</ChoiceButton>
+          </div>
+        )}
 
-      <div className="absolute inset-x-0 top-1/2 mx-auto w-full max-w-[430px] -translate-y-1/2 px-4">
-        <div className="surface-card max-h-[calc(100vh-2rem)] overflow-hidden rounded-[1.8rem]">
-          <div className="soft-scrollbar overflow-y-auto px-4 pb-4 pt-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="font-display text-[11px] font-bold uppercase tracking-[0.18em] text-muted">
-                  Kakao Map
-                </p>
-                <h2 className="mt-1 text-[1.35rem] font-bold tracking-[-0.04em] text-[#112317]">
-                  장소 찾기
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => onOpenChange(false)}
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-[#eef2ee] text-[#112317] transition active:scale-95"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
+        {!manualEntryEnabled ? (
+          <>
             <div className="mt-4 flex gap-2">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#66736a]" />
+              <div className="relative min-w-0 flex-1">
+                <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#556277]" />
                 <Input
                   value={placeQuery}
                   onChange={(event) => {
                     setPlaceQuery(event.target.value);
                     setManualPlaceName(event.target.value);
+                    setPlaceSearchError("");
                   }}
-                  className="pl-11"
+                  className="pl-9"
+                  aria-label="경기장 이름 또는 주소 검색"
                   placeholder="경기장 이름 또는 주소 검색"
                   onKeyDown={(event) => {
-                    if (event.key === "Enter") {
+                    if (event.key === "Enter" && !event.nativeEvent.isComposing && !isSearchingPlaces) {
                       event.preventDefault();
                       runPlaceSearch();
                     }
@@ -372,108 +387,80 @@ export function KakaoPlacePicker({
               </div>
               <Button
                 type="button"
-                className="shrink-0 rounded-[1rem] px-4"
+                className="shrink-0 rounded-xl px-4"
                 onClick={runPlaceSearch}
-                disabled={isSearchingPlaces || !placeQuery.trim() || !KAKAO_MAP_KEY || !isMapReady}
+                disabled={isSearchingPlaces || !placeQuery.trim() || !isMapReady}
               >
-                {isSearchingPlaces ? <LoaderCircle className="h-4 w-4 animate-spin" /> : "검색"}
+                {isSearchingPlaces ? (
+                  <><LoaderCircle className="h-4 w-4 animate-spin" /><span className="sr-only">검색 중</span></>
+                ) : "검색"}
               </Button>
             </div>
-
-            <div className="mt-2 flex items-center justify-between gap-3">
-              <p className="text-[11px] font-medium text-[#66736a]">
-                지도가 늦어지면 직접 입력으로 바로 계속할 수 있습니다.
-              </p>
-              {manualEntryEnabled ? (
-                isMapReady ? (
-                  <button
-                    type="button"
-                    onClick={() => setManualEntryEnabled(false)}
-                    className="shrink-0 text-[12px] font-bold text-[#112317]"
-                  >
-                    지도로 찾기
-                  </button>
-                ) : null
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setManualEntryEnabled(true)}
-                  className="shrink-0 text-[12px] font-bold text-[#112317]"
-                >
-                  직접 입력
-                </button>
-              )}
-            </div>
-
-            {showMapCanvas ? (
-              <div
-                ref={mapContainerRef}
-                className="mt-4 h-[15.5rem] rounded-[1.4rem] bg-[#dde6de]"
-              />
-            ) : (
-              <div className="mt-4 rounded-[1.2rem] bg-[#f4f7f3] px-4 py-3 text-sm font-medium text-[#526058]">
-                지도 연결을 기다리는 동안에도 장소를 직접 입력해 모집을 계속할 수 있습니다.
-              </div>
-            )}
-
-            {missingKakaoKeyError || placeSearchError ? (
-              <p className="mt-3 text-sm font-medium text-[#c3342b]">
-                {missingKakaoKeyError || placeSearchError}
-              </p>
+            <p className="my-2.5 text-[13px] text-[#556277]" role="status">
+              {isMapReady ? "검색어가 카카오맵에 전달돼요." : "지도를 불러오는 중이에요."}
+            </p>
+            {placeSearchError ? (
+              <p role="alert" className="mb-3 rounded-xl bg-[#fff1ec] px-3 py-2 text-sm font-semibold text-[#923415]">{placeSearchError}</p>
             ) : null}
-
-            {manualEntryEnabled ? (
-              <div className="mt-4 rounded-[1.2rem] bg-[#f4f7f3] p-4">
-                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6d786f]">
-                  Manual Entry
-                </p>
-                <div className="mt-3 space-y-3">
-                  <Input
-                    value={manualPlaceName}
-                    onChange={(event) => setManualPlaceName(event.target.value)}
-                    placeholder="경기장 이름"
-                  />
-                  <Input
-                    value={manualAddress}
-                    onChange={(event) => setManualAddress(event.target.value)}
-                    placeholder="수원시 영통구..."
-                  />
-                  <p className="text-xs leading-5 text-[#66736a]">
-                    지도 로드가 실패해도 수원 주소를 직접 입력하면 모집 등록을 계속할 수 있습니다.
-                  </p>
-                  <Button type="button" className="w-full" onClick={handleManualPlaceSubmit}>
-                    직접 입력한 장소 선택
-                  </Button>
-                </div>
-              </div>
-            ) : null}
-
-            <div className="mt-3 max-h-[13rem] space-y-2 overflow-y-auto pr-1 soft-scrollbar">
-              {placeResults.map((place) => {
-                const selected = selectedPlaceId === place.id;
-
-                return (
+            <div ref={mapContainerRef} className="isolate h-[min(30dvh,240px)] overflow-hidden rounded-xl border border-[#e1e6ef] bg-[#f4f6fa]" />
+            {placeResults.length > 0 ? (
+              <div className="mt-3 divide-y divide-[#e4e8f0]">
+                <p role="status" className="py-2 text-sm font-bold">{placeResults.length}곳을 찾았어요</p>
+                {placeResults.map((place) => (
                   <button
                     key={place.id}
                     type="button"
                     onClick={() => handleSelectPlace(place)}
-                    className={`flex w-full flex-col rounded-[1.1rem] px-4 py-3 text-left transition ${
-                      selected
-                        ? "bg-[#112317] text-white"
-                        : "bg-[#eef2ee] text-[#112317] hover:bg-[#e6ece5]"
-                    }`}
+                    className="flex w-full items-center gap-3 rounded-xl px-2 py-3.5 text-left hover:bg-[#f4f6fa]"
                   >
-                    <span className="text-sm font-bold">{place.name}</span>
-                    <span className={`mt-1 text-xs leading-5 ${selected ? "text-white/75" : "text-[#66736a]"}`}>
-                      {place.address}
+                    <MapPin className="size-4 shrink-0 text-[#244ff1]" aria-hidden />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-bold wrap-anywhere">{place.name}</span>
+                      <span className="mt-1 block text-sm leading-5 text-[#556277]">{place.address}</span>
                     </span>
+                    <ArrowRight aria-hidden className="size-4 shrink-0 text-[#556277]" />
                   </button>
-                );
-              })}
-            </div>
+                ))}
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <div className="mt-4 space-y-4">
+            <label className="block space-y-2">
+              <span className="block text-sm font-bold">경기장 이름</span>
+              <Input
+                value={manualPlaceName}
+                onChange={(event) => {
+                  setManualPlaceName(event.target.value);
+                  setPlaceSearchError("");
+                }}
+                placeholder="경기장 이름"
+              />
+            </label>
+            <label className="block space-y-2">
+              <span className="block text-sm font-bold">경기장 주소</span>
+              <Input
+                value={manualAddress}
+                onChange={(event) => {
+                  setManualAddress(event.target.value);
+                  setPlaceSearchError("");
+                }}
+                placeholder="수원시 영통구 도로명과 건물번호"
+              />
+            </label>
+            {placeSearchError ? (
+              <p role="alert" className="rounded-xl bg-[#fff1ec] px-3 py-2 text-sm font-semibold text-[#923415]">{placeSearchError}</p>
+            ) : null}
+            <p className="flex items-start gap-2 rounded-xl bg-[#f4f6fa] px-3 py-2.5 text-[13px] leading-5 text-[#556277]">
+              <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+              경기장 주소는 공개돼요. 직접 입력하면 정확한 거리는 표시되지 않아요.
+            </p>
+            <Button type="button" className="w-full" size="lg" onClick={handleManualPlaceSubmit}>
+              직접 입력한 장소 선택
+            </Button>
           </div>
-        </div>
-      </div>
-    </div>
+        )}
+      </SheetContent>
+    </Sheet>
   );
 }

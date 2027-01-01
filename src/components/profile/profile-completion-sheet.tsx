@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { saveProfile } from "@/components/profile/profile-save";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PlayerFields } from "@/components/profile/player-fields";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { AGE_BANDS, REGION_OPTIONS, SKILL_LEVELS, getSkillLevelLabel } from "@/lib/constants";
+import { REGION_OPTIONS } from "@/lib/constants";
 import { createAppError, getUserFacingErrorMessage } from "@/lib/errors";
+import { validateProfile } from "@/lib/listing-validation";
 import { isProfileComplete } from "@/lib/profiles";
-import type { EntryMode, Profile } from "@/lib/types";
+import type { EntryMode, Profile, UpdateProfileInput } from "@/lib/types";
 
 type ProfileCompletionSheetProps = {
   open: boolean;
@@ -25,8 +26,11 @@ type ProfileCompletionSheetProps = {
   onCompleted?: (profile: Profile) => void;
 };
 
-export function ProfileCompletionSheet({
-  open,
+export function ProfileCompletionSheet(props: ProfileCompletionSheetProps) {
+  return props.open ? <ProfileEditorSheet {...props} /> : null;
+}
+
+function ProfileEditorSheet({
   onOpenChange,
   profile,
   title = "참여 전에 기본 정보를 입력해 주세요",
@@ -44,34 +48,36 @@ export function ProfileCompletionSheet({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    setNickname(profile?.nickname ?? "");
-    setAgeBand(profile?.age ?? 20);
-    setSkillLevel(profile?.skill_level ?? "mid");
-    setError("");
-    setIsSaving(false);
-  }, [open, profile]);
+  const lock = useRef(false);
 
   async function handleSave() {
+    if (lock.current) return;
+    if (ageBand < 19) {
+      setError("만 19세 이상만 초대 베타에 참여할 수 있어요. 연령대를 확인해 주세요.");
+      return;
+    }
+    const draft: UpdateProfileInput = {
+      nickname: nickname.trim(),
+      age: ageBand,
+      preferred_mode: preferredMode ?? profile?.preferred_mode ?? "solo",
+      preferred_sport: profile?.preferred_sport,
+      preferred_regions: profile?.preferred_regions.length ? profile.preferred_regions : [regionLabel],
+      skill_level: skillLevel,
+      open_chat_link: profile?.open_chat_link ?? null,
+      phone_number: profile?.phone_number ?? null,
+      default_contact_type: profile?.default_contact_type ?? null,
+    };
+    const validationError = validateProfile(draft);
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+    lock.current = true;
     setError("");
     setIsSaving(true);
 
     try {
-      const savedProfile = await saveProfile({
-        nickname: nickname.trim() || profile?.nickname || "플레이어",
-        age: ageBand,
-        preferred_mode: preferredMode ?? profile?.preferred_mode ?? "solo",
-        preferred_sport: profile?.preferred_sport,
-        preferred_regions: profile?.preferred_regions.length ? profile.preferred_regions : [regionLabel],
-        skill_level: skillLevel,
-        open_chat_link: profile?.open_chat_link ?? null,
-        phone_number: profile?.phone_number ?? null,
-        default_contact_type: profile?.default_contact_type ?? null,
-      });
+      const savedProfile = await saveProfile(draft, profile?.id ?? null);
 
       if (!isProfileComplete(savedProfile)) {
         throw createAppError("PROFILE_SAVE_INCOMPLETE");
@@ -86,76 +92,44 @@ export function ProfileCompletionSheet({
     } catch (saveError) {
       setError(getUserFacingErrorMessage(saveError, "프로필을 저장하지 못했습니다."));
     } finally {
+      lock.current = false;
       setIsSaving(false);
     }
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open onOpenChange={(next) => { if (!lock.current) onOpenChange(next); }}>
       <SheetContent>
         <div className="space-y-5">
           <div className="space-y-2">
-            <SheetTitle className="text-[1.35rem] font-bold tracking-[-0.04em] text-[#112317]">
+            <SheetTitle className="text-[22px] font-extrabold tracking-tight text-[#101828] break-keep">
               {title}
             </SheetTitle>
-            <SheetDescription className="text-sm leading-6 text-[#66736a]">
+            <SheetDescription className="text-sm leading-6 text-[#556277]">
               {description}
             </SheetDescription>
           </div>
 
-          <div className="space-y-4">
-            <label className="space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">닉네임</span>
-              <Input
-                value={nickname}
-                onChange={(event) => setNickname(event.target.value)}
-                placeholder="앱에서 보일 이름"
-              />
-            </label>
-
-            <div className="space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">연령대</span>
-              <div className="grid grid-cols-3 gap-2">
-                {AGE_BANDS.map((band) => (
-                  <button
-                    key={band.value}
-                    type="button"
-                    onClick={() => setAgeBand(band.value)}
-                    className={`rounded-[1rem] px-3 py-3 text-sm font-bold transition ${
-                      ageBand === band.value ? "bg-[#112317] text-white" : "bg-[#eef2ee] text-foreground"
-                    }`}
-                  >
-                    {band.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">실력</span>
-              <div className="grid grid-cols-4 gap-2">
-                {SKILL_LEVELS.map((skill) => (
-                  <button
-                    key={skill}
-                    type="button"
-                    onClick={() => setSkillLevel(skill)}
-                    className={`rounded-[1rem] px-3 py-3 text-sm font-bold transition ${
-                      skillLevel === skill ? "bg-[#112317] text-white" : "bg-[#eef2ee] text-foreground"
-                    }`}
-                  >
-                    {getSkillLevelLabel(skill)}
-                  </button>
-                ))}
-              </div>
-            </div>
+          <div className="space-y-5" onChange={() => setError("")}>
+            <PlayerFields
+              nickname={nickname}
+              setNickname={setNickname}
+              ageBand={ageBand}
+              setAgeBand={setAgeBand}
+              skillLevel={skillLevel}
+              setSkillLevel={setSkillLevel}
+            />
 
             {error ? (
-              <p className="rounded-[1.2rem] bg-[#ffe3de] px-4 py-3 text-sm font-semibold text-[#c3342b]">
+              <p role="alert" className="rounded-2xl bg-[#fff0e9] px-4 py-3 text-sm font-semibold text-[#923415]">
                 {error}
               </p>
             ) : null}
 
-            <Button className="w-full" size="lg" type="button" disabled={isSaving} onClick={handleSave}>
+            <p className="rounded-xl bg-[#f4f6fa] p-3 text-sm leading-6 text-[#556277]">
+              익명 계정은 쿠키를 지우면 복구하기 어려워요. 프로필의 계정 관리에서 이메일을 연결할 수 있어요.
+            </p>
+            <Button className="w-full whitespace-normal" size="lg" type="button" disabled={isSaving} onClick={handleSave}>
               {isSaving ? "저장 중..." : confirmLabel}
             </Button>
           </div>

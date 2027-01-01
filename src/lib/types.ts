@@ -14,6 +14,10 @@ export type DemoNotificationKind =
   | "host_request_received"
   | "request_accepted"
   | "request_confirmed"
+  | "cancellation_requested"
+  | "cancellation_approved"
+  | "contact_reminder"
+  | "request_expired"
   | "request_rejected";
 export type SkillLevel = "beginner" | "low" | "mid" | "high";
 export type SportType = "futsal" | "soccer";
@@ -57,6 +61,11 @@ export interface Match {
   listing_type: ListingType;
   sport_type?: SportType;
   futsal_format?: FutsalFormatOption | null;
+  venue_confirmed?: boolean;
+  setting?: "indoor" | "outdoor";
+  cancel_policy?: string;
+  settlement?: "onsite" | "advance";
+  venue_rules?: string;
   position_targets: MatchPosition[];
   title: string;
   region_slug: RegionSlug;
@@ -84,10 +93,14 @@ export interface ParticipationRequest {
   match_id: string;
   requester_profile_id: string;
   host_profile_id: string;
+  shared_at?: string | null;
+  cancellation_requested_at?: string | null;
   entry_channel: ContactType;
   requested_count: number;
   message: string;
   status: ParticipationStatus;
+  contact_released?: boolean;
+  // Demo-only value. Live snapshots carry a flag and fetch the contact on explicit user action.
   accepted_contact_link?: string | null;
   created_at: string;
   decided_at?: string;
@@ -123,6 +136,9 @@ export interface FeedContext {
   window: FeedTimeWindow;
   radiusKm?: number;
   onlyLastSpot: boolean;
+  setting?: Match["setting"];
+  maxFee?: 0 | 10000 | 15000;
+  evening?: boolean;
   sort: FeedSort;
   regionSlug?: string;
   regionLabel: string;
@@ -204,6 +220,8 @@ export interface DemoAppActions {
   updateCurrentProfile: (updates: Partial<UpdateProfileInput>) => void;
   createMatch: (input: CreateMatchInput) => Match;
   cancelMatch: (matchId: string) => Match;
+  requestCancellation: (requestId: string) => ParticipationRequest;
+  cancelEntireMatch: (matchId: string) => Match;
   submitParticipation: (input: SubmitParticipationInput) => ParticipationRequest;
   acceptParticipation: (requestId: string, hostNote?: string) => ParticipationRequest;
   confirmParticipation: (requestId: string, hostNote?: string) => ParticipationRequest;

@@ -4,20 +4,20 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "FootLink",
     short_name: "FootLink",
-    description: "FootLink, the fastest way to join mercenary futsal and soccer matches in Suwon.",
+    description: "수원에서 풋살·축구 경기를 찾고 용병을 모집하세요.",
     start_url: "/",
     display: "standalone",
-    background_color: "#0e1e15",
-    theme_color: "#0e1e15",
+    background_color: "#101828",
+    theme_color: "#101828",
     icons: [
       {
-        src: "/icon-192.png",
+        src: "/footlink-192-v4.png",
         sizes: "192x192",
         type: "image/png",
         purpose: "any",
       },
       {
-        src: "/icon-512.png",
+        src: "/footlink-512-v4.png",
         sizes: "512x512",
         type: "image/png",
         purpose: "any",

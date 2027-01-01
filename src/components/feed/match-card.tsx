@@ -1,122 +1,51 @@
 import Link from "next/link";
-import { BusFront, CarFront, Clock3, Footprints } from "lucide-react";
-
+import { ArrowUpRight, MapPin } from "lucide-react";
+import { trackBeta } from "@/lib/beta-events";
+import { getMatchPositionLabel, getSkillLevelLabel, getSportLabel } from "@/lib/constants";
+import { hasVenueCoordinates } from "@/lib/feed";
 import { getMatchFormatLabel } from "@/lib/match-format";
 import type { MatchWithMeta } from "@/lib/types";
-import { cn, formatFee, formatRelativeStart, formatTimeRange, getTravelEstimates } from "@/lib/utils";
+import { formatDistanceValue, formatFee, formatTimeRange } from "@/lib/utils";
+import styles from "./feed.module.css";
 
-function formatCardSchedule(date: string, durationMinutes: number, showDate: boolean) {
-  const parts = new Intl.DateTimeFormat("ko-KR", {
-    timeZone: "Asia/Seoul",
-    month: "numeric",
-    day: "numeric",
-    weekday: "short",
-  }).formatToParts(new Date(date));
-  const month = parts.find((part) => part.type === "month")?.value ?? "";
-  const day = parts.find((part) => part.type === "day")?.value ?? "";
-  const dayOfWeek = parts.find((part) => part.type === "weekday")?.value ?? "";
-  const timeRange = formatTimeRange(date, durationMinutes);
+const schedule = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul", month: "numeric", day: "numeric", weekday: "short",
+});
 
-  if (!showDate) {
-    return timeRange;
-  }
-
-  return `${month}.${day} (${dayOfWeek}) ${timeRange}`;
-}
-
-function TravelIcon({ mode }: { mode: "walk" | "car" | "transit" }) {
-  if (mode === "walk") {
-    return <Footprints className="h-3 w-3" />;
-  }
-
-  if (mode === "car") {
-    return <CarFront className="h-3 w-3" />;
-  }
-
-  return <BusFront className="h-3 w-3" />;
-}
-
-export function MatchCard({
-  match,
-  detailHref,
-  showDate = true,
-}: {
+export function MatchCard({ match, detailHref, showDate, hasPosition }: {
   match: MatchWithMeta;
   detailHref: string;
-  showDate?: boolean;
+  showDate: boolean;
+  hasPosition: boolean;
 }) {
-  const travelEstimate = getTravelEstimates(match.distanceKm)
-    .filter((estimate) => estimate.mode !== "walk" || estimate.minutes < 30)
-    .sort((left, right) => left.minutes - right.minutes)[0];
-  const isOpen = match.status === "open" && match.remaining_slots > 0;
-  const isStartingSoon = isOpen && match.minutesUntilStart <= 120;
-  const isCriticalUrgency = isStartingSoon && match.remaining_slots === 1;
-  const remainingLabel = !isOpen ? "마감" : match.remaining_slots === 1 ? "1자리" : `${match.remaining_slots}자리`;
-  const formatLabel = getMatchFormatLabel(match);
-  const showGoalkeeperBadge = match.position_targets.includes("goalkeeper");
-
+  const type = match.sport_type ?? "futsal";
+  const specs = [
+    getMatchFormatLabel(match), getSkillLevelLabel(match.skill_level),
+    match.setting === "indoor" ? "실내" : match.setting === "outdoor" ? "실외" : "",
+    ...match.position_targets.map(getMatchPositionLabel),
+  ].filter(Boolean);
+  const address = match.address?.replace(/^(대한민국\s*)?(경기(도)?\s*)?수원시\s+/,"").trim();
+  const street = address?.endsWith(match.title) ? address.slice(0,-match.title.length).trim() : address;
+  const [start, end] = formatTimeRange(match.start_at, match.duration_minutes).split(" – ");
   return (
-    <Link href={detailHref} className="block">
-      <article
-        className={cn(
-          "surface-card rounded-[1.25rem] px-4 py-3.5 ring-1 ring-white/55 transition active:scale-[0.99]",
-          isCriticalUrgency &&
-            "ring-[#efc7bb] shadow-[0_18px_44px_rgba(10,18,13,0.08),0_0_0_1px_rgba(217,107,87,0.08)_inset]",
-        )}
-      >
-        <div className="min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0 flex items-center gap-1.5 text-[#435048]">
-              <Clock3 className="h-3.5 w-3.5 shrink-0" />
-              <p className="truncate text-[0.93rem] font-bold tracking-[-0.03em] text-[#1d2921]">
-                {formatCardSchedule(match.start_at, match.duration_minutes, showDate)}
-              </p>
-            </div>
-            <span
-              className={cn(
-                "shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]",
-                match.remaining_slots === 1 ? "bg-[#06150c] text-white" : "surface-chip",
-              )}
-            >
-              {remainingLabel}
-            </span>
-          </div>
-
-          <div className="mt-1.5 flex items-center gap-2">
-            <h3 className="min-w-0 flex-1 truncate text-[1.03rem] font-semibold tracking-[-0.035em] text-[#112317]">
-              {match.title}
-            </h3>
-            {showGoalkeeperBadge ? (
-              <span className="shrink-0 rounded-full bg-[#dfeee0] px-2 py-0.5 text-[10px] font-bold text-[#295d3a]">
-                GK
-              </span>
-            ) : null}
-          </div>
-
-          {isStartingSoon ? (
-            <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#a0543f]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#d96b57]" />
-              <span>{formatRelativeStart(match.minutesUntilStart)} 시작</span>
-            </div>
-          ) : null}
-
-          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium text-[#6b776f]">
-            {travelEstimate ? (
-              <span className="inline-flex items-center gap-1">
-                <TravelIcon mode={travelEstimate.mode} />
-                {travelEstimate.label}
-              </span>
-            ) : null}
-            {formatLabel ? <span>· {formatLabel}</span> : null}
-            {match.fee === 0 ? (
-              <span className="shrink-0 rounded-full bg-[#dfeee0] px-2 py-0.5 text-[10px] font-bold text-[#295d3a]">
-                무료
-              </span>
-            ) : (
-              <span>· {formatFee(match.fee)}</span>
-            )}
-          </div>
+    <Link href={detailHref} onClick={() => { void trackBeta("card_click"); }} prefetch={false} className={styles.gameLink}>
+      <article className={styles.game}>
+        <time dateTime={match.start_at}>
+          {showDate && <small>{schedule.format(new Date(match.start_at))}</small>}
+          <strong>{start}</strong><span> – {end}</span>
+        </time>
+        <div className={styles.venue}>
+          <h2>{match.title}</h2>
+          <p><MapPin size={14} aria-hidden/><span>{street || match.region_label}
+            {hasPosition && hasVenueCoordinates(match) && ` · 직선 ${formatDistanceValue(match.distanceKm)}`}</span>
+          </p>
         </div>
+        <div className={styles.specs}>
+          <span data-sport={type}>{getSportLabel(type)}</span>
+          <span>{specs.join(" · ")}</span>
+        </div>
+        <div className={styles.slot} data-last={match.remaining_slots === 1}>{match.remaining_slots}자리 남음</div>
+        <div className={styles.fee}>{match.fee === 0 ? "무료" : formatFee(match.fee)}<ArrowUpRight size={17} aria-hidden/></div>
       </article>
     </Link>
   );

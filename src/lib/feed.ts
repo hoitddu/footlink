@@ -1,4 +1,5 @@
-import { getRegionLabel } from "@/lib/constants";
+import { getRegionLabel, REGION_OPTIONS } from "@/lib/constants";
+import { KST_DAY_MS, kstDateId, kstStartOfDay, kstWeekday, normalizeKstDate } from "@/lib/kst";
 import type { FeedContext, FeedDataSource, FeedPreset, Match, MatchWithMeta } from "@/lib/types";
 import {
   formatRelativeStart,
@@ -7,28 +8,6 @@ import {
   getShortestTravelEstimate,
   haversineDistance,
 } from "@/lib/utils";
-
-function startOfDay(date: Date) {
-  const next = new Date(date);
-  next.setHours(0, 0, 0, 0);
-  return next;
-}
-
-function endOfDay(date: Date) {
-  const next = new Date(date);
-  next.setHours(23, 59, 59, 999);
-  return next;
-}
-
-function addDays(date: Date, days: number) {
-  const next = new Date(date);
-  next.setDate(next.getDate() + days);
-  return next;
-}
-
-function isSameDay(left: Date, right: Date) {
-  return left.toDateString() === right.toDateString();
-}
 
 function getReferenceCoords(source: FeedDataSource, context: FeedContext) {
   if (typeof context.lat === "number" && typeof context.lng === "number") {
@@ -40,42 +19,41 @@ function getReferenceCoords(source: FeedDataSource, context: FeedContext) {
 }
 
 function getDateBounds(context: FeedContext, referenceNow: number) {
-  if (context.selectedDateFrom) {
-    const selectedDate = new Date(`${context.selectedDateFrom}T12:00:00+09:00`);
-    return {
-      start: startOfDay(selectedDate),
-      end: endOfDay(selectedDate),
-    };
+  const date = normalizeKstDate(context.selectedDateFrom);
+  if (date) {
+    const start = Date.parse(`${date}T00:00:00+09:00`);
+    return { start, endExclusive: start + KST_DAY_MS };
   }
 
-  const now = new Date(referenceNow);
+  const today = kstStartOfDay(referenceNow);
 
   if (context.window === "now") {
-    return {
-      start: now,
-      end: new Date(referenceNow + 1000 * 60 * 60 * 4),
-    };
+    return { start: referenceNow, endExclusive: referenceNow + 4 * 60 * 60 * 1000 + 1 };
   }
 
   if (context.window === "today") {
-    return { start: now, end: endOfDay(now) };
+    return { start: today, endExclusive: today + KST_DAY_MS };
   }
 
   if (context.window === "tomorrow") {
-    const tomorrow = addDays(now, 1);
-    return { start: startOfDay(tomorrow), end: endOfDay(tomorrow) };
+    return { start: today + KST_DAY_MS, endExclusive: today + 2 * KST_DAY_MS };
   }
 
   if (context.window === "weekend") {
-    const day = now.getDay();
-    const saturday = day === 0 ? addDays(now, -1) : addDays(now, (6 - day + 7) % 7);
-    return { start: startOfDay(saturday), end: endOfDay(addDays(saturday, 1)) };
+    const day = kstWeekday(referenceNow);
+    const saturday = today + (day === 0 ? -1 : 6 - day) * KST_DAY_MS;
+    return { start: saturday, endExclusive: saturday + 2 * KST_DAY_MS };
   }
 
-  return { start: now, end: endOfDay(addDays(now, 6)) };
+  return { start: today, endExclusive: today + 7 * KST_DAY_MS };
 }
 
-function isMatchVisible(match: Match, context: FeedContext, referenceNow: number) {
+function isMatchVisible(
+  match: Match,
+  context: FeedContext,
+  referenceNow: number,
+  bounds: ReturnType<typeof getDateBounds>,
+) {
   if (match.status !== "open" || match.remaining_slots <= 0) {
     return false;
   }
@@ -88,10 +66,15 @@ function isMatchVisible(match: Match, context: FeedContext, referenceNow: number
     return false;
   }
 
-  const startAt = new Date(match.start_at);
-  const bounds = getDateBounds(context, referenceNow);
+  if (context.onlyLastSpot && match.remaining_slots !== 1) return false;
+  if (context.skillLevel && match.skill_level !== context.skillLevel) return false;
+  if (context.setting && match.setting !== context.setting) return false;
+  if (context.maxFee !== undefined && match.fee > context.maxFee) return false;
 
-  return startAt >= bounds.start && startAt <= bounds.end;
+  const startAt = Date.parse(match.start_at);
+  if (!Number.isFinite(startAt) || startAt >= kstStartOfDay(referenceNow) + 7 * KST_DAY_MS) return false;
+  if (context.evening && startAt - kstStartOfDay(startAt) < 18 * 3_600_000) return false;
+  return startAt > referenceNow && startAt >= bounds.start && startAt < bounds.endExclusive;
 }
 
 function getStatusMeta(match: Match, minutesUntilStart: number, referenceNow: number) {
@@ -115,10 +98,7 @@ function getStatusMeta(match: Match, minutesUntilStart: number, referenceNow: nu
     };
   }
 
-  const startAt = new Date(match.start_at);
-  const now = new Date(referenceNow);
-
-  if (isSameDay(startAt, now)) {
+  if (kstDateId(Date.parse(match.start_at)) === kstDateId(referenceNow)) {
     return {
       label: `오늘 ${formatTimeOnly(match.start_at)}`,
       tone: "soon" as const,
@@ -216,7 +196,7 @@ function getRecommendedScore(
 ) {
   const timeScore = getTimePriorityScore(minutesUntilStart);
   const closingScore = getClosingPriorityScore(match.remaining_slots);
-  const travelScore = getTravelPriorityScore(travelMinutes);
+  const travelScore = hasVenueCoordinates(match) ? getTravelPriorityScore(travelMinutes) : 0;
   const feeScore = getFeePriorityScore(match.fee, minFee, maxFee);
 
   let bonus = 0;
@@ -229,11 +209,22 @@ function getRecommendedScore(
     bonus += 4;
   }
 
-  if (travelMinutes >= 50) {
+  if (hasVenueCoordinates(match) && travelMinutes >= 50) {
     bonus -= 6;
   }
 
   return Math.round(timeScore * 0.4 + closingScore * 0.3 + travelScore * 0.2 + feeScore * 0.1 + bonus);
+}
+
+// A manual address uses the regional fallback, not a measured venue location.
+export function hasVenueCoordinates(match: Match) {
+  return Number.isFinite(match.lat) && Number.isFinite(match.lng) && match.lat > 0 && match.lng > 0 &&
+    !REGION_OPTIONS.some((region) => region.lat === match.lat && region.lng === match.lng);
+}
+
+function compareDistance(left: MatchWithMeta, right: MatchWithMeta) {
+  const known = Number(hasVenueCoordinates(right)) - Number(hasVenueCoordinates(left));
+  return known || (hasVenueCoordinates(left) ? left.distanceKm - right.distanceKm : 0);
 }
 
 function sortMatches(matchesWithMeta: MatchWithMeta[], preset: FeedPreset) {
@@ -253,18 +244,14 @@ function sortMatches(matchesWithMeta: MatchWithMeta[], preset: FeedPreset) {
         return left.remaining_slots - right.remaining_slots;
       }
 
-      return getShortestTravelEstimate(left.distanceKm).minutes - getShortestTravelEstimate(right.distanceKm).minutes;
+      return compareDistance(left, right);
     });
   }
 
   if (preset === "distance") {
     return items.sort((left, right) => {
-      const leftTravel = getShortestTravelEstimate(left.distanceKm).minutes;
-      const rightTravel = getShortestTravelEstimate(right.distanceKm).minutes;
-
-      if (leftTravel !== rightTravel) {
-        return leftTravel - rightTravel;
-      }
+      const byDistance = compareDistance(left, right);
+      if (byDistance) return byDistance;
 
       if (left.minutesUntilStart !== right.minutesUntilStart) {
         return left.minutesUntilStart - right.minutesUntilStart;
@@ -284,7 +271,7 @@ function sortMatches(matchesWithMeta: MatchWithMeta[], preset: FeedPreset) {
         return left.minutesUntilStart - right.minutesUntilStart;
       }
 
-      return getShortestTravelEstimate(left.distanceKm).minutes - getShortestTravelEstimate(right.distanceKm).minutes;
+      return compareDistance(left, right);
     });
   }
 
@@ -298,7 +285,7 @@ function sortMatches(matchesWithMeta: MatchWithMeta[], preset: FeedPreset) {
         return left.minutesUntilStart - right.minutesUntilStart;
       }
 
-      return getShortestTravelEstimate(left.distanceKm).minutes - getShortestTravelEstimate(right.distanceKm).minutes;
+      return compareDistance(left, right);
     });
   }
 
@@ -311,7 +298,7 @@ function sortMatches(matchesWithMeta: MatchWithMeta[], preset: FeedPreset) {
       return left.remaining_slots - right.remaining_slots;
     }
 
-    return getShortestTravelEstimate(left.distanceKm).minutes - getShortestTravelEstimate(right.distanceKm).minutes;
+    return compareDistance(left, right);
   });
 }
 
@@ -322,9 +309,10 @@ export function getFeedMatches(
   referenceNow = Date.now(),
 ) {
   const coords = getReferenceCoords(source, context);
+  const bounds = getDateBounds(context, referenceNow);
 
   const prepared = source.matches
-    .filter((match) => isMatchVisible(match, context, referenceNow))
+    .filter((match) => isMatchVisible(match, context, referenceNow, bounds))
     .map((match) => {
       const distanceKm = haversineDistance(coords.lat, coords.lng, match.lat, match.lng);
       const minutesUntilStart = Math.max(
@@ -371,18 +359,14 @@ export function getFeedMatches(
 }
 
 export function getFeedSections(items: MatchWithMeta[], referenceNow = Date.now()) {
-  const now = new Date(referenceNow);
+  const today = kstDateId(referenceNow);
 
   return {
     immediate: items.filter((match) => match.minutesUntilStart <= 120),
-    laterToday: items.filter((match) => {
-      const startAt = new Date(match.start_at);
-      return match.minutesUntilStart > 120 && isSameDay(startAt, now);
-    }),
-    weekend: items.filter((match) => {
-      const startAt = new Date(match.start_at);
-      return !isSameDay(startAt, now);
-    }),
+    laterToday: items.filter(
+      (match) => match.minutesUntilStart > 120 && kstDateId(Date.parse(match.start_at)) === today,
+    ),
+    weekend: items.filter((match) => kstDateId(Date.parse(match.start_at)) !== today),
   };
 }
 

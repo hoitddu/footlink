@@ -3,24 +3,21 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
+import { MessageCircle, Shirt } from "lucide-react";
+
+import { PlayerFields } from "@/components/profile/player-fields";
 import { saveProfile } from "@/components/profile/profile-save";
 import { FlashBanner } from "@/components/app/flash-banner";
-import { ScreenHeader } from "@/components/app/screen-header";
-import { DemoIdentitySwitcher } from "@/components/app/demo-identity-switcher";
-import { Button } from "@/components/ui/button";
+import { Button, ChoiceButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AppDataSource } from "@/lib/app-config";
-import {
-  AGE_BANDS,
-  REGION_OPTIONS,
-  SKILL_LEVELS,
-  SPORT_OPTIONS,
-  getSkillLevelLabel,
-} from "@/lib/constants";
-import { DIRECT_CONTACT_OPTIONS } from "@/lib/contact";
-import { useCurrentProfile } from "@/lib/current-profile-context";
+import { REGION_OPTIONS, SPORT_OPTIONS } from "@/lib/constants";
+import { DIRECT_CONTACT_OPTIONS, normalizeContactValue } from "@/lib/contact";
+import { ProfileLoadError } from "@/components/profile/profile-load-error";
+import { useCurrentProfileState } from "@/lib/current-profile-context";
 import { useDemoApp } from "@/lib/demo-state/provider";
 import { getUserFacingErrorMessage } from "@/lib/errors";
+import { validateProfile } from "@/lib/listing-validation";
 import type { DirectContactType, Profile, SportType } from "@/lib/types";
 
 type SaveProfileInput = {
@@ -33,14 +30,6 @@ type SaveProfileInput = {
   phone_number: string;
   default_contact_type: DirectContactType;
 };
-
-const PROFILE_PANEL_CLASS =
-  "surface-card rounded-[1.8rem] p-5 ring-1 ring-white/55";
-const PROFILE_LABEL_CLASS =
-  "text-[10px] font-bold uppercase tracking-[0.16em] text-[#6d786f]";
-const PROFILE_SEGMENT_BASE =
-  "rounded-[1rem] px-4 py-3 text-[14px] font-bold tracking-[-0.02em] transition active:scale-[0.98]";
-const PROFILE_SEGMENT_INACTIVE = "surface-subcard text-[#1d2921]";
 
 function ProfileEditor({
   profile,
@@ -57,7 +46,6 @@ function ProfileEditor({
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [resolvedProfile, setResolvedProfile] = useState(profile);
   const [nickname, setNickname] = useState(profile?.nickname ?? "");
   const [ageBand, setAgeBand] = useState<number>(profile?.age ?? 20);
   const [skillLevel, setSkillLevel] = useState<Profile["skill_level"]>(
@@ -92,7 +80,6 @@ function ProfileEditor({
     flashParam === "saved" ? "saved" : (localFlash ?? flash);
 
   useEffect(() => {
-    setResolvedProfile(profile);
     setNickname(profile?.nickname ?? "");
     setAgeBand(profile?.age ?? 20);
     setSkillLevel(profile?.skill_level ?? "mid");
@@ -114,25 +101,36 @@ function ProfileEditor({
       return;
     }
 
+    if (ageBand < 19) {
+      setError("만 19세 이상만 초대 베타에 참여할 수 있어요. 연령대를 확인해 주세요.");
+      return;
+    }
+
+    const draft: SaveProfileInput = {
+      nickname: nickname.trim(),
+      age: ageBand,
+      skill_level: skillLevel,
+      preferred_sport: preferredSport,
+      preferred_regions: [REGION_OPTIONS[0].label],
+      open_chat_link: openChatLink.trim(),
+      phone_number: phoneNumber.trim(),
+      default_contact_type: defaultContactType,
+    };
+    const validationError = validateProfile(draft);
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
     setError("");
     saveLockRef.current = true;
     setIsSaving(true);
 
     try {
-      const savedProfile = await onSaveProfile({
-        nickname: nickname.trim() || resolvedProfile?.nickname || "플레이어",
-        age: ageBand,
-        skill_level: skillLevel,
-        preferred_sport: preferredSport,
-        preferred_regions: [REGION_OPTIONS[0].label],
-        open_chat_link: openChatLink.trim(),
-        phone_number: phoneNumber.replace(/[^\d]/g, ""),
-        default_contact_type: defaultContactType,
+      await onSaveProfile({
+        ...draft,
+        phone_number: normalizeContactValue("phone", draft.phone_number),
       });
-
-      if (savedProfile) {
-        setResolvedProfile(savedProfile);
-      }
 
       if (returnTo) {
         router.push(returnTo);
@@ -161,160 +159,105 @@ function ProfileEditor({
   }
 
   return (
-    <div className="space-y-5">
-      <ScreenHeader href={returnTo ?? "/home"} ariaLabel="홈으로 돌아가기" />
+    <div className="min-w-0 space-y-4 pb-4 text-[#101828]" onChange={() => setError("")}>
+      <section className="surface-card min-w-0 space-y-5 p-4 sm:p-6">
+        <h2 className="flex flex-wrap items-center gap-2 text-[19px] font-extrabold tracking-tight">
+          <Shirt aria-hidden="true" className="size-5 text-[#244ff1]" />
+          선수 정보
+        </h2>
+        <PlayerFields
+          nickname={nickname}
+          setNickname={setNickname}
+          ageBand={ageBand}
+          setAgeBand={setAgeBand}
+          skillLevel={skillLevel}
+          setSkillLevel={setSkillLevel}
+        />
+        <fieldset className="min-w-0">
+          <legend className="mb-2 text-sm font-bold">선호 종목</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {SPORT_OPTIONS.map((sport) => (
+              <ChoiceButton
+                key={sport.value}
+                selected={preferredSport === sport.value}
+                onClick={() => setPreferredSport(sport.value)}
+              >
+                {sport.label}
+              </ChoiceButton>
+            ))}
+          </div>
+        </fieldset>
+      </section>
+
+      <section className="surface-card min-w-0 space-y-5 p-4 sm:p-6">
+        <div>
+          <h2 className="flex flex-wrap items-center gap-2 text-[19px] font-extrabold tracking-tight">
+            <MessageCircle aria-hidden="true" className="size-5 text-[#244ff1]" />
+            모집용 연락처
+            <span className="rounded-md bg-[#f1f4f9] px-2 py-0.5 text-[13px] font-semibold text-[#556277]">선택</span>
+          </h2>
+          <p className="mt-1.5 break-keep text-sm leading-5 text-[#556277]">
+            {onReset ? "미리보기에는 실제 연락처를 입력하지 마세요." : "저장한 연락처는 모집 글을 쓸 때 자동으로 입력돼요."}
+          </p>
+        </div>
+        <fieldset className="min-w-0">
+          <legend className="mb-2 text-sm font-bold">기본 연락 방식</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {DIRECT_CONTACT_OPTIONS.map((option) => (
+              <ChoiceButton
+                key={option.value}
+                selected={defaultContactType === option.value}
+                onClick={() => setDefaultContactType(option.value)}
+              >
+                {option.label}
+              </ChoiceButton>
+            ))}
+          </div>
+        </fieldset>
+        <label className="block space-y-2">
+          <span className="block text-sm font-bold">오픈채팅 링크</span>
+          <Input
+            value={openChatLink}
+            onChange={(event) => setOpenChatLink(event.target.value)}
+            placeholder="https://open.kakao.com/o/..."
+            inputMode="url"
+            autoCapitalize="none"
+            spellCheck={false}
+          />
+        </label>
+        <label className="block space-y-2">
+          <span className="block text-sm font-bold">휴대폰 번호</span>
+          <Input
+            value={phoneNumber}
+            onChange={(event) => setPhoneNumber(event.target.value)}
+            inputMode="tel"
+            autoComplete="tel-national"
+            placeholder="01012345678"
+          />
+        </label>
+      </section>
 
       {error ? (
-        <p className="rounded-[1.2rem] bg-[#f2ece8] px-4 py-3 text-sm font-semibold text-[#6b544e]">
+        <p role="alert" className="rounded-2xl bg-[#fff0e9] px-4 py-3 text-sm font-semibold text-[#923415]">
           {error}
         </p>
       ) : null}
-
-      {onReset ? <DemoIdentitySwitcher /> : null}
-
-      <section className={PROFILE_PANEL_CLASS}>
-        <div className="grid gap-5">
-          <label className="space-y-2">
-            <span className={PROFILE_LABEL_CLASS}>닉네임</span>
-            <Input
-              value={nickname}
-              onChange={(event) => setNickname(event.target.value)}
-            />
-          </label>
-
-          <div className="space-y-2">
-            <span className={PROFILE_LABEL_CLASS}>선호 종목</span>
-            <div className="grid grid-cols-2 gap-2">
-              {SPORT_OPTIONS.map((sport) => (
-                <button
-                  key={sport.value}
-                  type="button"
-                  onClick={() => setPreferredSport(sport.value)}
-                  className={`${PROFILE_SEGMENT_BASE} ${
-                    preferredSport === sport.value
-                      ? "kinetic-gradient text-white"
-                      : PROFILE_SEGMENT_INACTIVE
-                  }`}
-                >
-                  {sport.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid gap-3">
-            <div className="space-y-2">
-              <span className={PROFILE_LABEL_CLASS}>연령대</span>
-              <div className="grid grid-cols-3 gap-2">
-                {AGE_BANDS.map((band) => (
-                  <button
-                    key={band.value}
-                    type="button"
-                    onClick={() => setAgeBand(band.value)}
-                    className={`${PROFILE_SEGMENT_BASE} px-3 ${
-                      ageBand === band.value
-                        ? "kinetic-gradient text-white"
-                        : PROFILE_SEGMENT_INACTIVE
-                    }`}
-                  >
-                    {band.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <span className={PROFILE_LABEL_CLASS}>SKILL LEVEL</span>
-              <div className="grid grid-cols-4 gap-2">
-                {SKILL_LEVELS.map((skill) => (
-                  <button
-                    key={skill}
-                    type="button"
-                    onClick={() => setSkillLevel(skill)}
-                    className={`${PROFILE_SEGMENT_BASE} px-3 ${
-                      skillLevel === skill
-                        ? "kinetic-gradient text-white"
-                        : PROFILE_SEGMENT_INACTIVE
-                    }`}
-                  >
-                    {getSkillLevelLabel(skill)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <span className={PROFILE_LABEL_CLASS}>기본 연락 방식</span>
-            <div className="grid grid-cols-2 gap-2">
-              {DIRECT_CONTACT_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  onClick={() => setDefaultContactType(option.value)}
-                  className={`${PROFILE_SEGMENT_BASE} ${
-                    defaultContactType === option.value
-                      ? "kinetic-gradient text-white"
-                      : PROFILE_SEGMENT_INACTIVE
-                  }`}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <label className="space-y-2">
-            <span className={PROFILE_LABEL_CLASS}>오픈채팅 링크</span>
-            <Input
-              value={openChatLink}
-              onChange={(event) => setOpenChatLink(event.target.value)}
-              placeholder="https://open.kakao.com/..."
-            />
-          </label>
-
-          <label className="space-y-2">
-            <span className={PROFILE_LABEL_CLASS}>휴대폰 번호</span>
-            <Input
-              value={phoneNumber}
-              onChange={(event) =>
-                setPhoneNumber(event.target.value.replace(/[^\d]/g, ""))
-              }
-              inputMode="tel"
-              placeholder="01012345678"
-            />
-          </label>
-
-          <div className="space-y-3">
-            <FlashBanner
-              key={localFlashAt ?? flashAt ?? resolvedFlash ?? "profile-flash"}
-              flash={resolvedFlash}
-              placement="cta"
-              durationMs={2800}
-            />
-            <div className="flex gap-2">
-              <Button
-                className="flex-1 rounded-[1.15rem]"
-                type="button"
-                onClick={handleSave}
-                disabled={isSaving}
-              >
-                {isSaving ? "저장 중..." : "저장하기"}
-              </Button>
-              {onReset ? (
-                <Button
-                  className="flex-1 rounded-[1.15rem]"
-                  type="button"
-                  variant="secondary"
-                  onClick={onReset}
-                >
-                  데모 초기화
-                </Button>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      </section>
+      <FlashBanner
+        key={localFlashAt ?? flashAt ?? resolvedFlash ?? "profile-flash"}
+        flash={resolvedFlash}
+        placement="cta"
+        durationMs={2800}
+      />
+      <div className="flex gap-2">
+        <Button size="lg" className="min-w-0 flex-[2] whitespace-normal" type="button" onClick={handleSave} disabled={isSaving}>
+          {isSaving ? "저장 중..." : "저장하기"}
+        </Button>
+        {onReset ? (
+          <Button className="min-w-0 flex-1 whitespace-normal" type="button" variant="secondary" onClick={onReset}>
+            데모 초기화
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -352,10 +295,19 @@ export function ProfileForm({
   flash?: "saved";
   dataSource?: AppDataSource;
 }) {
-  const shellProfile = useCurrentProfile();
+  const { profile: shellProfile, ready, failed } = useCurrentProfileState();
   const initialProfile = profile === undefined ? shellProfile : profile;
 
   if (dataSource === "supabase") {
+    if (profile === undefined && failed) return <ProfileLoadError hideHeader />;
+    if (profile === undefined && !ready) {
+      return (
+        <div className="space-y-4">
+          <p role="status" className="surface-card p-4 text-sm text-[#556277]">프로필을 불러오고 있어요.</p>
+        </div>
+      );
+    }
+
     return (
       <ProfileEditor
         profile={initialProfile ?? null}
@@ -373,7 +325,7 @@ export function ProfileForm({
             open_chat_link: input.open_chat_link || null,
             phone_number: input.phone_number || null,
             default_contact_type: input.default_contact_type,
-          });
+          }, initialProfile?.id ?? null);
         }}
       />
     );

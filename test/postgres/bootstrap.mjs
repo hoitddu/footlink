@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { Client } from "pg";
+
+const cluster = process.env.FOOTLINK_TEST_CLUSTER;
+assert.match(cluster || "", /^\/tmp\/footlink-pg\.[A-Za-z0-9]{8}\/data$/);
+async function connect(database) {
+  const client = new Client({ host: "127.0.0.1", port: 54375, user: "postgres", database, ssl: false });
+  await client.connect();
+  assert.equal((await client.query("show data_directory")).rows[0].data_directory, cluster);
+  return client;
+}
+const root = await connect("postgres");
+try {
+  await root.query("create database beta_lab");
+  await root.query("create role anon nologin; create role authenticated nologin; create role service_role nologin");
+} finally {
+  await root.end();
+}
+const db = await connect("beta_lab");
+try {
+  await db.query(`
+    create schema auth;
+    create function auth.uid() returns uuid language sql stable as $$
+      select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
+    $$;
+    grant usage on schema auth to anon, authenticated;
+    alter default privileges in schema public grant all on tables to anon, authenticated;
+    alter default privileges in schema public grant all on functions to anon, authenticated;
+  `);
+  const dir = new URL("../../supabase/migrations/", import.meta.url);
+  const files = readdirSync(dir).filter(f => f.endsWith(".sql")).sort();
+  const read = file => readFileSync(new URL(file, dir), "utf8");
+  for (const file of files.filter(f => f < "20270101")) await db.query(read(file));
+  const beta = files.filter(f => f.startsWith("20270101"));
+  assert.equal(beta.length, 3);
+  // Rehearse a failed cutover inside a disposable transaction before the real test.
+  await db.query("begin");
+  for (const file of beta) {
+    await db.query(read(file).replace(/^begin;\s*$/mi, "").replace(/commit;\s*$/i, ""));
+  }
+  const hasSchema = async () => (await db.query("select to_regnamespace('footlink_private') is not null as present")).rows[0].present;
+  assert.equal(await hasSchema(), true);
+  await db.query("rollback");
+  assert.equal(await hasSchema(), false);
+  for (const file of files.filter(f => f >= "20270101")) await db.query(read(file));
+  assert.equal(await hasSchema(), true);
+  assert.equal((await db.query("select recruiting from footlink_private.control")).rows[0].recruiting, false);
+  console.log("PASS isolated migration rollback, replay and closed invitations", files.length);
+} finally {
+  await db.end();
+}
