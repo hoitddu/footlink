@@ -65,16 +65,24 @@ export function providerConfig(kind: Lookup["kind"]) {
 
 export async function lookupVenue(input: Lookup, config: {id: string; secret: string}, request = fetch) {
   const local = input.kind === "search";
-  const url = new URL(local ? "https://openapi.naver.com/v1/search/local.json"
+  const url = new URL(local ? "https://naverapihub.apigw.ntruss.com/search/v1/local"
     : "https://maps.apigw.ntruss.com/map-geocode/v2/geocode");
   url.searchParams.set("query", input.query);
-  url.searchParams.set(local ? "display" : "count", "5");
-  if (!local) url.searchParams.set("coordinate", "127.0286,37.2636");
-  const headers: Record<string, string> = local
-    ? { "X-Naver-Client-Id": config.id, "X-Naver-Client-Secret": config.secret }
-    : { "X-NCP-APIGW-API-KEY-ID": config.id, "X-NCP-APIGW-API-KEY": config.secret };
+  if (local) {
+    url.searchParams.set("display", "5");
+    url.searchParams.set("start", "1");
+    url.searchParams.set("format", "json");
+  } else {
+    url.searchParams.set("count", "5");
+    url.searchParams.set("coordinate", "127.0286,37.2636");
+  }
+  // API HUB and Maps use the same header names but issue independent credentials.
   const response = await request(url, {
-    headers: { ...headers, Accept: "application/json" },
+    headers: {
+      "X-NCP-APIGW-API-KEY-ID": config.id,
+      "X-NCP-APIGW-API-KEY": config.secret,
+      Accept: "application/json",
+    },
     signal: AbortSignal.timeout(4500), cache: "no-store", redirect: "error",
   });
   if (response.status === 429) throw new VenueError(429, "검색 한도에 도달했어요. 위치를 직접 입력해 주세요.");

@@ -30,17 +30,20 @@ test("venue requests exclude contacts, controls, empty, very long and non-Suwon 
   expect(parseLookup({kind:"url", query:"valid"})).toBeNull();
 });
 
-test("local search keeps result order and uses the provider coordinate scale and search headers only", async () => {
+test("API HUB local search uses gateway authentication, result order and WGS84 coordinates", async () => {
   const result = await lookupVenue({kind:"search", query:profile.name}, config, async (url, opts) => {
     const endpoint = new URL(String(url));
-    expect(endpoint.host + endpoint.pathname).toBe("openapi.naver.com/v1/search/local.json");
-    expect(endpoint.searchParams.get("query")).toBe(profile.name);
-    expect(endpoint.searchParams.get("display")).toBe("5");
+    expect(endpoint.origin + endpoint.pathname).toBe("https://naverapihub.apigw.ntruss.com/search/v1/local");
+    expect(Object.fromEntries(endpoint.searchParams)).toEqual({
+      query: profile.name, display: "5", start: "1", format: "json",
+    });
     expect(endpoint.toString()).not.toContain(config.secret);
     expect(opts).toMatchObject({redirect:"error",cache:"no-store"});
     const headers = new Headers(opts?.headers);
-    expect(headers.get("X-Naver-Client-Secret")).toBe(config.secret);
-    expect(headers.get("X-NCP-APIGW-API-KEY")).toBeNull();
+    expect(headers.get("X-NCP-APIGW-API-KEY-ID")).toBe(config.id);
+    expect(headers.get("X-NCP-APIGW-API-KEY")).toBe(config.secret);
+    expect(headers.get("X-Naver-Client-Secret")).toBeNull();
+    expect(headers.get("X-Naver-Client-Id")).toBeNull();
     return Response.json({items:[sample,{...sample,title:"제2구장"}]});
   });
   expect(result[0]).toMatchObject(profile);
