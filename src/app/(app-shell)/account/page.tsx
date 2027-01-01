@@ -19,6 +19,8 @@ export default async function AccountPage({ searchParams }: {
 }) {
   const returnTo = accountReturn((await searchParams).returnTo);
   const demo = isDemoDataSource();
+  const providers = socialProviders();
+  const kakaoOnly = providers.length === 1 && providers[0] === "kakao" && process.env.FOOTLINK_EMAIL_LOGIN !== "ready";
   const user = demo ? null : await getServerAuthUser();
   const status = user ? await getEnrollmentAction().catch(() => null) : null;
   const email = user?.email && user.email_confirmed_at && !user.is_anonymous ? user.email : null;
@@ -38,7 +40,7 @@ export default async function AccountPage({ searchParams }: {
             </section>
           ) : (
             <>
-            <AccountPanel providers={socialProviders()} key={user?.id ?? "guest"} owner={user?.id ?? null} email={email} returnTo={returnTo} />
+            <AccountPanel providers={providers} kakaoOnly={kakaoOnly} key={user?.id ?? "guest"} owner={user?.id ?? null} email={email} returnTo={returnTo} />
             {user && email && (status?.enrolled || status?.operator) && <AlertPreference owner={user.id} />}
             </>
           )}

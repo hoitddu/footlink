@@ -596,3 +596,36 @@ try {
   api.closeAllConnections();
   api.close();
 }
+
+// Same loopback build, separate server config as used for the single-provider launch.
+// Verify that adding the Kakao setting alone cannot make an incomplete policy live.
+for (const ready of [false, true]) {
+  const origin = "http://127.0.0.1:3102";
+  const isolated = spawn(process.execPath,[next,"start","-H","127.0.0.1","-p","3102"],{
+    stdio:["ignore","pipe","inherit"],
+    env:{...env, FOOTLINK_OAUTH_PROVIDERS:"kakao",FOOTLINK_OAUTH_ORIGIN:origin,
+      FOOTLINK_EMAIL_LOGIN:"",FOOTLINK_EMAIL_OPT_IN:"",
+      FOOTLINK_PRIVACY_OWNER:ready ? env.FOOTLINK_PRIVACY_OWNER : ""},
+  });
+  let live = false;
+  isolated.stdout.on("data",chunk=>{if(chunk.toString().includes("Ready in")) live=true;});
+  try {
+    for(let i=0;i<100 && isolated.exitCode===null && !live;i++) await wait(100);
+    assert.ok(live && isolated.exitCode===null);
+    const response=await fetch(origin+"/account");
+    assert.equal(response.status,200);
+    const html=await response.text();
+    assert.equal(html.includes("카카오로 계속하기"),ready);
+    if(ready) assert.ok(!html.includes("인증번호 받기"));
+    const notice=await (await fetch(origin+"/privacy")).text();
+    assert.equal(notice.includes("가상 운영 담당"),ready);
+    assert.ok(!notice.includes("Resend"));
+    console.log("PASS Kakao-only account and public notice with disclosure",ready ? "complete" : "incomplete");
+  } finally {
+    if (isolated.exitCode===null) {
+      const closed=once(isolated,"exit");
+      isolated.kill();
+      await closed;
+    }
+  }
+}

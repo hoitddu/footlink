@@ -20,6 +20,8 @@ export async function GET(request: NextRequest) {
     // Even an anonymous session created in another tab must survive this round trip.
     if (await getServerAuthUser()) return finish("session");
     const { data, error } = await flow.client.auth.exchangeCodeForSession(codes[0]);
+    // Never replay a single-use code or enqueue a background sign-in.
+    if (error?.status === 429) return finish("busy");
     if (error || data.user.is_anonymous || !data.user.identities?.some(identity => identity.provider === provider)) {
       return finish("failed");
     }

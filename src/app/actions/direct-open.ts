@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getAppDataSource } from "@/lib/app-config";
-import { validEvidence } from "@/lib/beta-safety";
+import { DIRECT_CAPACITY, validEvidence } from "@/lib/beta-safety";
 import { socialProviders } from "@/lib/social-config";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { publicPolicy } from "@/lib/support-email";
@@ -12,9 +12,9 @@ const errors: Record<string,string> = {
   PAUSE_REQUIRED: "신규 초대를 중지한 뒤 다시 시도해 주세요.",
   LISTED_REQUIRED: "초대 관리에서 목록 기반 초대로 바꾼 뒤 필수 항목을 확인하세요.",
   BAD_EVIDENCE: "연락처와 링크를 제외한 승인 근거를 입력해 주세요.",
-  BACKUP_REQUIRED: "이메일 인증을 마친 담당자와 대체자가 필요해요.",
+  BACKUP_REQUIRED: "이메일 인증을 마친 운영자가 필요해요.",
   GATE_INCOMPLETE: "필수 확인표와 미처리 중대 신고를 확인해 주세요.",
-  CAPACITY: "회원 한도 30명에 도달했어요.",
+  CAPACITY: `회원 한도 ${DIRECT_CAPACITY}명에 도달했어요.`,
 };
 const unknown = "처리 결과를 확인할 수 없어요. 새로고침 후 운영 상태를 확인해 주세요.";
 

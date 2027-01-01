@@ -33,12 +33,18 @@ export type Dashboard = {
   refunds: { id: string; version: number; title: string; nickname: string; start: string; refund_status: "unknown" | "pending"; prepaid: boolean }[];
   cancellations: { id: string; title: string; nickname: string; created: string; start: string; escalate: boolean }[];
 };
+export const DIRECT_CAPACITY = 100;
+export const minimumOperators = (direct: boolean) => direct ? 1 : 2;
+export function validGroupCapacity(value: number) {
+  return Number.isSafeInteger(value) && value >= 1 && value <= DIRECT_CAPACITY;
+}
+
 export const gates = {
   P01: "권한 축소·기록 보존", P02: "공개·개인 정보 분리", P03: "역할별 접근 검증",
   P04: "중복·정원 검증", P05: "참가·경기 취소", P06: "확정 전 비공개·기한 만료·개별 수신 확인",
-  P07: "외부 메일 2곳 수신·다른 기기에서 복구", P08: "처리방침·비회원 문의 회신·실제 삭제 검증", P09: "연령·현장 안전",
+  P07: "두 계정으로 다른 기기에서 재로그인·복구 및 기록 분리 확인", P08: "처리방침·비회원 문의 회신·실제 삭제 검증", P09: "연령·현장 안전",
   P10: "중대 신고 즉시 보류·해제 훈련", P11: "비용·취소·환불", P12: "반복 등록 제한",
-  P13: "운영자·대체자 지정, 호스팅 용도 허용과 무료 한도", P14: "가동 감시·격리 복원·삭제 목록 대조", P15: "실기기 5인 리허설·접근성",
+  P13: "운영 인원·부재 시 초대 중지·비영리 이용과 무료 한도", P14: "가동 감시·격리 복원·삭제 목록 대조", P15: "실기기 5인 리허설·접근성",
   S01: "첫 30경기 대관 대조 절차·시험 경기 확인", S02: "빈 목록 대응·알림 20건 중 19건 1분 내, 누락 0건", S03: "참여 의견 수집",
   M01: "측정값 대조", M02: "모집·출석 표본 확인",
   G01: "5인 시험 결과·10인 확대 책임자 승인", G02: "10인 시험 결과·30인 확대 책임자 승인",
@@ -52,12 +58,12 @@ export function requiredChecks(seats: number, direct = false) {
     (!direct && ((seats > 5 && key === "G01") || (seats === 30 && key === "G02"))));
 }
 export function canOpen(checks: Record<string, string>, seats: number, direct = false) {
-  return (direct ? seats === 30 : [5,10,30].includes(seats)) &&
+  return (direct ? seats === DIRECT_CAPACITY : [5,10,30].includes(seats)) &&
     requiredChecks(seats,direct).every(key => Boolean(checks[key]?.trim()));
 }
-export function staffingReady(model: Pick<Dashboard, "verified_operators" | "open_critical">) {
+export function staffingReady(model: Pick<Dashboard, "verified_operators" | "open_critical">, direct = false) {
   return typeof model.verified_operators === "number" && Number.isSafeInteger(model.verified_operators) &&
-    model.verified_operators >= 2 && model.open_critical === 0;
+    model.verified_operators >= minimumOperators(direct) && model.open_critical === 0;
 }
 export const shortDate = (date: string) => new Intl.DateTimeFormat("ko-KR", {
   month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Seoul", hourCycle: "h23",

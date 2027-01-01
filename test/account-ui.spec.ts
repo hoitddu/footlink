@@ -7,7 +7,7 @@ test("mobile profile exposes account and privacy pages without enabling any demo
   await page.goto(origin + "/profile");
   await expect(page.getByRole("button", { name: "만 19세" })).toBeVisible();
   await expect(page.getByRole("button", { name: "10대" })).toHaveCount(0);
-  await page.getByRole("link", { name: "계정 관리 및 이메일 로그인" }).click();
+  await page.getByRole("link", { name: "로그인 및 계정 관리" }).click();
   await expect(page.getByText(/미리보기에서는 이메일 연결/).filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "인증번호 받기" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "운영자 도구" })).toHaveCount(0);

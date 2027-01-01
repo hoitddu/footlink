@@ -40,6 +40,7 @@ export function socialFixture(req, reply, res) {
   req.on("end", () => {
     const { code_verifier, auth_code } = JSON.parse(raw);
     assert.equal(createHash("sha256").update(code_verifier).digest("base64url"), expectedChallenge);
+    if (auth_code === "rate-limit") return reply(429,{message:"private-rate-error"});
     if (auth_code === "unverified") return reply(200,{...session,user:{...user,email_confirmed_at:null}});
     if (auth_code === "wrong-provider") return reply(200,{...session,user:{...user,identities:[{provider:"google"}]}});
     if (auth_code !== "local-test") return reply(400,{message:"private-provider-error"});
@@ -93,7 +94,7 @@ export async function checkSocial(app, api) {
     assert.equal(path(await start("/join","kakao",app,guest)),"/join?social=session");
     assert.equal(path(await finish(await begin("/join")+"; "+guest)),"/join?social=session");
     assert.equal(exchanges,0);
-    for (const [query, reason] of [["bad-code","failed"],["unverified","email"],["wrong-provider","failed"]]) {
+    for (const [query, reason] of [["rate-limit","busy"],["bad-code","failed"],["unverified","email"],["wrong-provider","failed"]]) {
       const response = await finish(await begin(), "code="+query);
       assert.equal(path(response),"/join?social="+reason);
       assert.ok(response.headers.getSetCookie().every(cookie => !cookie.startsWith("sb-127-auth-token=")));
@@ -109,7 +110,7 @@ export async function checkSocial(app, api) {
       assert.equal(data.user.id,user.id);
       assert.ok(!data.provider_token && !data.provider_refresh_token);
     }
-    assert.equal(exchanges,6);
+    assert.equal(exchanges,7);
     console.log("PASS social login origin, PKCE, account preservation, consent cancellation, verified identity and token isolation");
   } finally {
     active = false;
@@ -127,6 +128,8 @@ export async function checkSocialBrowser(browser, app, api) {
     ? route.continue() : route.abort());
   active = true;
   try {
+    await page.goto(app+"/account?social=busy");
+    await page.getByRole("region",{name:"간편 로그인"}).getByText(/로그인 요청이 몰렸어요/).waitFor();
     await page.goto(app+"/account?social=cancelled");
     await page.getByRole("region",{name:"간편 로그인"}).getByText(/로그인을 취소했어요/).waitFor();
     await page.getByRole("button",{name:"로그인 링크 복사"}).waitFor();

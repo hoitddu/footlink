@@ -15,6 +15,7 @@ function failureText(reason: string | null) {
     case "cancelled": return "로그인을 취소했어요. 원할 때 다시 시작할 수 있어요.";
     case "session": return "이미 로그인된 계정이 있어요. 계정 화면에서 먼저 확인해 주세요.";
     case "email": return "인증된 이메일이 필요해요. 이메일 제공에 동의하거나 다른 계정으로 시도해 주세요.";
+    case "busy": return "로그인 요청이 몰렸어요. 이 화면에서 1분 정도 기다린 뒤 다시 로그인해 주세요. 초대가 만료되면 원래 링크를 다시 여세요.";
     case "failed": return "로그인을 마치지 못했어요. 같은 브라우저에서 다시 시도해 주세요.";
     default: return null;
   }
