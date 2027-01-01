@@ -191,7 +191,8 @@ begin
   end if;
   insert into footlink_private.mail_budget default values;
   update footlink_private.alerts set state='leased',lease=ticket,due=now()+interval '60 seconds',attempts=attempts+1 where id=a.id;
-  return jsonb_build_object('id',a.id,'lease',ticket,'email',addr,'kind',a.kind);
+  return jsonb_build_object('id',a.id,'lease',ticket,'email',addr,'kind',a.kind,
+    'can_retry',a.attempts+1<3);
 end $$;
 create function public.worker_finish_alert(p_id uuid,p_lease uuid,p_result text) returns boolean
 language plpgsql security definer set search_path=pg_catalog as $$

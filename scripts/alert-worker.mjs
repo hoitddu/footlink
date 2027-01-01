@@ -33,6 +33,8 @@ export async function dispatchOne(client, config, send=fetch) {
       else if ([408,429].includes(response.status) || response.status>=500) result="retry";
     } catch { result="retry"; }
   }
+  // Match the database retry limit when reporting the final attempt.
+  if (result === "retry" && job.can_retry === false) result = "failed";
   const done = await client.rpc("worker_finish_alert",{p_id:job.id,p_lease:job.lease,p_result:result});
   if (done.error) throw Error("Delivery status unavailable");
   return done.data ? result : "superseded";

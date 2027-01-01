@@ -246,10 +246,10 @@ try {
   }
   console.log("PASS guest match links and private-field isolation in ticket JSON and HTML");
   // Inspect the server HTML available without JavaScript to a chat link crawler.
-  async function chatCard(row) {
+  async function chatCard(row, userAgent = "KakaoTalk-scrap/1.0") {
     matches = [row];
     const response = await page.request.get(appOrigin + "/match/" + row.id, {
-      headers: { "User-Agent": "KakaoTalk-scrap/1.0" },
+      headers: { "User-Agent": userAgent },
     });
     assert.equal(response.status(), 200);
     const head = (await response.text()).split("</head>")[0];
@@ -261,6 +261,8 @@ try {
   }
   const originalCard = await chatCard(fixture);
   assert.ok(originalCard.includes(fixture.title) && originalCard.includes("10,000원"));
+  const daumCard = await chatCard(fixture, "Daum/4.1 (compatible; Daumoa/4.0; +http://tab.search.daum.net/aboutWebSearch.html)");
+  assert.equal(daumCard, originalCard, "Daumoa must receive the same public card in the initial head as KakaoTalk");
   const second = { ...fixture, id: "00000000-0000-4000-8000-000000000052", title: "서수원 연습장", fee:0,
     start_at: new Date(Date.parse(fixture.start_at) + 86400000).toISOString() };
   const secondCard = await chatCard(second);
@@ -269,7 +271,7 @@ try {
   const heldCard = await chatCard({ ...fixture, on_hold: true });
   assert.ok(!heldCard.includes(fixture.title) && heldCard.includes("경기 모집 상태"));
   matches = [fixture];
-  console.log("PASS two distinct non-JS Kakao preview heads and generic hold fallback");
+  console.log("PASS non-JS KakaoTalk and Daumoa preview heads, distinct listings and generic hold fallback");
 
 
   await page.goto(appOrigin+"/ops");
