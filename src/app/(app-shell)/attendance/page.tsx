@@ -33,7 +33,7 @@ export default async function AttendancePage() {
       <ScreenHeader href="/activity?tab=listings" ariaLabel="내 활동으로 돌아가기" />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-xl text-[14px] leading-[1.6] break-keep text-[#556277]">
-          최근 60일간 직접 모집한 경기만 표시돼요. 환불은 당사자끼리 정산한 뒤 기록해 주세요.
+          직접 모집한 최근 60일 경기와 이전에 처리하지 못한 취소·환불 건을 보여드려요. 환불은 당사자끼리 정산한 뒤 기록해 주세요.
           앱에서 돈이 이체되지 않아요.
         </p>
         <Button asChild variant="secondary" size="sm" className="hidden min-[960px]:inline-flex">
@@ -58,7 +58,7 @@ export default async function AttendancePage() {
         </EmptyActivity>
       ) : rows.length ? (
         <AttendanceList initialRows={rows} demo={demo}
-          key={rows.map((row) => [row.request_id, row.outcome, row.refunded].join("/")).join("|")} />
+          key={rows.map((row) => [row.request_id, row.outcome, row.refunded, row.cancellation_requested_at, row.can_edit_attendance, row.refund_status].join("/")).join("|")} />
       ) : (
         <EmptyActivity icon={ClipboardCheck} title="출석을 확인할 지난 경기가 없어요"
           hint="경기가 시작되면 확정된 참가자의 출석을 기록할 수 있어요.">

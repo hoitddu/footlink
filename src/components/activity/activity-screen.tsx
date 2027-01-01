@@ -2,9 +2,10 @@
 
 import { unwrapAction } from "@/lib/errors";
 
-import { AlarmClock, ArrowUpRight, CalendarCheck2, CheckCircle2, ChevronDown, Clock3, MessageCircle, Search, ShieldAlert, UsersRound } from "lucide-react";
+import { useVisibleRefresh } from "@/components/app/use-visible-refresh";
+import { RefreshCw, AlarmClock, ArrowUpRight, CalendarCheck2, CheckCircle2, ChevronDown, Clock3, MessageCircle, Search, ShieldAlert, UsersRound } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { cancelMatchAction } from "@/app/actions/matches";
 import {
@@ -27,10 +28,7 @@ import { Badge } from "@/components/ui/badge";
 import { JoinProgress, MatchTicket } from "@/components/activity/match-ticket";
 import { Button } from "@/components/ui/button";
 import type { AppDataSource } from "@/lib/app-config";
-import {
-  fetchActivitySnapshot,
-  getCachedActivitySnapshot,
-} from "@/lib/activity-snapshot-client";
+import { fetchActivitySnapshot } from "@/lib/activity-snapshot-client";
 import {
   cn,
   formatAgeBand,
@@ -131,7 +129,7 @@ function ContactDeadline({ match, request, now, host = false }: {
 
 function SafetyLink({ matchId, target }: { matchId: string; target: string }) {
   return (
-    <Link href={`/safety?match=${encodeURIComponent(matchId)}&target=${encodeURIComponent(target)}`}
+    <Link href={`/safety?match=${encodeURIComponent(matchId)}&target=${encodeURIComponent(target)}&from=activity`}
       className="inline-flex min-h-11 items-center gap-1 text-[13px] font-medium text-[#556277] hover:underline">
       <ShieldAlert aria-hidden="true" className="size-4" />신고·차단
     </Link>
@@ -200,11 +198,13 @@ function MyJoinCard({
       <ContactDeadline request={request} match={match} now={now} />
       {confirmed && request.cancellation_requested_at ? (
         <p className="mt-2 text-sm text-[#a32d26]">
-          승인 전까지 참가 확정이 유지돼요. 답이 없으면 경기 시작 전에 운영자에게 문의해 주세요.
-          {live && <Link className="ml-2 inline-block py-2 underline" href={`/safety?match=${match.id}&target=${request.host_profile_id}`}>운영자 문의</Link>}
+          {Date.parse(match.start_at) <= now
+            ? "경기 전에 요청한 취소가 처리 중이에요. 승인 전까지 출석 집계에서 제외돼요."
+            : "승인 전까지 참가 확정이 유지돼요. 답이 없으면 운영자에게 문의해 주세요."}
+          {live && <Link className="ml-2 inline-block py-2 underline" href={`/safety?match=${match.id}&target=${request.host_profile_id}&from=activity`}>운영자 문의</Link>}
         </p>
       ) : null}
-      {shared && !contactActions.length ? (
+      {shared && Date.parse(match.start_at) > now && !contactActions.length ? (
         <p className="mt-2 text-sm leading-6 break-keep text-[#a32d26]">
           공유된 연락처를 확인할 수 없어요. 내 활동을 다시 불러와 주세요.
         </p>
@@ -678,7 +678,9 @@ function ActivityScreenBody({
   onApproveCancel,
   onCancelGame,
   showDemoIdentitySwitcher,
+  refresh,
 }: {
+  refresh?: { at: string; busy: boolean; run: () => void };
   flash?: ActivityFlash;
   initialTab?: ActivityTab;
   highlight?: string;
@@ -777,6 +779,7 @@ function ActivityScreenBody({
         updateActivity("listings", kind !== "delete" ? decision.matchId : undefined);
       }
     } catch (actionError) {
+      refresh?.run();
       setError(getUserFacingErrorMessage(
         actionError,
         "처리 결과를 확인하지 못했어요. 다시 시도하기 전에 내 활동을 새로 불러와 주세요.",
@@ -790,6 +793,15 @@ function ActivityScreenBody({
   return (
     <div ref={activity} className="space-y-4">
       <ScreenHeader />
+      {refresh && (
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 text-[13px] text-[#556277]">
+          <span>{refresh.busy ? "확인 중…" : refresh.at + " 기준"}</span>
+          <Button size="sm" variant="ghost" className="gap-1 px-2 text-[13px] text-[#2047c7]"
+            disabled={refresh.busy || Boolean(pendingAction)} onClick={refresh.run}>
+            <RefreshCw aria-hidden size={15} />새로고침
+          </Button>
+        </div>
+      )}
       {review ? (
         <ActivityDecision
           decision={decision}
@@ -981,41 +993,34 @@ function SupabaseActivityScreen({
   const [loadError, setLoadError] = useState("");
 
   const requestSequence = useRef(0);
+  const [refreshedAt, setRefreshedAt] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
 
-  function loadSnapshot({ force = false }: { force?: boolean } = {}) {
+  const loadSnapshot = useCallback(async () => {
     const sequence = ++requestSequence.current;
-    // Read the browser cache after hydration, then verify cached data remotely.
-    const cached = !force && getCachedActivitySnapshot();
-    return fetchActivitySnapshot({ force })
-      .then(async (first) => {
-        if (sequence !== requestSequence.current) return;
-        setStateSnapshot(first);
-        setLoadError("");
-        if (cached) {
-          const latest = await fetchActivitySnapshot({ force: true });
-          if (sequence === requestSequence.current) setStateSnapshot(latest);
-        }
-      })
-      .catch((error) => {
-        if (sequence !== requestSequence.current) return;
-        setLoadError(
-          getUserFacingErrorMessage(error, "내 활동을 불러오지 못했어요. 잠시 후 다시 시도해 주세요."),
-        );
-      });
-  }
+    setRefreshing(true);
+    try {
+      const latest = await fetchActivitySnapshot();
+      if (sequence !== requestSequence.current) return;
+      setStateSnapshot(latest);
+      setRefreshedAt(new Date().toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hourCycle: "h23" }));
+      setLoadError("");
+    } catch (error) {
+      if (sequence !== requestSequence.current) return;
+      setLoadError(getUserFacingErrorMessage(error, "내 활동을 불러오지 못했어요. 잠시 후 다시 시도해 주세요."));
+    } finally {
+      if (sequence === requestSequence.current) setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
-    void loadSnapshot();
-    // Returning from a call or KakaoTalk can change the final decision.
-    function refreshOnReturn() {
-      if (document.visibilityState === "visible") void loadSnapshot({ force: true });
-    }
-    document.addEventListener("visibilitychange", refreshOnReturn);
+    const timer = window.setTimeout(() => void loadSnapshot(), 0);
     return () => {
-      document.removeEventListener("visibilitychange", refreshOnReturn);
+      window.clearTimeout(timer);
       requestSequence.current += 1;
     };
-  }, [refreshKey]);
+  }, [refreshKey, loadSnapshot]);
+  useVisibleRefresh(loadSnapshot, !!stateSnapshot?.currentProfileId && !loadError);
 
   if (!stateSnapshot || loadError) {
     return (
@@ -1024,7 +1029,7 @@ function SupabaseActivityScreen({
         onRetry={() => {
           setStateSnapshot(null);
           setLoadError("");
-          void loadSnapshot({ force: true });
+          void loadSnapshot();
         }}
       />
     );
@@ -1036,41 +1041,42 @@ function SupabaseActivityScreen({
       initialTab={initialTab}
       highlight={highlight}
       state={stateSnapshot}
+      refresh={{ at: refreshedAt, busy: refreshing, run: loadSnapshot }}
       onWithdraw={async (requestId) => {
         unwrapAction(await withdrawParticipationAction(requestId));
-        await loadSnapshot({ force: true });
+        await loadSnapshot();
       }}
       onAccept={async (requestId) => {
         unwrapAction(await acceptParticipationAction(requestId));
-        await loadSnapshot({ force: true });
+        await loadSnapshot();
       }}
       onConfirm={async (requestId) => {
         unwrapAction(await confirmParticipationAction(requestId));
-        await loadSnapshot({ force: true });
+        await loadSnapshot();
       }}
       onReject={async (requestId) => {
         unwrapAction(await rejectParticipationAction(requestId));
-        await loadSnapshot({ force: true });
+        await loadSnapshot();
       }}
       onDismiss={async (requestId) => {
         unwrapAction(await dismissParticipationRequestAction(requestId));
-        await loadSnapshot({ force: true });
+        await loadSnapshot();
       }}
       onDelete={async (matchId) => {
         unwrapAction(await cancelMatchAction(matchId));
-        await loadSnapshot({ force: true });
+        await loadSnapshot();
       }}
       onRequestCancel={async (id) => {
         unwrapAction(await requestCancellationAction(id));
-        await loadSnapshot({ force: true });
+        await loadSnapshot();
       }}
       onApproveCancel={async (id) => {
         unwrapAction(await cancelParticipationConfirmationAction(id));
-        await loadSnapshot({ force: true });
+        await loadSnapshot();
       }}
       onCancelGame={async (id) => {
         unwrapAction(await cancelEntireMatchAction(id));
-        await loadSnapshot({ force: true });
+        await loadSnapshot();
       }}
       showDemoIdentitySwitcher={false}
     />

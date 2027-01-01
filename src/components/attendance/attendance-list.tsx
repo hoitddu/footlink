@@ -2,7 +2,9 @@
 
 import { CalendarDays, CheckCircle2, Pencil } from "lucide-react";
 import { useRef, useState } from "react";
-import { recordAttendance } from "@/app/(app-shell)/attendance/actions";
+import { refundLabels, refundResolution } from "@/lib/refund";
+import { PendingCancellation } from "./pending-cancellation";
+import { recordAttendance, recordRefund } from "@/app/(app-shell)/attendance/actions";
 import { MatchFeedback } from "@/components/feed/match-feedback";
 import { Button, ChoiceButton } from "@/components/ui/button";
 import { attendanceSummary, outcomes, type Attendance, type Outcome } from "./records";
@@ -18,9 +20,10 @@ function Player({ row, demo, onSave }: {
   demo: boolean;
   onSave: (record: Attendance) => void;
 }) {
+  const initialRefund = row.refund_status === "unknown" ? undefined : row.refunded;
   const [editing, setEditing] = useState(!row.outcome);
   const [outcome, setOutcome] = useState(row.outcome);
-  const [refund, setRefund] = useState<boolean | null | undefined>(row.outcome ? row.refunded : undefined);
+  const [refund, setRefund] = useState<boolean | null | undefined>(row.outcome ? initialRefund : undefined);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
   const saving = useRef(false);
@@ -33,11 +36,14 @@ function Player({ row, demo, onSave }: {
     setPending(true);
     setError(false);
     try {
-      if (!demo && !await recordAttendance(row.request_id, outcome, refunded)) {
+      const saved = demo || await (refundRequired && outcome === row.outcome
+        ? recordRefund(row.request_id, refundResolution(refunded))
+        : recordAttendance(row.request_id, outcome, refunded));
+      if (!saved) {
         setError(true);
         return;
       }
-      onSave({ ...row, outcome, refunded });
+      onSave({ ...row, outcome, refunded, refund_status: refundRequired ? refundResolution(refunded) : null });
       setEditing(false);
     } catch {
       setError(true);
@@ -60,7 +66,7 @@ function Player({ row, demo, onSave }: {
           <div className="flex flex-wrap items-center gap-1 text-[13px] font-semibold">
             <span role="status" className="inline-flex items-center gap-1 rounded-lg bg-[#eff3fa] px-2.5 py-1.5 text-[#25334a]">
               <CheckCircle2 aria-hidden="true" className="size-[14px] shrink-0 text-[#244ff1]" />
-              {outcomes[row.outcome]}{row.refunded !== null && (row.refunded ? " · 환불 완료" : " · 환불 전")}
+              {outcomes[row.outcome]}{row.refund_status ? " · " + refundLabels[row.refund_status] : ""}
             </span>
             <Button size="sm" variant="ghost" className="gap-1 px-2 text-[13px]" onClick={() => setEditing(true)}>
               <Pencil aria-hidden="true" size={14} />수정
@@ -68,20 +74,25 @@ function Player({ row, demo, onSave }: {
           </div>
         )}
       </div>
+      {row.refund_status === "unknown" && (
+        <p className="rounded-xl bg-[#fff3df] p-3 text-sm leading-6 text-[#743607]">
+          {row.prepaid && "사전 정산 경기예요. "}받은 금액과 환불 여부를 확인하고 수정에서 기록해 주세요.
+        </p>
+      )}
       {editing && (
         <>
-          {row.confirmed ? (
+          {row.confirmed && row.can_edit_attendance !== false ? (
             <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="참가 결과">
               {(Object.keys(outcomes) as Outcome[]).map((value) => (
                 <ChoiceButton className="px-1 text-[14px]" selected={outcome === value} key={value} onClick={() => {
-                  if (outcome !== value) setRefund(value === row.outcome ? row.refunded : undefined);
+                  if (outcome !== value) setRefund(value === row.outcome ? initialRefund : undefined);
                   setOutcome(value);
                   setError(false);
                 }}>{outcomes[value]}</ChoiceButton>
               ))}
             </div>
           ) : (
-            <p className="text-sm text-[#556277]">취소된 참가 건입니다. 환불 상태만 수정할 수 있어요.</p>
+            <p className="text-sm text-[#556277]">출석 변경이 종료되어 환불 상태만 수정할 수 있어요.</p>
           )}
           {refundRequired && (
             <fieldset>
@@ -95,13 +106,13 @@ function Player({ row, demo, onSave }: {
               </div>
             </fieldset>
           )}
-          {error && <p role="alert" className="text-sm text-red-800">기록을 저장하지 못했어요. 다시 시도해 주세요.</p>}
+          {error && <p role="alert" className="text-sm text-red-800">기록을 저장하지 못했어요. <a className="underline" href="/attendance">최신 상태 확인</a></p>}
           <div className="flex gap-2">
             {row.outcome && (
               <Button size="sm" variant="secondary" onClick={() => {
                 setEditing(false);
                 setOutcome(row.outcome);
-                setRefund(row.refunded);
+                setRefund(initialRefund);
                 setError(false);
               }}>돌아가기</Button>
             )}
@@ -124,6 +135,7 @@ export function AttendanceList({ initialRows, demo }: { initialRows: Attendance[
     else matches.set(row.match_id, [row]);
   }
   const { known, attended, pending, cancelled } = attendanceSummary(rows);
+  const cancellations = rows.filter((row) => row.cancellation_requested_at).length;
   const rate = known ? Math.round(attended / known * 100) : null;
   return (
     <div className="grid min-w-0 items-start gap-4 min-[960px]:grid-cols-[330px_1fr] min-[960px]:gap-6">
@@ -147,6 +159,7 @@ export function AttendanceList({ initialRows, demo }: { initialRows: Attendance[
             <circle cx="40" cy="40" r="5" stroke="#abbad2" strokeWidth="1.7" />
           </svg>
         </div>
+        {cancellations > 0 && <p className="mt-3 text-sm text-[#ffdfa8]">취소 요청 {cancellations}건 · 승인 대기 중</p>}
         <dl className="mt-5 grid grid-cols-3 divide-x divide-[#35435d] border-t border-[#35435d] pt-4 text-center">
           {[
             { label: "무단 불참", count: known - attended },
@@ -171,7 +184,9 @@ export function AttendanceList({ initialRows, demo }: { initialRows: Attendance[
               </time>
               <h2 className="mt-1.5 text-[21px] font-extrabold tracking-tight text-[#101828] wrap-anywhere">{players[0].title}</h2>
             </header>
-            {players.map((row) => (
+            {players.map((row) => row.cancellation_requested_at ? (
+              <PendingCancellation key={row.request_id} row={{ ...row, cancellation_requested_at: row.cancellation_requested_at }} />
+            ) : (
               <Player key={row.request_id} row={row} demo={demo}
                 onSave={(record) => setRows((current) => current.map((item) => item.request_id === record.request_id ? record : item))} />
             ))}

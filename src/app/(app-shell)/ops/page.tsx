@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { ClipboardCheck, Inbox, Ticket, UserRoundX } from "lucide-react";
+import { refundLabels } from "@/lib/refund";
+import { supportEmail } from "@/lib/support-email";
+import { ClipboardCheck, Inbox, Ticket, UserRoundX, Wallet } from "lucide-react";
 
 import { ScreenHeader } from "@/components/app/screen-header";
 import { ExpandRow } from "@/components/beta/expand-row";
 import { Textarea } from "@/components/ui/textarea";
 import { getEnrollmentAction } from "@/app/actions/account";
-import { ActionForm } from "@/components/beta/action-form";
+import { ActionForm, OperatorQueue } from "@/components/beta/action-form";
 import { KpiReport } from "@/components/beta/kpi-report";
 import { getAppDataSource } from "@/lib/app-config";
 import { canOpen, decisions, gates, kinds, shortDate, states, type Dashboard } from "@/lib/beta-safety";
@@ -16,7 +18,7 @@ const panel = "surface-card min-w-0 space-y-4 p-4 text-sm leading-6 sm:p-6";
 const disclosure = "surface-card min-w-0 space-y-2 px-4 py-1.5 text-sm leading-6 open:pb-5 sm:px-6";
 const field = "block min-h-12 w-full min-w-0 rounded-xl border border-[#d3dae6] bg-white px-3 text-base font-medium focus:border-[#244ff1]";
 const example: Dashboard = {
-  control:{ recruiting:false,seats:10 }, stats:{}, checks:{}, cancellations:[], cases:[],
+  control:{ recruiting:false,seats:10 }, stats:{}, checks:{}, cancellations:[], cases:[], refunds:[],
 };
 
 export default async function OpsPage() {
@@ -33,6 +35,12 @@ export default async function OpsPage() {
     model = data as Dashboard;
   }
   const { cases, stats, control, checks, cancellations } = model;
+  const { refunds = [] } = model;
+  const enrolled = Number(stats.invited ?? 0);
+  const reserved = Number(stats.reserved ?? 0);
+  const capacityUsed = enrolled + reserved;
+  const requiresGames = control.seats > 5 && stats.supply_ready !== true;
+  const canIssue = !demo && !requiresGames && capacityUsed < control.seats;
   const pending = cases.filter(item=>item.status!=="resolved").length;
   return (
     <>
@@ -43,7 +51,7 @@ export default async function OpsPage() {
         </svg>
         <div className="flex flex-wrap items-center justify-between gap-x-3">
           <p className="text-[15px] font-bold text-[#c4fa35]">
-            {demo ? "미리보기 · 변경 불가" : control.recruiting ? "초대 진행 중" : "초대 중지"}
+            {demo ? "미리보기 · 변경 불가" : !control.recruiting ? "초대 중지" : requiresGames ? "초대 보류 · 경기 부족" : canIssue ? "초대 진행 중" : "초대 한도 도달"}
           </p>
           <Link href="/account" className="inline-flex min-h-11 items-center text-[14px] font-semibold underline underline-offset-4">내 계정</Link>
         </div>
@@ -58,9 +66,15 @@ export default async function OpsPage() {
           </div>
           <div className="min-w-0">
             <dt className="text-[14px] text-[#d7dfef]">초대 등록</dt>
-            <dd className="mt-1 text-[24px] font-extrabold leading-tight tabular-nums sm:text-[32px]">{stats.invited ?? 0}<span className="text-[15px] font-semibold"> / {control.seats}명</span></dd>
+            <dd className="mt-1 text-[24px] font-extrabold leading-tight tabular-nums sm:text-[32px]">{enrolled}<span className="text-[15px] font-semibold"> / {control.seats}명</span></dd>
           </div>
         </dl>
+        {!demo && <p className="mt-3 text-sm leading-6 text-[#d7dfef]">
+          미사용 코드 {reserved}개 포함 · 잔여 {Math.max(0, control.seats - capacityUsed)}명
+          {!supportEmail(process.env.FOOTLINK_SUPPORT_EMAIL) && (
+            <span className="block text-[#ffdea0]">외부 문의 이메일 미등록 · 초대 전 연락 수단을 확인하세요.</span>
+          )}
+        </p>}
       </section>
 
       <div className="grid min-w-0 items-start gap-4 min-[960px]:grid-cols-2 min-[960px]:gap-6">
@@ -75,6 +89,7 @@ export default async function OpsPage() {
                 <ExpandRow>
                   <span className="min-w-0 wrap-anywhere">
                     {states[item.status]} · {kinds[item.kind]}
+                    {item.suspended && " · 계정 제한 중"}{item.held && " · 경기 보류 중"}
                     <small className="mt-1 block text-[14px] font-medium text-[#556277]">{shortDate(item.created)} · {item.title ?? "계정 요청"}</small>
                   </span>
                 </ExpandRow>
@@ -102,16 +117,51 @@ export default async function OpsPage() {
               </details>
             ))}
           </section>
-          {cancellations.map(c => (
-            <details key={c.id} className={disclosure}>
-              <ExpandRow icon={UserRoundX}>참가 취소 · {c.title}</ExpandRow>
-              <p className="wrap-anywhere text-[#556277]">{c.nickname} · {shortDate(c.start)} 경기 · {shortDate(c.created)} 요청</p>
-              <ActionForm operator disabled={demo} label="운영자 취소 승인" confirm="모집자와 연락이 닿지 않아 대신 승인하고 자리를 복원합니다.">
-                <input type="hidden" name="action" value="approve" />
-                <input type="hidden" name="value" value={c.id} />
-              </ActionForm>
-            </details>
-          ))}
+          <OperatorQueue>
+            {refunds.length > 0 && (
+              <section className={panel}>
+                <h2 className="flex items-center gap-2 text-[19px] font-extrabold">
+                  <Wallet aria-hidden size={21} className="text-[#244ff1]" />정산 확인 · {refunds.length}건
+                </h2>
+                <p className="text-[#556277]">입금과 반환 내역을 당사자와 대조하세요. 상태를 바꿔도 돈이 이체되지는 않아요.</p>
+                {refunds.map((row) => (
+                  <details key={row.id} className="border-t border-[#e4e9f1] pt-1">
+                    <ExpandRow>
+                      <span className="min-w-0 wrap-anywhere">
+                        {refundLabels[row.refund_status]} · {row.nickname}
+                        <small className="block text-sm text-[#556277]">
+                          {row.title} · {shortDate(row.start)} · {row.prepaid ? "사전 정산" : "현장 정산"}
+                        </small>
+                      </span>
+                    </ExpandRow>
+                    <ActionForm operator disabled={demo} label="환불 상태 저장" confirm="받은 금액과 환불 여부를 확인했습니다.">
+                      <input type="hidden" name="action" value="refund" />
+                      <input type="hidden" name="value" value={row.id} />
+                      <label className="block space-y-2 font-bold">
+                        환불 상태
+                        <select className={field} name="resolution" required defaultValue="">
+                          <option value="" disabled>선택하세요</option>
+                          <option value="pending">환불 전</option>
+                          <option value="refunded">환불 완료</option>
+                          <option value="not_required">해당 없음</option>
+                        </select>
+                      </label>
+                    </ActionForm>
+                  </details>
+                ))}
+              </section>
+            )}
+            {cancellations.map(c => (
+              <details key={c.id} className={disclosure}>
+                <ExpandRow icon={UserRoundX}>참가 취소 · {c.title}</ExpandRow>
+                <p className="wrap-anywhere text-[#556277]">{c.nickname} · {shortDate(c.start)} 경기 · {shortDate(c.created)} 요청</p>
+                <ActionForm operator disabled={demo} label="운영자 취소 승인" confirm="모집자와 연락이 닿지 않아 대신 승인합니다. 이미 시작했거나 마감한 모집은 다시 열리지 않아요.">
+                  <input type="hidden" name="action" value="approve" />
+                  <input type="hidden" name="value" value={c.id} />
+                </ActionForm>
+              </details>
+            ))}
+          </OperatorQueue>
         </div>
         <div className="min-w-0 space-y-4">
           <KpiReport stats={stats} />
@@ -135,18 +185,25 @@ export default async function OpsPage() {
           <details className={disclosure}>
             <ExpandRow icon={Ticket}>초대 관리</ExpandRow>
             <p className="pb-2 text-[#556277]">모집자 준비는 P01~15와 M01, 참가자 초대는 S01·S02·G01까지 확인합니다. 중대 신고를 먼저 처리하세요. 확대 검토 기록만으로 공개되지 않습니다.</p>
+            {requiresGames && !demo && (
+              <p className="rounded-xl bg-[#fff3df] p-3 text-[#743607]">
+                향후 7일간 모집자 5명 이상, 경기 10건 이상, 3일 이상 분산, 한 모집자 비중 40% 이하가 필요해요.
+                조건을 충족할 때까지 참가자 코드 발급과 등록이 보류돼요.
+              </p>
+            )}
             <ActionForm operator disabled={demo || !canOpen(checks, 5)} label="초대 열기" confirm="운영 가능 인원과 필수 검증 근거를 확인했습니다.">
               <input type="hidden" name="action" value="start" />
               <label className="block space-y-2 font-bold">
                 총 참여 한도
-                <select className={field} name="value">
-                  {[5, 10, 30].map(cap => <option key={cap} disabled={!canOpen(checks, cap)} value={cap}>{cap}명 {cap === 5 && "· 모집자 준비"}</option>)}
+                <select className={field} name="value" required defaultValue="">
+                  <option value="" disabled>등록 회원과 미사용 코드 포함</option>
+                  {[5, 10, 30].map(cap => <option key={cap} disabled={cap < capacityUsed || !canOpen(checks, cap) || (cap > 5 && stats.supply_ready !== true)} value={cap}>{cap}명 {cap === 5 && "· 모집자 준비"}</option>)}
                 </select>
               </label>
             </ActionForm>
             {control.recruiting && (
               <>
-                <ActionForm operator label="초대 코드 1개 발급" confirm="초대 대상자를 확인했습니다.">
+                <ActionForm operator disabled={!canIssue} label="초대 코드 1개 발급" confirm="초대 대상자를 확인했습니다.">
                   <input name="action" type="hidden" value="invite" />
                 </ActionForm>
                 <ActionForm operator label="신규 초대 중지" confirm="아직 사용하지 않은 코드를 모두 만료시킵니다.">

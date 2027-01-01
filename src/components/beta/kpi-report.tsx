@@ -45,11 +45,11 @@ export function KpiReport({ stats }: { stats: BetaStats }) {
       </ExpandRow>
       <div className="border-t border-[#e4e9f1] pb-4">
         <p className="mt-3 rounded-xl bg-[#f4f6fa] p-3">
-          미해결 안전 신고 {count("unresolved_safety")}건 · 환불 대기 {count("pending_refunds")}건
+          미해결 안전 신고 {count("unresolved_safety")}건 · 환불 미확인 {count("unknown_refunds")}건 · 환불 대기 {count("pending_refunds")}건
           {report.insufficient && <span className="block text-[#923415]">집계를 확인하고 표본이 모일 때까지 확대 판단을 보류하세요.</span>}
         </p>
         <h3 className={heading}>모집과 실참석</h3>
-        <p className={caption}>신청 후 2시간이 지난 건의 연락 공유·거절을 집계합니다. 취소 건은 출석 대상에서 제외합니다.</p>
+        <p className={caption}>신청 후 2시간이 지난 건의 연락 공유·거절을 집계합니다. 출석은 경기 시작일 기준으로 집계하고 취소와 승인 대기 건은 제외합니다. 환불은 기간에 관계없이 확인합니다.</p>
         <Ratios rows={report.outcomes} />
         <p className={caption}>무단 불참 {count("no_show")}명 · 미확인 {fmt(report.unknownAttendance)}명 · 취소 {count("cancelled")}건</p>
         <h3 className={heading}>조회부터 신청까지</h3>

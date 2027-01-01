@@ -80,10 +80,20 @@ function getProfile(state: DemoAppState, profileId: string) {
   return profile;
 }
 
+function clearRequestNotifications(state: DemoAppState, requestId: string) {
+  state.notifications = state.notifications.filter((item) => item.related_request_id !== requestId);
+}
+
 function pushNotification(
   state: DemoAppState,
   notification: Omit<AppNotification, "id" | "created_at">,
 ) {
+  // Like the connected inbox, show the current decision, not obsolete calls to action.
+  // A reminder or a cancellation request leaves the player's existing status intact.
+  if (notification.related_request_id && notification.kind !== "contact_reminder" &&
+      notification.kind !== "cancellation_requested") {
+    clearRequestNotifications(state, notification.related_request_id);
+  }
   state.notifications = [
     {
       id: createId("notification"),
@@ -260,6 +270,15 @@ export function cancelMatch(state: DemoAppState, matchId: string) {
       return request;
     }
 
+    pushNotification(next, {
+      profile_id: request.requester_profile_id,
+      kind: "request_rejected",
+      title: "모집이 마감됐어요",
+      body: `${match.title} 모집이 끝나 참가가 확정되지 않았어요.`,
+      href: `/activity?tab=requests&highlight=${request.id}`,
+      related_match_id: match.id,
+      related_request_id: request.id,
+    });
     return {
       ...request,
       status: "rejected",
@@ -505,15 +524,33 @@ export function cancelEntireMatch(state: DemoAppState, matchId: string) {
 
 export function sweepDemoLifecycle(state: DemoAppState, now: number) {
   const next = projectLifecycle(state, now);
-  let result = next;
+  // A stored demo can still have a host prompt for a withdrawn or started game.
+  const requests = new Map(next.participationRequests.map((row) => [row.id, row]));
+  const matches = new Map(next.matches.map((match) => [match.id, match]));
+  const notifications = next.notifications.filter((item) => {
+    if (!item.related_request_id) return true;
+    const row = requests.get(item.related_request_id);
+    if (!row || (row.requester_dismissed && item.profile_id === row.requester_profile_id)) return false;
+    if (item.kind === "host_request_received") return row.status === "pending";
+    if (item.kind === "contact_reminder" || item.kind === "request_accepted") return row.status === "accepted";
+    if (item.kind === "request_confirmed" || item.kind === "cancellation_requested") {
+      const match = matches.get(row.match_id);
+      return row.status === "confirmed" && match && Date.parse(match.start_at) > now;
+    }
+    return true;
+  });
+  let result = notifications.length === next.notifications.length ? next : { ...next, notifications };
   function notify(row: ParticipationRequest, reminder: boolean) {
     const kind = reminder ? "contact_reminder" : "request_expired";
+    if (row.requester_dismissed) return;
     if (result.notifications.some((n) => n.kind === kind && n.related_request_id === row.id)) return;
     if (result === state) result = { ...state };
     pushNotification(result, {
       profile_id: reminder ? row.host_profile_id : row.requester_profile_id,
       kind, title: reminder ? "연락 후 자리 확정 확인" : "신청 종료",
-      body: reminder ? "연락처 공유 후 30분이 지났어요. 자리 확정 여부를 확인해 주세요." : row.host_note ?? "신청이 종료됐어요.",
+      body: `${matches.get(row.match_id)?.title ?? "경기"} · ${reminder
+        ? "연락처 공유 후 30분이 지났어요. 자리 확정 여부를 확인해 주세요."
+        : row.host_note ?? "신청이 종료됐어요."}`,
       href: reminder ? `/activity?tab=listings&highlight=${row.match_id}` : `/activity?tab=requests&highlight=${row.id}`,
       related_match_id: row.match_id, related_request_id: row.id,
     });
@@ -521,7 +558,7 @@ export function sweepDemoLifecycle(state: DemoAppState, now: number) {
   for (const row of next.participationRequests) {
     if (row.status === "expired") notify(row, false);
     if (row.status !== "accepted") continue;
-    const match = next.matches.find((m) => m.id === row.match_id);
+    const match = matches.get(row.match_id);
     if (match && contactWindow(row, match).reminder <= now) notify(row, true);
   }
   return result;
@@ -583,6 +620,7 @@ export function withdrawParticipation(state: DemoAppState, requestId: string) {
   request.updated_at = now;
   request.shared_at = null;
   request.accepted_contact_link = null;
+  clearRequestNotifications(next, request.id);
 
   return { state: next, request };
 }
@@ -600,7 +638,7 @@ export function dismissParticipationRequest(state: DemoAppState, requestId: stri
     throw new Error("삭제할 수 없는 참여 요청 상태입니다.");
   }
 
-  next.participationRequests = next.participationRequests.filter((item) => item.id !== requestId);
+  request.requester_dismissed = true;
   next.notifications = next.notifications.filter(
     (notification) =>
       !(notification.profile_id === currentProfile.id && notification.related_request_id === requestId),

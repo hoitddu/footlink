@@ -14,7 +14,8 @@ const terms = {
 test("new listings require a reservation, setting, rules, fee and cancellation terms", () => {
   expect(validateVenueTerms(terms)).toBeNull();
   expect(validateVenueTerms({ ...terms, fee: 0 })).toBeNull();
-  expect(validateVenueTerms({ ...terms, setting: "outdoor", settlement: "advance" })).toBeNull();
+  expect(validateVenueTerms({ ...terms, setting: "outdoor" })).toBeNull();
+  expect(validateVenueTerms({ ...terms, setting: "outdoor", settlement: "advance" })).toContain("현장 정산");
   for (const patch of [
     { fee: -1 }, { fee: 0.5 }, { venue_confirmed: false }, { setting: undefined }, { settlement: undefined }, { venue_rules: "  " },
     { venue_rules: "가".repeat(201) }, { cancel_policy: "  " }, { cancel_policy: "가".repeat(201) },
@@ -57,4 +58,16 @@ test("attendance denominator excludes unverified people and cancellations", () =
   expect(attendanceSummary([
     { outcome: "attended" }, { outcome: null }, { outcome: "no_show" }, { outcome: "cancelled" },
   ])).toEqual({ attended: 1, known: 2, cancelled: 1, pending: 1 });
+});
+
+test("a disputed no-show remains visible for resolution but never counts in attendance", () => {
+  const request = { ...row, outcome: "no_show", cancellation_requested_at: "2026-12-31T18:30:00+09:00",
+    prepaid: true, refund_status: "unknown" };
+  const records = parseRecords([request], now);
+  expect(records[0]).toEqual(request);
+  expect(attendanceSummary(records)).toEqual({ attended: 0, known: 0, cancelled: 0, pending: 0 });
+  for (const patch of [{ cancellation_requested_at: row.start_at }, { cancellation_requested_at: "invalid" },
+    { refund_status: "unsupported" }, { prepaid: "yes" }]) {
+    expect(() => parseRecords([{ ...request, ...patch }], now)).toThrow();
+  }
 });

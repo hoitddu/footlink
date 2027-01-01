@@ -22,6 +22,8 @@ let invitesOpen = false;
 let inviteChecks = 0;
 let enrolled = false;
 let suspended = false;
+let operator = false;
+let repayment = "unknown";
 let matches = [];
 let hiddenHosts = [];
 const writes = [];
@@ -61,7 +63,27 @@ const api = createServer((req, res) => {
   }
   if (path === "/auth/v1/user") return reply(200, user);
   if (path === "/rest/v1/profiles") return reply(200, []);
-  if (rpc === "beta_status") return reply(200, { operator:false, suspended, enrolled });
+  if (rpc === "beta_status") return reply(200, { operator, suspended, enrolled });
+  if (rpc === "beta_dashboard" && operator) {
+    return reply(200, {
+      control: { seats: 10, recruiting: true },
+      checks: {}, cases: [], cancellations: [],
+      stats: { invited: 6, reserved: 1, supply_ready: false },
+      refunds: repayment === "refunded" ? [] : [{ id: fixture.id, title: fixture.title, nickname: "확인선수",
+        start: fixture.start_at, prepaid: true, refund_status: repayment }],
+    });
+  }
+  if (rpc === "beta_resolve_refund" && operator) {
+    let body = "";
+    req.on("data", b => { body += b; });
+    req.on("end", () => {
+      const { p_request_id, p_resolution } = JSON.parse(body);
+      if (p_request_id !== fixture.id || !["pending", "refunded"].includes(p_resolution)) return reply(400, {});
+      repayment = p_resolution;
+      reply(200, true);
+    });
+    return;
+  }
   if (rpc === "beta_invites_open") {
     inviteChecks++;
     return reply(200, invitesOpen);
@@ -266,6 +288,49 @@ try {
   assert.equal(await link("용병 모집하기").count(), 0);
   assert.equal(await button("초대 베타 안내").count(), 0);
   console.log("PASS suspended user has an account path and no invitation or create link");
+
+  suspended = false;
+  // Intercept only the browser's activity endpoint. Keep the operator, invitation
+  // and match fixture traffic above on the Next server and loopback API.
+  const empty = {
+    currentProfileId: fixture.creator_profile_id, profiles: [], participationRequests: [],
+    notifications: [], regions: [], matches: [],
+  };
+  let activity = empty;
+  let pulls = 0;
+  await page.route(appOrigin + "/api/activity-snapshot**", route => {
+    pulls++;
+    return route.fulfill({ json: activity });
+  });
+  await page.goto(appOrigin + "/activity?tab=listings");
+  await page.getByText("모집 중인 경기가 없어요").waitFor();
+  activity = { ...empty, matches: [{ ...fixture, note: "", created_at: new Date().toISOString() }] };
+  await button("새로고침").click();
+  await page.getByRole("article").filter({ hasText: fixture.title }).waitFor();
+  activity = empty;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.getByText("모집 중인 경기가 없어요").waitFor();
+  assert.ok(pulls >= 3);
+  console.log("PASS activity manual refresh and reconnect replace the open host list");
+
+  operator = true;
+  await page.goto(appOrigin + "/ops");
+  await page.getByText("초대 보류 · 경기 부족").waitFor();
+  await page.getByText("초대 관리", { exact: true }).click();
+  assert.equal(await button("초대 코드 1개 발급").isDisabled(), true);
+  assert.equal(await page.locator("option[value='5']").evaluate(option => option.disabled), true);
+  for (const choice of ["pending", "refunded"]) {
+    const row = page.locator("details").filter({ hasText: "확인선수" });
+    if (!await row.evaluate(el => el.open)) await row.locator("summary").click();
+    await row.locator("select").selectOption(choice);
+    await row.getByRole("checkbox").check();
+    await row.getByRole("button", { name: "환불 상태 저장" }).click();
+    await page.getByRole("status").filter({ hasText: "환불 상태를 저장" }).waitFor();
+    if (choice === "pending") await row.getByText(/환불 전 · 확인선수/).first().waitFor();
+    else await row.waitFor({ state: "detached" });
+    assert.equal(repayment, choice);
+  }
+  console.log("PASS invite availability and immediate refund updates including removal of the completed row");
 } finally {
   await browser?.close();
   app.kill();

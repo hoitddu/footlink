@@ -100,6 +100,8 @@ export interface ParticipationRequest {
   message: string;
   status: ParticipationStatus;
   contact_released?: boolean;
+  // The demo stores both sides of a request together. A dismissal is private to its requester.
+  requester_dismissed?: boolean;
   // Demo-only value. Live snapshots carry a flag and fetch the contact on explicit user action.
   accepted_contact_link?: string | null;
   created_at: string;

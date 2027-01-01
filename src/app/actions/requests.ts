@@ -58,6 +58,10 @@ async function transition(name: WorkflowRPC, parameters: Record<string, string |
     for (const row of data ?? []) affected.push(row.requester_profile_id);
   }
   invalidateActivitySnapshotServerCache(affected);
+  if (name === "cancel_match_request_confirmation" || name === "request_match_cancellation") {
+    revalidatePath("/ops");
+    revalidatePath("/attendance");
+  }
   refreshMatch(request.match_id, capacityChanged);
   return { id: String(request.id), match_id: String(request.match_id) };
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Bell, ChevronDown, LocateFixed, MapPin, Moon, RefreshCw, X } from "lucide-react";
 
@@ -12,7 +12,7 @@ import { MatchCard } from "@/components/feed/match-card";
 import { MatchFeedback } from "@/components/feed/match-feedback";
 import { trackBeta } from "@/lib/beta-events";
 import { FEED_SPORT_OPTIONS } from "@/lib/constants";
-import { buildContextQuery } from "@/lib/context";
+import { buildContextQuery, parseFeedContext } from "@/lib/context";
 import { useDemoApp } from "@/lib/demo-state/provider";
 import { getFeedMatches } from "@/lib/feed";
 import { kstDateId, KST_DAY_MS } from "@/lib/kst";
@@ -40,7 +40,12 @@ function FeedScreenView({
 }: FeedProps & { source: FeedDataSource; demo?: boolean }) {
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
-  const [context, setContext] = useState(initialContext);
+  // Back/forward may restore the original server props after a filter was applied
+  // via replaceState. Use the current URL for filters and keep GPS in memory.
+  const params = useSearchParams();
+  const context = useMemo(() => params
+    ? parseFeedContext(Object.fromEntries(params))
+    : initialContext, [params, initialContext]);
   const [clock, setClock] = useState(initialReferenceNow);
   const now = Math.max(clock, initialReferenceNow);
   useEffect(() => {
@@ -106,7 +111,6 @@ function FeedScreenView({
     const updated = { ...context, ...next };
     if (!demo && (publicQuery(updated) !== query || updated.window !== context.window)) trackBeta("filter");
     setLimit(24);
-    setContext(updated);
     window.history.replaceState(null, "", `/home?${publicQuery(updated)}`);
   }
 

@@ -333,7 +333,8 @@ async function run() {
     venue_confirmed: true, venue_rules: "대관료 포함, 풋살화 착용", cancel_policy: "우천 취소 전액 환불",
   };
   for (const patch of [{ venue_confirmed: false }, { venue_rules: "" }, { cancel_policy: " " },
-    { fee: 0, settlement: "advance" }, { title: contact }, { note: "test@example.com" }, { duration_minutes: 31 }]) {
+    { fee: 0, settlement: "advance" }, { fee: 10000, settlement: "advance" },
+    { title: contact }, { note: "test@example.com" }, { duration_minutes: 31 }]) {
     await blocked(publish(host.db, { ...listing, ...patch }), "INVALID_LISTING");
   }
   const [match, duplicate] = await Promise.all([publish(host.db, listing), publish(other, { ...listing, title: "  실내 풋살장 " })]);

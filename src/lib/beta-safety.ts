@@ -1,3 +1,4 @@
+import type { BetaStats } from "@/lib/beta-kpi";
 import { ACCOUNT_CASES } from "@/lib/current-profile-beta";
 import { containsContact } from "@/lib/public-text";
 
@@ -20,8 +21,9 @@ export type OpsCase = SafetyCase & {
 };
 export type Inbox = { cases: SafetyCase[]; blocks: { id: string; nickname: string }[] };
 export type Dashboard = {
-  stats: Record<string, number | null>; control: { recruiting: boolean; seats: number };
+  stats: BetaStats; control: { recruiting: boolean; seats: number };
   checks: Record<string, string>; cases: OpsCase[];
+  refunds: { id: string; title: string; nickname: string; start: string; refund_status: "unknown" | "pending"; prepaid: boolean }[];
   cancellations: { id: string; title: string; nickname: string; created: string; start: string }[];
 };
 export const gates = {

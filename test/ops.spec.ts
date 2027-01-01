@@ -29,7 +29,7 @@ test("only allowlisted server error codes reach the page", async () => {
 });
 
 test("report blocks contact text and block requires explicit confirmation", async ({ page }) => {
-  await page.goto(origin + "/safety?match=demo&target=example");
+  await page.goto(origin + "/safety?match=match-suwon-ingye-urgent&target=profile-junseo");
   await expect(page.getByText(/미리보기입니다/)).toBeVisible();
   await page.getByLabel("사유").selectOption("privacy");
   await page.getByLabel("발생한 일").fill("010-0000-0000");

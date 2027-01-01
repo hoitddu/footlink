@@ -329,10 +329,9 @@ function CreateListingFormBody({
   const [fee, setFee] = useState(10000);
   const [level, setLevel] = useState<SkillLevel>("mid");
   const [setting, setSetting] = useState<CreateMatchInput["setting"]>();
-  const [settlement, setSettlement] = useState<"onsite" | "advance">("onsite");
   const [inclusions, setInclusions] = useState("대관료");
   const [rules, setRules] = useState("구장에 맞는 신발을 착용하고 위험한 태클은 삼가 주세요.");
-  const [policy, setPolicy] = useState("취소 시 사전에 연락해 주세요. 우천 등으로 경기가 취소되면 선납액을 전액 환불해요.");
+  const [policy, setPolicy] = useState("취소는 경기 시작 전에 요청해 주세요. 우천 등으로 경기가 취소되면 참가비를 받지 않아요.");
   const [confirmedSlot, setConfirmedSlot] = useState("");
   const settingPanel = useRef<HTMLFieldSetElement>(null);
   const booking = useRef<HTMLInputElement>(null);
@@ -516,7 +515,7 @@ function CreateListingFormBody({
       max_group_size: 1,
       skill_level: level,
       setting,
-      settlement: fee > 0 ? settlement : "onsite",
+      settlement: "onsite",
       venue_confirmed: venueConfirmed,
       venue_rules: `참가비 포함 항목 · ${fee > 0 ? inclusions.trim() : "무료"}\n구장 이용 · ${rules.trim()}`,
       cancel_policy: policy.trim(),
@@ -797,20 +796,10 @@ function CreateListingFormBody({
             </div>
             {fee > 0 ? (
               <>
-                <fieldset>
-                  <legend className="mb-2 text-sm font-bold">정산 시점</legend>
-                  <div className="grid grid-cols-2 gap-2">
-                    <ChoiceButton selected={settlement === "onsite"} onClick={() => setSettlement("onsite")}>
-                      현장 정산
-                    </ChoiceButton>
-                    <ChoiceButton selected={settlement === "advance"} onClick={() => setSettlement("advance")}>
-                      사전 정산
-                    </ChoiceButton>
-                  </div>
-                  <p className="mt-2 text-sm leading-5 text-[#556277]">
-                    현장 정산을 권장해요. 결제와 환불은 당사자가 직접 진행해요.
-                  </p>
-                </fieldset>
+                <div className="rounded-xl bg-[#eef3ff] px-4 py-3 text-sm leading-6 text-[#34466c]">
+                  <strong className="block text-[#173dbe]">현장 정산</strong>
+                  경기장에서 참가비를 직접 정산해 주세요. 베타 기간에는 선입금을 받지 않아요.
+                </div>
                 <label className="block space-y-2">
                   <span className={FORM_LABEL_CLASS}>참가비 포함 항목</span>
                   <Input value={inclusions} maxLength={50} onChange={(event) => setInclusions(event.target.value)} />

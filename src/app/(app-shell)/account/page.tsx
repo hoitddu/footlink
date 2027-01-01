@@ -1,3 +1,4 @@
+import { SupportContact } from "@/components/beta/support-contact";
 import { Mail } from "lucide-react";
 
 import { getEnrollmentAction } from "@/app/actions/account";
@@ -34,6 +35,7 @@ export default async function AccountPage() {
         </div>
         <aside className="min-w-0 min-[960px]:sticky min-[960px]:top-[var(--app-sticky-top)]">
           <SettingsLinks account operator={status?.operator} />
+          {!demo && <SupportContact />}
         </aside>
       </div>
     </>

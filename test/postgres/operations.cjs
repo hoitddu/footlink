@@ -62,10 +62,13 @@ async function run() {
   await access(root, anon, admin, stranger);
   const people = await enrollment(root, anon, admin, stranger);
   const match = await supply(root, admin.db, people);
+  await liveSupply(root, anon, admin.db, match);
   await moderation(anon, admin.db, people, stranger, match);
   await attendance(root, admin.db, people, match);
   await analytics(root, admin.db, people, stranger);
   await rights(admin.db, people);
+  await settlement(root, anon, admin.db, people);
+  await caseLimits(root, admin.db, people);
 }
 
 async function actor() {
@@ -117,6 +120,11 @@ async function stats(db, expected) {
 }
 
 async function access(root, anon, admin, stranger) {
+  assert.deepEqual(await value(root, "select proconfig from pg_proc where oid='public.set_updated_at()'::regprocedure"),
+    ["search_path=pg_catalog"]);
+  await denied(anon.query("select public.beta_resolve_refund($1,'refunded')", [randomUUID()]));
+  await denied(stranger.db.query("select footlink_private.gate_error(5)"));
+  await denied(stranger.db.query("select footlink_private.reserved_invites()"));
   for (const schema of ["public", "footlink_private"]) {
     const { rows } = await root.query(`
       select prosecdef, provolatile, proconfig, has_function_privilege('service_role', oid, 'execute') as service
@@ -127,7 +135,7 @@ async function access(root, anon, admin, stranger) {
   }
   await checkInvites(anon, false);
   await checkInvites(stranger.db, false);
-  for (const table of ["events", "attendance", "cases", "checklist", "control", "invites", "members"]) {
+  for (const table of ["events", "attendance", "cases", "checklist", "control", "invites", "members", "supply", "settlement_rows"]) {
     for (const db of [anon, stranger.db, admin.db]) {
       await denied(db.query("select * from footlink_private." + table));
     }
@@ -292,6 +300,26 @@ async function supply(root, db, people) {
   return match;
 }
 
+async function liveSupply(root, anon, admin, match) {
+  const newAccount = await actor();
+  const code = await control(admin, "invite");
+  await stats(admin, { supply_ready: true, reserved: 1, invited: 5 });
+  await blocked(control(admin, "start", "5"), "CAPACITY_IN_USE");
+  await root.query("insert into footlink_private.holds(match_id) values ($1)", [match]);
+  await stats(admin, { supply_ready: false, active_games: 9 });
+  await checkInvites(anon, false);
+  await blocked(control(admin, "invite"), "SUPPLY_INCOMPLETE");
+  assert.equal(await enroll(newAccount.db, code), false);
+  await stats(admin, { reserved: 1, invited: 5 });
+  await root.query("delete from footlink_private.holds where match_id=$1", [match]);
+  await checkInvites(anon, true);
+  assert.equal(await enroll(newAccount.db, code), true);
+  await stats(admin, { supply_ready: true, reserved: 0, invited: 6 });
+  await blocked(control(admin, "start", "5"), "CAPACITY_IN_USE");
+  assert.equal((await dashboard(admin)).control.seats, 30);
+  console.log("PASS live supply checks at lookup, issuance and redemption, capacity includes unused invites");
+}
+
 function hiddenHosts(db) {
   return value(db, "select public.beta_hidden_hosts()");
 }
@@ -394,7 +422,12 @@ async function attendance(root, admin, [host, ...players], match) {
     assert.equal(item.outcome, cancelled ? "cancelled" : null);
     assert.equal(item.refunded, null);
     assert.deepEqual(Object.keys(item).sort(),
-      ["confirmed", "match_id", "nickname", "outcome", "refunded", "request_id", "start_at", "title"]);
+      ["can_edit_attendance", "cancellation_requested_at", "confirmed", "match_id", "nickname", "outcome", "prepaid", "refund_status",
+        "refunded", "request_id", "start_at", "title"]);
+    assert.equal(item.can_edit_attendance, !cancelled);
+    assert.equal(item.prepaid, false);
+    assert.equal(item.cancellation_requested_at, null);
+    assert.equal(item.refund_status, null);
   }
   assert.deepEqual(await attendanceList(first.db), []);
   assert.deepEqual(await attendanceList(admin), []);
@@ -439,7 +472,7 @@ async function analytics(root, admin, [host, player, other], stranger) {
   assert.equal(await event(other.db, "visit"), true);
   await root.query("update footlink_private.events set occurred_at=now()-interval '6 days' where member_id=(select metric_id from footlink_private.members where user_id=$1) and occurred_at>now()-interval '1 hour'", [other.uid]);
   await stats(admin, {
-    invited: 5, feedback_fee: 1, feedback_delay: 1, feedback_absence: 1, feed_error: 1, filtered_empty: 1, no_supply: 1,
+    invited: 6, feedback_fee: 1, feedback_delay: 1, feedback_absence: 1, feed_error: 1, filtered_empty: 1, no_supply: 1,
     feed_sessions: 2, card_opens: 1, eligible_visitors: 1, returned_visitors: 1,
     create_sessions: 1, created_sessions: 1, create_seconds: 90,
   });
@@ -475,3 +508,130 @@ run().catch((error) => {
 }).finally(async () => {
   await Promise.allSettled(clients.map((client) => client.end()));
 });
+
+async function settlement(root, anon, admin, [host, ...players]) {
+  const resolve = (db, id, resolution) => value(db, "select public.beta_resolve_refund($1,$2)", [id, resolution]);
+  const approve = (db, id) => value(db, "select public.cancel_match_request_confirmation($1)", [id]);
+  const request = (db, id) => value(db, "select public.request_match_cancellation($1)", [id]);
+  const entry = async id => (await attendanceList(host.db)).find(item => item.request_id === id);
+  const game = await value(root, "select id from public.matches where creator_profile_id=$1 and status='open' limit 1", [host.id]);
+  // Model a paid listing created before the on-site-only policy.
+  await root.query("update public.matches set settlement='advance' where id=$1", [game]);
+  const ids = [];
+  for (const { db } of players) {
+    const id = await value(db, "select public.submit_match_request($1)", [game]);
+    ids.push(id);
+    await value(host.db, "select public.accept_match_request($1)", [id]);
+    await value(host.db, "select public.confirm_match_request($1)", [id]);
+  }
+  const [early, late, deferred, active] = ids;
+  for (const [i,id] of ids.slice(0,3).entries()) await request(players[i].db, id);
+  await approve(host.db, early);
+  await stats(admin, { unknown_refunds: 1, pending_refunds: 0 });
+  const queue = (await dashboard(admin)).refunds;
+  assert.equal(queue.length, 1);
+  assert.deepEqual(Object.keys(queue[0]).sort(), ["id", "nickname", "prepaid", "refund_status", "start", "title"]);
+  assert.equal(queue[0].id, early);
+  assert.equal(queue[0].refund_status, "unknown");
+  assert.equal(queue[0].prepaid, true);
+  assert.equal(await entry(early), undefined);
+  await blocked(resolve(players[0].db, early, "refunded"), "NOT_HOST_OR_NOT_DUE");
+  await blocked(resolve(admin, active, "refunded"), "NOT_HOST_OR_NOT_DUE");
+  await blocked(resolve(host.db, early, "maybe"), "INVALID_REFUND");
+  assert.equal(await resolve(admin, early, "pending"), true);
+  await stats(admin, { pending_refunds: 1, unknown_refunds: 0 });
+
+  // Request date is outside 14 days; game date is inside. Keep a historical
+  // disputed no-show on one pending cancellation to verify KPI exclusion.
+  await root.query("update public.match_requests set created_at=now()-interval '16 days', " +
+    "cancellation_requested_at=case when cancellation_requested_at is not null then now()-interval '13 days' end where match_id=$1", [game]);
+  await root.query("update public.matches set start_at=now()-interval '12 days' where id=$1", [game]);
+  await root.query("update footlink_private.attendance set outcome='no_show' where request_id=$1", [late]);
+  await value(host.db, "select public.close_expired_matches()");
+  const checkClosed = async () => {
+    const { rows } = await root.query("select status,remaining_slots from public.matches where id=$1", [game]);
+    assert.deepEqual(rows, [{ status: "closed", remaining_slots: 1 }]);
+    assert.equal(await value(anon, "select count(*)::int from public.matches where id=$1", [game]), 0);
+  };
+  await checkClosed();
+  assert.deepEqual((await dashboard(admin)).cancellations.map(i=>i.id).sort(), [late,deferred].sort());
+  assert.ok((await entry(late)).cancellation_requested_at);
+  assert.equal((await entry(late)).can_edit_attendance, false);
+  assert.equal((await entry(active)).can_edit_attendance, true);
+  await root.query("update footlink_private.members set suspended=true where user_id=$1", [host.uid]);
+  assert.equal((await entry(active)).can_edit_attendance, false);
+  await blocked(record(host.db, active, "no_show", false), "NOT_HOST_OR_NOT_DUE");
+  await blocked(resolve(host.db, early, "refunded"), "NOT_HOST_OR_NOT_DUE");
+  assert.equal((await entry(active)).outcome, null);
+  assert.equal((await entry(early)).refund_status, "pending");
+  await root.query("update footlink_private.members set suspended=false where user_id=$1", [host.uid]);
+  assert.equal((await entry(active)).can_edit_attendance, true);
+  await blocked(request(players[3].db, active), "MATCH_NOT_OPEN");
+  for (const outcome of ["attended","no_show","cancelled"]) {
+    await blocked(record(host.db, late, outcome), "CANCELLATION_PENDING");
+  }
+  await blocked(resolve(admin, late, "refunded"), "CANCELLATION_PENDING");
+  await blocked(approve(players[2].db, late), "HOST_FORBIDDEN");
+  await stats(admin, { due: 3, known: 2, no_show: 1, cancelled: 2 });
+  assert.equal(await record(host.db, active, "attended"), true);
+  await stats(admin, { due: 3, known: 3, attended: 2, week_previous: 1 });
+  await approve(host.db, late);
+  await blocked(approve(admin, late), "CANCELLATION_NOT_REQUESTED");
+  await checkClosed();
+  await stats(admin, { unknown_refunds: 1, pending_refunds: 1, cancelled: 3 });
+  await record(host.db, late, "cancelled", null);
+  assert.equal((await entry(late)).refund_status, "not_required");
+  await stats(admin, { unknown_refunds: 0, pending_refunds: 1 });
+
+  await record(host.db, active, "no_show", false);
+  await root.query("update public.match_requests set cancellation_requested_at=now()-interval '62 days' " +
+    "where match_id=$1 and cancellation_requested_at is not null", [game]);
+  await root.query("update public.matches set start_at=now()-interval '61 days' where id=$1", [game]);
+  assert.equal((await entry(active)).confirmed, true);
+  assert.equal((await entry(active)).can_edit_attendance, false);
+  await blocked(record(host.db, active, "attended"), "NOT_HOST_OR_NOT_DUE");
+  await resolve(host.db, active, "not_required");
+  assert.equal(await entry(active), undefined);
+  assert.equal(await entry(late), undefined);
+  assert.equal((await entry(early)).refund_status, "pending");
+  assert.ok((await entry(deferred)).cancellation_requested_at);
+  assert.equal((await entry(deferred)).can_edit_attendance, false);
+  await blocked(record(host.db, early, "cancelled", true), "NOT_HOST_OR_NOT_DUE");
+  await approve(admin, deferred);
+  await checkClosed();
+  assert.equal((await entry(deferred)).refund_status, "unknown");
+  await stats(admin, { unknown_refunds: 1, pending_refunds: 1 });
+  assert.equal(await resolve(host.db, early, "refunded"), true);
+  assert.equal(await resolve(admin, deferred, "not_required"), true);
+  assert.equal(await entry(deferred), undefined);
+  assert.deepEqual((await dashboard(admin)).refunds, []);
+  await stats(admin, { unknown_refunds: 0, pending_refunds: 0 });
+  assert.equal(await value(root, "select count(*)::int from footlink_private.audit " +
+    "where subject=$1 and action='refund_not_required'", [deferred]), 1);
+  console.log("PASS post-kickoff approvals, attendance by kickoff, durable prepaid refund queue and explicit decisions");
+}
+
+async function caseLimits(root, admin, [,host,,reporter]) {
+  const game = await value(root, "select id from public.matches where creator_profile_id=$1 and status='open' limit 1", [host.id]);
+  for (let i=0;i<10;i++) await fileCase(reporter.db,"access");
+  await blocked(fileCase(reporter.db, "correction"), "RATE_LIMIT_HOUR");
+  const hazards = ["fraud","harassment","money","privacy","safety"];
+  const cases = [];
+  for (let i=0;i<10;i++) cases.push(await fileCase(reporter.db, hazards[i%5], game, host.id));
+  await blocked(fileCase(reporter.db,"safety",game,host.id), "RATE_LIMIT_HOUR");
+  assert.equal((await dashboard(admin)).control.recruiting, false);
+  const item = cases[0];
+  await moderate(admin, item, "hold");
+  await moderate(admin, item, "suspend");
+  const age = async () => {
+    await moderate(admin, item, "resolve");
+    await root.query("update footlink_private.cases set updated_at=now()-interval '31 days' where id=$1", [item]);
+    return (await dashboard(admin)).cases.find(c => c.id===item);
+  };
+  assert.equal((await age()).held, true);
+  await moderate(admin, item, "release");
+  assert.equal((await age()).suspended, true);
+  await moderate(admin, item, "restore");
+  assert.equal(await age(), undefined);
+  console.log("PASS separate critical case quota and retained active holds and suspensions");
+}

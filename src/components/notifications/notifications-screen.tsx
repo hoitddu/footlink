@@ -2,6 +2,8 @@
 
 import { Bell, CheckCheck } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useVisibleRefresh } from "@/components/app/use-visible-refresh";
 import { useMemo, useRef, useState } from "react";
 
 import { markNotificationsReadAction } from "@/app/actions/requests";
@@ -163,6 +165,8 @@ function DemoNotificationsScreen() {
 }
 
 export function NotificationsScreen({ stateSnapshot }: { stateSnapshot?: DemoAppState }) {
+  const router = useRouter();
+  useVisibleRefresh(router.refresh, !!stateSnapshot?.currentProfileId, 60_000);
   if (stateSnapshot) {
     return (
       <NotificationsScreenBody
