@@ -7,10 +7,13 @@ import { useRouter } from "next/navigation";
 import { useVisibleRefresh } from "@/components/app/use-visible-refresh";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, Check, MapPin, MessageCircleMore, Phone, UserRound } from "lucide-react";
+import { CalendarDays, Check, Map as MapIcon, MapPin, MessageCircleMore, Phone, UserRound } from "lucide-react";
 
 import { getEnrollmentAction } from "@/app/actions/account";
 import { EnrollmentGate } from "@/components/profile/enrollment-gate";
+import { feedQuery } from "@/components/feed/feed-query";
+import { FavoriteVenue } from "@/components/maps/favorite-venue";
+import { NaverDirections } from "@/components/maps/naver-directions";
 import { PitchArt } from "@/components/match/pitch-art";
 import styles from "@/components/match/match-layout.module.css";
 import { VenueTerms } from "@/components/match/venue-terms";
@@ -30,7 +33,7 @@ import {
   getContactBadgeLabel,
   getContactDescription,
 } from "@/lib/contact";
-import { buildContextQuery, parseFeedContext } from "@/lib/context";
+import { parseFeedContext } from "@/lib/context";
 import { getMatchPositionLabel, getSkillLevelLabel } from "@/lib/constants";
 import { useDemoApp } from "@/lib/demo-state/provider";
 import {
@@ -41,6 +44,7 @@ import {
 import { ContactButton, useContactAccess, useLifecycleClock } from "@/components/activity/contact-access";
 import { getUserFacingErrorMessage } from "@/lib/errors";
 import { getMatchFormatLabel } from "@/lib/match-format";
+import { isMappableCoordinate } from "@/lib/naver-map-links";
 import { isProfileComplete } from "@/lib/profiles";
 import {
   formatDurationMinutes,
@@ -52,6 +56,10 @@ import {
   formatTimeRange,
 } from "@/lib/utils";
 import type { DemoAppState, Profile } from "@/lib/types";
+
+const NaverMap = dynamic(() => import("@/components/maps/naver-map").then(module => module.NaverMap), {
+  loading: () => <p role="status" className="py-6 text-center text-sm text-muted">경기장 지도를 불러오고 있어요.</p>,
+});
 
 const ProfileCompletionSheet = dynamic(
   () =>
@@ -143,6 +151,7 @@ function MatchDetailBody({
   const [personalizationReady, setPersonalizationReady] =
     useState(!hydratePersonalState);
   const [profileSheetOpen, setProfileSheetOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   useEffect(() => { if (profileCompletionEnabled) trackBeta("detail_open", matchId); }, [profileCompletionEnabled, matchId]);
@@ -190,7 +199,7 @@ function MatchDetailBody({
     [matchId, clock, state],
   );
   const backContext = parseFeedContext(searchParams);
-  const backHref = `/home?${buildContextQuery({ ...backContext, lat: undefined, lng: undefined })}`;
+  const backHref = `/home?${feedQuery(backContext, searchParams.view === "map", searchParams.venue)}`;
   const resolvedProfile = getCurrentProfile(state) ?? null;
   const activeRequest = match
     ? getActiveParticipationForMatch(state, match.id, resolvedProfile?.id ?? "")
@@ -307,6 +316,8 @@ function MatchDetailBody({
   if (!match) return <MissingMatch href={backHref} />;
 
   const isHost = resolvedProfile?.id === match.creator_profile_id;
+  const mappable = isMappableCoordinate(match.lat, match.lng);
+  const venue = { name: match.title, address: match.address, lat: match.lat, lng: match.lng };
   const startTime = Date.parse(match.start_at);
   const unsupported = match.listing_type !== "mercenary" || match.mode !== "solo";
   const hasStarted = startTime <= clock;
@@ -390,11 +401,25 @@ function MatchDetailBody({
               <div className="min-w-0">
                 <h3 className="text-lg font-extrabold tracking-tight">경기장 안내</h3>
                 <p className="mt-1 text-[15px] leading-6 font-medium">{match.address || match.region_label}</p>
-                {match.distanceKm > 0 && (
+                {mappable && match.distanceKm > 0 && (
                   <p className="mt-1 text-sm text-[#556277]">수원시청에서 직선 {formatDistanceValue(match.distanceKm)}</p>
                 )}
               </div>
             </div>
+            {mappable && (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" aria-expanded={mapOpen} onClick={() => setMapOpen(open => !open)}
+                    className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#edf1ff] px-3 py-2 text-sm font-bold text-[#2044d4] hover:bg-[#e2e9ff]">
+                    <MapIcon size={17} aria-hidden />경기장 지도 {mapOpen ? "접기" : "보기"}
+                  </button>
+                  <FavoriteVenue venue={venue} profileId={resolvedProfile?.id ?? null} />
+                </div>
+                {mapOpen && <NaverMap points={[{ id: match.id, lat: venue.lat, lng: venue.lng, label: venue.name }]}
+                  label={`${venue.name} 위치`} />}
+              </>
+            )}
+            <NaverDirections {...venue} />
             <VenueTerms match={match} />
             {!isClosed && (
               <div className="border-t border-[#e4e8f0] pt-2 empty:hidden [&_button]:text-[#244ff1]">
@@ -628,7 +653,7 @@ export function MatchDetailScreen({
 }) {
   // null means a missing database record. Only undefined belongs to demo mode.
   if (stateSnapshot === null) {
-    return <MissingMatch href="/home" />;
+    return <MissingMatch href={`/home?${feedQuery(parseFeedContext(searchParams), searchParams.view === "map", searchParams.venue)}`} />;
   }
 
   if (stateSnapshot) {

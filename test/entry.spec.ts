@@ -69,6 +69,8 @@ test("organizer can enter a Suwon venue and see the demo listing", async ({ page
   await page.getByRole("button", { name: "지도에서 경기장 찾기" }).click();
   await page.getByLabel("경기장 이름").fill("테스트 풋살장");
   await page.getByLabel("경기장 주소").fill("경기도 수원시 테스트로");
+  await page.getByLabel("위도", { exact: true }).fill("37.28");
+  await page.getByLabel("경도", { exact: true }).fill("127.01");
   await page.getByRole("button", { name: "직접 입력한 장소 선택" }).click();
   await page.getByRole("button", { name: "실내", exact: true }).click();
   await page.getByRole("checkbox", { name: "구장 예약을 확인했습니다" }).check();

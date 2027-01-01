@@ -2,6 +2,7 @@
 
 import { MapPin, Shirt } from "lucide-react";
 
+import { FavoriteList } from "@/components/maps/favorite-venue";
 import { DemoIdentitySwitcher } from "@/components/app/demo-identity-switcher";
 import { getAgeBandLabel, getSkillLevelLabel, getSportLabel, REGION_OPTIONS } from "@/lib/constants";
 import { useCurrentProfileState } from "@/lib/current-profile-context";
@@ -68,11 +69,17 @@ function DemoPlayerCard() {
     <>
       <PlayerCard player={currentProfile} />
       <DemoIdentitySwitcher />
+      <FavoriteList profileId={currentProfile?.id ?? null} />
     </>
   );
 }
 
 export function PlayerIdentity({ demo }: { demo: boolean }) {
   const { profile, ready } = useCurrentProfileState();
-  return demo ? <DemoPlayerCard /> : <PlayerCard player={profile} loading={!ready} />;
+  return demo ? <DemoPlayerCard /> : (
+    <>
+      <PlayerCard player={profile} loading={!ready} />
+      {ready && <FavoriteList profileId={profile?.id ?? null} />}
+    </>
+  );
 }
