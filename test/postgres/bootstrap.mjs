@@ -21,7 +21,7 @@ const db = await connect("beta_lab");
 try {
   await db.query(`
     create schema auth;
-    create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz, is_anonymous boolean);
+    create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz, is_anonymous boolean, banned_until timestamptz, deleted_at timestamptz);
     create function auth.uid() returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
     $$;

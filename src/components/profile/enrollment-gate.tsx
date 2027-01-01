@@ -12,13 +12,14 @@ import { Input } from "@/components/ui/input";
 import { isDemoDataSource } from "@/lib/app-config";
 import { CONSENT_VERSION, type BetaStatus } from "@/lib/current-profile-beta";
 
-type GateState = "checking" | "closed" | "invite" | "renew" | "recovery" | "enrolled" | "suspended" | "session" | "error";
+type GateState = "checking" | "closed" | "invite" | "renew" | "recovery" | "enrolled" | "operator" | "suspended" | "session" | "error";
 
 function gateState(status: BetaStatus): GateState {
   if (status.suspended) return "suspended";
   if (status.renew) return "renew";
   if (status.recovery) return "recovery";
-  return status.enrolled ? "enrolled" : "invite";
+  if (status.enrolled) return "enrolled";
+  return status.operator ? "operator" : "invite";
 }
 
 export function EnrollmentGate({ children }: { children: ReactNode }) {
@@ -48,7 +49,7 @@ function LiveGate({ children }: { children: ReactNode }) {
 
   async function enroll(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (lock.current) return;
+    if (lock.current || (state !== "invite" && state !== "renew")) return;
     lock.current = true;
     const form = new FormData(event.currentTarget);
     setPending(true);
@@ -151,6 +152,12 @@ function LiveGate({ children }: { children: ReactNode }) {
         <div className="space-y-3">
           <p>초대 확인을 마쳤어요. 다른 기기에서도 내 경기를 찾을 수 있도록 이메일을 인증해 주세요. 메일이 늦거나 인증에 실패해도 새 초대 코드 없이 이 브라우저에서 이어갈 수 있어요.</p>
           <Link href={accountHref} prefetch={false} className="block min-h-12 rounded-xl bg-[#244ff1] p-3 text-center font-bold text-white">이메일 인증하고 돌아오기</Link>
+        </div>
+      ) : state === "operator" ? (
+        <div className="space-y-3">
+          <p>운영자 계정은 초대 코드를 사용할 수 없어요. 총무와 선수에게 각자 사용할 코드를 보내 주세요.</p>
+          <Link href="/ops" prefetch={false} className="block min-h-12 rounded-xl bg-[#244ff1] p-3 text-center font-bold text-white">운영자 도구 열기</Link>
+          <Link href="/account" prefetch={false} className="block min-h-11 py-2 font-bold text-[#244ff1] underline underline-offset-2">내 계정 관리</Link>
         </div>
       ) : state === "closed" ? (
         <div className="space-y-3">

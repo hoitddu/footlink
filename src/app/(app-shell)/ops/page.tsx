@@ -224,7 +224,10 @@ export default async function OpsPage() {
               {control.stage_at && " · " + shortDate(control.stage_at)}
             </p>
             <p className="pb-2 text-[#556277]">첫 5명은 P01~15·M01, 10명은 S01·S02·G01, 30명은 10명 시험과 G02 기록까지 필요해요. 공개 홍보는 별도 승인 사항이에요.</p>
-            {control.pilot && <p className="pb-2 text-[#556277]">첫 코드는 총무에게 보내세요. 다음 코드부터는 대관을 대조하고 빈자리가 있는 경기 하나에 연결해 개인별로 보내세요. 코드만으로 자리가 확정되지는 않아요.</p>}
+            <p className="pb-2 text-[#556277]">
+              운영자와 대체 담당자 계정은 초대 코드를 사용할 수 없어요.
+              {control.pilot && <> <strong>첫 코드는 운영을 맡지 않은 총무 한 명에게 보내세요.</strong> 총무가 경기를 등록하면 대관 내역과 빈자리를 확인한 뒤 선수별로 해당 경기의 코드를 보내세요. 참가 확정은 총무가 진행해요.</>}
+            </p>
             {!control.recruiting && <details className="border-t border-[#e4e9f1] pb-3">
               <ExpandRow>초대 방식 변경</ExpandRow>
               <ActionForm operator disabled={demo} label="초대 방식 저장" confirm="책임자 승인을 확인했습니다. S01·S02·G01·G02는 다시 확인합니다.">
@@ -255,7 +258,7 @@ export default async function OpsPage() {
             </ActionForm>
             {control.recruiting && (
               <>
-                <ActionForm operator disabled={!canIssue} label="초대 코드 1개 발급" confirm="초대 대상자를 확인했습니다.">
+                <ActionForm operator hostInvite={control.pilot && enrolled === 0} disabled={!canIssue} label="초대 코드 1개 발급" confirm="초대 대상자를 확인했습니다.">
                   <input name="action" type="hidden" value="invite" />
                   {control.pilot && enrolled > 0 && (
                     <label className="block space-y-2 font-bold">
