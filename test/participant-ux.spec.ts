@@ -73,7 +73,7 @@ test("both safety forms identify the host and failed validation keeps the report
 test("a host sees their applicant and an unrelated profile cannot replace the target", async ({ page }) => {
   await page.goto(origin + "/profile");
   await page.getByRole("button", { name: /준서팀장/ }).click();
-  await expect(page.getByLabel("닉네임")).toHaveValue("준서팀장");
+  await expect(page.getByRole("textbox", { name: "닉네임", exact: true })).toHaveValue("준서팀장");
   const route = origin + "/safety?from=activity&match=match-suwon-ingye-urgent&target=";
   await page.goto(route + "profile-minho&nickname=fake");
   await expect(page.getByText("신청자 민호FC").first()).toBeVisible();

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { opsAction, safetyAction, type Result } from "@/app/actions/beta";
+import { InvitationCard } from "@/components/beta/invitation-card";
 import { Button } from "@/components/ui/button";
 
 // Queue rows can disappear after approval. A fresh GET reads totals and rows in
@@ -38,16 +39,17 @@ export function OperatorQueue({ children }: { children: ReactNode }) {
   );
 }
 
-export function ActionForm({ children, label, operator = false, confirm, disabled = false }: {
-  children: ReactNode; label: string; operator?: boolean; confirm?: string; disabled?: boolean;
+export function ActionForm({ children, label, operator = false, confirm, disabled = false, hostInvite = false }: {
+  children: ReactNode; label: string; operator?: boolean; confirm?: string; disabled?: boolean; hostInvite?: boolean;
 }) {
   const sending = useRef(false);
   const [state, setState] = useState<Result>({ ok: false, message: "" });
+  const [invitationPath, setInvitationPath] = useState("/profile");
   const [pending, setPending] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (sending.current || disabled) return;
+    if (sending.current || disabled || state.code) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const kind = data.get("action");
@@ -64,6 +66,10 @@ export function ActionForm({ children, label, operator = false, confirm, disable
         reloading = true;
         return;
       }
+      if (operator && result.ok && kind === "invite" && result.code) {
+        const match = String(data.get("value") ?? "");
+        setInvitationPath(/^[a-f0-9-]{36}$/i.test(match) ? "/match/" + match : hostInvite ? "/create" : "/profile");
+      }
       setState(result);
     } catch {
       setState({ ok: false, message: "처리 결과를 확인할 수 없어요. 접수 내역을 확인한 뒤 다시 시도해 주세요." });
@@ -76,7 +82,7 @@ export function ActionForm({ children, label, operator = false, confirm, disable
   }
   return (
     <form method="post" className="min-w-0 space-y-4 text-sm leading-6" onSubmit={submit}>
-      <fieldset className="min-w-0 space-y-4" disabled={pending}>
+      <fieldset className="min-w-0 space-y-4" disabled={pending || Boolean(state.code)}>
         {children}
         {confirm && (
           <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl bg-[#f4f6fa] px-3 py-2.5 font-medium">
@@ -85,14 +91,15 @@ export function ActionForm({ children, label, operator = false, confirm, disable
           </label>
         )}
       </fieldset>
-      <Button type="submit" className="w-full whitespace-normal" disabled={disabled || pending}>
+      {state.ok && state.code ? (
+        <InvitationCard code={state.code} path={invitationPath} dismiss={() => setState({ok:false, message:""})} />
+      ) : <Button type="submit" className="w-full whitespace-normal" disabled={disabled || pending}>
         {pending ? "처리 중…" : label}
-      </Button>
-      {!pending && state.message && (
+      </Button>}
+      {!pending && !state.code && state.message && (
         <p className={state.ok ? "rounded-xl bg-[#edf1ff] p-3 font-medium text-[#17389f]" : "rounded-xl bg-[#fff0e9] p-3 font-medium text-[#923415]"}
           role={state.ok ? "status" : "alert"}>
           {state.message}
-          {state.code && <strong className="mt-2 block select-all break-all font-mono text-lg tracking-wide">{state.code}</strong>}
         </p>
       )}
     </form>

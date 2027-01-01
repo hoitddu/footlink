@@ -44,6 +44,16 @@ try {
   assert.equal(await reserve(root,"search"),"limit");
   await root.query("rollback");
   await seed(root,"search",1,10);
+  const review = day => root.query("update footlink_private.venue_budget set free_until="+today+day+" where kind='search'");
+  assert.equal(await reserve(db,"search"),"limit");
+  assert.equal((await summary(ops.db)).search.ready,false);
+  await review("");
+  assert.equal(await reserve(db,"search"),"limit");
+  await review("-1");
+  assert.equal(await reserve(db,"search"),"limit");
+  await assert.rejects(db.query("update footlink_private.venue_budget set free_until=current_date+1"),{code:"42501"});
+  await review("+2");
+  console.log("PASS temporary free search fails closed on missing, current and expired KST deadlines");
   assert.equal(await reserve(db,"address"),"limit");
   await assert.rejects(seed(root,"search",100,1000),{code:"23505"});
   await seed(root,"address",80,1);

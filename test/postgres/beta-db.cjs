@@ -338,6 +338,7 @@ async function singleStepProtection(root, anon, host) {
   await blocked(value(players[1].db, "select public.apply_to_match($1,2)", [match]), "MATCH_ON_HOLD");
   const operator = randomUUID();
   await root.query("insert into footlink_private.operators(user_id) values($1)",[operator]);
+  await root.query("insert into auth.users(id,email,email_confirmed_at,is_anonymous) values($1,$2,now(),false)",[operator,operator+"@example.invalid"]);
   const admin = await connect("authenticated", operator);
   const moderate = action => value(admin, "select public.beta_moderate($1,$2,'운영자 확인')",[ticket,action]);
   await blocked(moderate("release"),"SAFETY_REVIEW_PENDING");

@@ -62,13 +62,14 @@ try {
   assert.equal(await value("select count(*)::int from footlink_private.members"),0);
   await db.query("insert into footlink_private.operators(user_id) values ($1)",[op]);
 
+  await denied(stage("mode", "pilot", "비인증 계정 차단"),"OPERATOR_REQUIRED");
+  await verifyUser(op);
   await stage("mode", "pilot", "책임자 승인");
   for (let i=1;i<=15;i++) await checked("P"+String(i).padStart(2,"0"));
   await checked("M01");
   await denied(checked("G01"),"STAGE_INCOMPLETE");
-  assert.equal((await snapshot()).verified_operators,0);
+  assert.equal((await snapshot()).verified_operators,1);
   await denied(stage("start","5"),"BACKUP_REQUIRED");
-  await verifyUser(op);
   const backup = randomUUID();
   await privileged();
   await db.query("insert into footlink_private.operators(user_id) values($1)",[backup]);
@@ -84,6 +85,23 @@ try {
   await denied(stage("mode","listed","전환"),"PAUSE_REQUIRED");
   const token = await stage("invite");
   await denied(stage("invite"),"PILOT_MATCH_REQUIRED");
+  assert.equal(await enroll(op,token),false);
+  assert.equal(await enroll(backup,token),false);
+  for (const reason of ["banned_until=now()+interval '1 hour'","deleted_at=now()","email_confirmed_at=null","is_anonymous=true"]) {
+    await privileged();
+    await db.query("update auth.users set "+reason+" where id=$1",[backup]);
+    await as(backup);
+    assert.equal((await current()).operator,false);
+    await denied(value("select public.beta_dashboard()"),"OPERATOR_REQUIRED");
+    assert.equal((await snapshot()).verified_operators,1);
+    assert.equal(await value("select public.beta_invites_open()"),false);
+    await privileged();
+    await db.query("update auth.users set banned_until=null,deleted_at=null,email_confirmed_at=now(),is_anonymous=false where id=$1",[backup]);
+  }
+  await privileged();
+  assert.equal(await value("select count(*)::int from footlink_private.invites where consumed_by is not null"),0);
+  assert.equal(await value("select count(*)::int from footlink_private.members"),0);
+  console.log("PASS operators cannot spend a host code, unusable staff lose access and pause invites");
   const owner = randomUUID();
   assert.equal(await enroll(owner,token,"2027-01-01"),false);
   await privileged();
@@ -118,6 +136,7 @@ try {
   await review(first,true);
   await review(next,true);
   const playerCode = await stage("invite",first);
+  assert.equal(await enroll(op,playerCode),false);
   await review(first,false);
   const player = randomUUID();
   await verifyUser(player);

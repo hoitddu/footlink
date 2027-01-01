@@ -99,6 +99,9 @@ export async function opsAction(form: FormData): Promise<Result> {
       if (result.error.message === "CAPACITY") return bad("발급 가능한 초대가 남아 있지 않아요.");
       return bad("현재 상태에서는 처리할 수 없어요. 최신 상태를 확인하세요.");
     }
+    if (op === "invite" && (typeof result.data !== "string" || !/^[A-Z0-9]{16}$/.test(result.data))) {
+      return bad("발급 결과를 확인할 수 없어요. 추가 발급 전에 미사용 코드 수를 확인해 주세요.");
+    }
     if (op === "refund" || op === "approve") revalidatePath("/attendance");
     if (op === "approve") revalidatePath("/notifications");
     if (op === "resolve") revalidatePath("/attendance");

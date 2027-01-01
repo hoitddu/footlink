@@ -30,6 +30,10 @@ let inviteChecks = 0;
 let enrolled = false;
 let suspended = false;
 let operator = false;
+let pilot = false;
+let invitations = false;
+let reserved = 0;
+const testCode = "F00D1234FACE5678";
 let repayment = "unknown";
 let matches = [];
 let bulk=false;
@@ -99,10 +103,22 @@ const api = createServer((req, res) => {
   if (rpc === "beta_contact_retention" && operator) {
     return reply(200, { minimum_days:90, past_matches:12, past_copies:7, excluded_matches:10, eligible_matches:2, eligible_copies:1 });
   }
+  if (rpc === "beta_control" && operator && invitations) {
+    reserved++;
+    return reply(200,testCode);
+  }
+  if (rpc === "beta_dashboard" && operator && invitations) {
+    return reply(200, {
+      verified_operators:2, open_critical:0, control:{seats:5,stage:5,recruiting:true,pilot:true},
+      checks:Object.fromEntries(["M01",...Array.from({length:15},(_,i)=>"P"+String(i+1).padStart(2,"0"))].map(k=>[k,"모의 확인"])),
+      stats:{invited:invitations==="host"?0:1,reserved}, games:[{id:fixture.id,title:"확인된 경기",start_at:fixture.start_at,remaining_slots:4}],
+      cases:[],cancellations:[],refunds:[],
+    });
+  }
   if (rpc === "beta_dashboard" && operator) {
     return reply(200, {
       verified_operators: 1, open_critical: 0,
-      control: { seats: 10, recruiting: true, stage: 10 },
+      control: { seats: 10, recruiting: true, stage: 10, pilot },
       checks: {}, cases: [], cancellations: [],
       stats: { invited: 6, reserved: 1, supply_ready: false },
       refunds: repayment === "refunded" ? [] : [{ id: fixture.id, title: fixture.title, nickname: "확인선수",
@@ -342,6 +358,7 @@ try {
     await page.locator("[name=sharing]").check();
   }
   await fillInvite();
+  assert.equal(await link("운영자 도구 열기").count(), 0);
   invitesOpen = false;
   await button("초대 확인하고 계속하기").click();
   await page.getByText(/지금은 신규 초대를 받지 않아요/).filter({visible:true}).waitFor();
@@ -438,6 +455,29 @@ try {
   console.log("PASS activity manual refresh and reconnect replace the open host list");
 
   operator = true;
+  // Existing memberships survive a role change. New operator accounts never
+  // see a code form, even when the invitation window is open to participants.
+  await page.goto(appOrigin + "/create");
+  await page.getByLabel("경기 시작 시간 선택").waitFor();
+  enrolled = false;
+  const checksBeforeOperator = inviteChecks;
+  for (const path of ["/create", "/profile"]) {
+    await page.goto(appOrigin + path);
+    await page.getByText(/운영자 계정은 초대 코드를 사용할 수 없어요/).waitFor();
+    assert.equal(await page.locator("[name=invite]").count(), 0);
+    await destination("내 계정 관리", "/account");
+    await destination("운영자 도구 열기", "/ops");
+  }
+  assert.equal(inviteChecks, checksBeforeOperator);
+  assert.equal(enrollments, 1);
+  assert.equal(signups, 1);
+  pilot = true;
+  await link("운영자 도구 열기").click();
+  await page.getByText("초대 관리", { exact: true }).filter({visible:true}).click();
+  await page.getByText(/첫 코드는 운영을 맡지 않은 총무 한 명에게 보내세요/).waitFor();
+  console.log("PASS operator invitation guard, dedicated first host, existing membership and operator access");
+  pilot = false;
+  enrolled = true;
   await page.goto(appOrigin + "/ops");
   await page.getByText("초대 보류 · 경기 부족").filter({visible:true}).waitFor();
   await page.getByText("이메일 인증 계정 1개 · 최소 2개").filter({visible:true}).waitFor();
@@ -465,6 +505,30 @@ try {
   }
   console.log("PASS invite availability and immediate refund updates including removal of the completed row");
 
+  for (const kind of ["host","player"]) {
+    invitations=kind;
+    reserved=0;
+    await page.goto(appOrigin + "/ops");
+    await page.getByText("초대 관리", { exact: true }).filter({visible:true}).click();
+    const issue = button("초대 코드 1개 발급");
+    const form = page.locator("form").filter({has:issue});
+    if (kind==="player") await form.locator("select").selectOption(fixture.id);
+    await form.getByRole("checkbox").check();
+    await issue.click();
+    const note = page.getByLabel("한 명에게 보낼 초대장");
+    await note.waitFor();
+    const body = await note.inputValue();
+    assert.equal(body.split("\n")[1],appOrigin+(kind==="host"?"/create":"/match/"+fixture.id));
+    assert.equal(body.split(testCode).length,2);
+    assert.equal(reserved,1);
+    assert.ok(!page.url().includes(testCode));
+    assert.ok(!await page.evaluate(code=>JSON.stringify([localStorage,sessionStorage]).includes(code),testCode));
+    await button("전달 완료 · 코드 닫기").click();
+    await note.waitFor({state:"detached"});
+    assert.equal(await issue.isDisabled(),kind==="host");
+  }
+  invitations=false;
+  console.log("PASS private host and player invitations, no code in URL or storage, one host at a time");
   operator=false;
   bulk=true;
   matches=Array.from({length:500},(_,i)=>({...fixture,title:"연습 경기 "+i,id:"00000000-0000-4000-8000-"+String(i+1).padStart(12,"0")}));
