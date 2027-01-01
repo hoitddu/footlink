@@ -52,23 +52,42 @@ language sql stable security definer set search_path=pg_catalog as $$
        else '{}'::jsonb end;
 $$;
 
-create function footlink_private.beta_renew(p_adult boolean,p_version text) returns boolean
+-- A receipt is written in the same transaction as a successful action only.
+-- Never infer agreement from old version strings or store invite codes / email here.
+create table footlink_private.consent_receipts(
+  id bigint generated always as identity primary key,
+  user_id uuid not null references footlink_private.members(user_id) on delete cascade,
+  accepted_at timestamptz not null default clock_timestamp(),
+  flow text not null check(flow in ('enroll','renew')),
+  version text not null,
+  adult boolean not null check(adult),
+  collection boolean not null check(collection),
+  sharing boolean not null check(sharing)
+);
+create index consent_receipts_member on footlink_private.consent_receipts(user_id,accepted_at);
+alter table footlink_private.consent_receipts enable row level security;
+revoke all on footlink_private.consent_receipts from public,anon,authenticated,service_role;
+
+create function footlink_private.beta_renew(p_adult boolean,p_version text,p_consent boolean,p_sharing boolean) returns boolean
 language plpgsql security definer set search_path=pg_catalog as $$
 begin
-  if p_adult is not true or p_version is distinct from '2027-01-01.v2' then return false; end if;
+  if p_adult is not true or p_consent is not true or p_sharing is not true
+    or p_version is distinct from '2027-01-01.v2' then return false; end if;
   update footlink_private.members set consent_version=p_version,adult_at=now()
     where user_id=auth.uid() and not suspended and consent_version='2027-01-01';
   if not found then return false; end if;
+  insert into footlink_private.consent_receipts(user_id,flow,version,adult,collection,sharing)
+    values(auth.uid(),'renew',p_version,p_adult,p_consent,p_sharing);
   perform footlink_private.record_action('consent_'||p_version,null);
   return true;
 end $$;
-create function public.beta_renew(p_adult boolean,p_version text) returns boolean
+create function public.beta_renew(p_adult boolean,p_version text,p_consent boolean,p_sharing boolean) returns boolean
 language sql security invoker set search_path=pg_catalog as $$
-  select footlink_private.beta_renew(p_adult,p_version);
+  select footlink_private.beta_renew(p_adult,p_version,p_consent,p_sharing);
 $$;
-revoke all on function footlink_private.beta_renew(boolean,text),public.beta_renew(boolean,text)
+revoke all on function footlink_private.beta_renew(boolean,text,boolean,boolean),public.beta_renew(boolean,text,boolean,boolean)
   from public,anon,authenticated,service_role;
-grant execute on function footlink_private.beta_renew(boolean,text),public.beta_renew(boolean,text) to authenticated;
+grant execute on function footlink_private.beta_renew(boolean,text,boolean,boolean),public.beta_renew(boolean,text,boolean,boolean) to authenticated;
 
 create function footlink_private.activity_readiness() returns trigger
 language plpgsql security definer set search_path=pg_catalog as $$
@@ -108,6 +127,16 @@ select g.id,g.title,g.start_at,g.remaining_slots from public.matches g
     and not exists(select from footlink_private.holds where match_id=g.id);
 revoke all on footlink_private.pilot_games from public,anon,authenticated,service_role;
 
+-- Re-evaluate at opening, issuing and redemption. A checkbox cannot replace a backup account.
+create function footlink_private.staff_count() returns integer
+language sql stable security invoker set search_path=pg_catalog as $$
+  select count(distinct lower(btrim(u.email)))::integer
+    from footlink_private.operators o join auth.users u on u.id=o.user_id
+    where u.is_anonymous is false and u.email_confirmed_at is not null and nullif(btrim(u.email),'') is not null
+      and not exists(select from footlink_private.members m where m.user_id=o.user_id and m.suspended);
+$$;
+revoke all on function footlink_private.staff_count() from public,anon,authenticated,service_role;
+
 create or replace function footlink_private.gate_error(cap integer) returns text
 language sql stable security invoker set search_path=pg_catalog as $$
   with checked as (select code from footlink_private.checklist where current_review)
@@ -117,6 +146,7 @@ language sql stable security invoker set search_path=pg_catalog as $$
       or (cap>5 and (select count(*) from checked where code in ('S01','S02','G01'))<>3)
       or exists(select from footlink_private.cases where status<>'resolved'
         and kind in ('money','privacy','safety','harassment','fraud')) then 'GATE_INCOMPLETE'
+    when footlink_private.staff_count()<2 then 'BACKUP_REQUIRED'
     when cap>5 and not c.pilot and not (select supply_ready from footlink_private.supply) then 'SUPPLY_INCOMPLETE'
     when cap=30 and not exists(select from checked where code='G02') then 'STAGE_INCOMPLETE'
   end from footlink_private.control c;
@@ -130,11 +160,15 @@ language sql stable security definer set search_path=pg_catalog as $$
       not c.pilot or footlink_private.active_members()=0 or exists(select from footlink_private.pilot_games)));
 $$;
 
-create or replace function footlink_private.beta_enroll(p_code text,p_adult boolean,p_consent_version text) returns boolean
+-- Remove both legacy entry points. A caller must attest to each purpose independently.
+drop function public.beta_enroll(text,boolean,text);
+drop function footlink_private.beta_enroll(text,boolean,text);
+create function footlink_private.beta_enroll(p_code text,p_adult boolean,p_consent_version text,p_consent boolean,p_sharing boolean) returns boolean
 language plpgsql security definer set search_path=pg_catalog as $$
 declare c footlink_private.control%rowtype; token footlink_private.invites%rowtype; linked uuid; digest bytea;
 begin
-  if auth.uid() is null or p_adult is not true or p_consent_version is distinct from '2027-01-01.v2'
+  if auth.uid() is null or p_adult is not true or p_consent is not true or p_sharing is not true
+    or p_consent_version is distinct from '2027-01-01.v2'
     or coalesce(btrim(p_code),'') !~ '^[a-zA-Z0-9]{16}$' then return false; end if;
   perform footlink_private.record_action('enroll_attempt',null,15);
   -- Use the same lock order as a critical report: game before control before invitation.
@@ -162,10 +196,21 @@ begin
     and consumed_by is null and expires_at>clock_timestamp();
   if not found then return false; end if;
   insert into footlink_private.members(user_id,consent_version) values(auth.uid(),p_consent_version);
+  insert into footlink_private.consent_receipts(user_id,flow,version,adult,collection,sharing)
+    values(auth.uid(),'enroll',p_consent_version,p_adult,p_consent,p_sharing);
   perform footlink_private.record_action('consent_'||p_consent_version,null);
   perform footlink_private.record_action('enrolled',null);
   return true;
 end $$;
+
+create function public.beta_enroll(p_code text,p_adult boolean,p_consent_version text,p_consent boolean,p_sharing boolean)
+returns boolean language sql security invoker set search_path=pg_catalog as $$
+  select footlink_private.beta_enroll(p_code,p_adult,p_consent_version,p_consent,p_sharing);
+$$;
+revoke all on function footlink_private.beta_enroll(text,boolean,text,boolean,boolean),
+  public.beta_enroll(text,boolean,text,boolean,boolean) from public,anon,authenticated,service_role;
+grant execute on function footlink_private.beta_enroll(text,boolean,text,boolean,boolean),
+  public.beta_enroll(text,boolean,text,boolean,boolean) to authenticated;
 
 create function footlink_private.retire_member(p_roster uuid) returns void
 language plpgsql security invoker set search_path=pg_catalog as $$
@@ -336,6 +381,9 @@ begin
   base:=footlink_private.dashboard_before_readiness();
   base:=jsonb_set(base,'{stats,invited}',to_jsonb(footlink_private.active_members()));
   return base || jsonb_build_object(
+    'verified_operators',footlink_private.staff_count(),
+    'open_critical',(select count(*) from footlink_private.cases where status<>'resolved'
+      and kind in ('money','privacy','safety','harassment','fraud')),
     'checks',coalesce((select jsonb_object_agg(code,evidence) from footlink_private.checklist where current_review),'{}'::jsonb),
     'games',coalesce((select jsonb_agg(to_jsonb(g) order by g.start_at) from footlink_private.pilot_games g),'[]'::jsonb),
     'roster',coalesce((select jsonb_agg(jsonb_build_object('id',m.roster_id,'nickname',p.nickname,'since',m.adult_at) order by m.adult_at)

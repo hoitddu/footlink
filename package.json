@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "check:launch": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-launch.mjs",
     "check:encoding": "node scripts/check-encoding.mjs",
     "verify:beta": "bash scripts/verify-beta.sh",
     "test:worker": "node --test test/worker.mjs",

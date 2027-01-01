@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { ContactRetention, LaunchReadiness, VenueBudget } from "@/components/beta/launch-readiness";
 import { VenueChecks } from "@/components/create/venue-checks";
 import { AlertQueue } from "@/components/delivery/alerts";
 import Link from "next/link";
@@ -12,7 +14,7 @@ import { getEnrollmentAction } from "@/app/actions/account";
 import { ActionForm, OperatorQueue } from "@/components/beta/action-form";
 import { KpiReport } from "@/components/beta/kpi-report";
 import { getAppDataSource } from "@/lib/app-config";
-import { canOpen, decisions, gates, kinds, shortDate, states, type Dashboard } from "@/lib/beta-safety";
+import { canOpen, staffingReady, decisions, gates, kinds, shortDate, states, type Dashboard } from "@/lib/beta-safety";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -45,10 +47,20 @@ export default async function OpsPage() {
   const policyReady = Boolean(publicPolicy(process.env));
   const stage = control.stage ?? 0;
   const requiresGames = control.pilot ? enrolled > 0 && !games.length : control.seats > 5 && stats.supply_ready !== true;
-  const canIssue = !demo && policyReady && !requiresGames && capacityUsed < control.seats &&
+  const ready = !demo && policyReady && staffingReady(model);
+  const eligible = ready && stage === control.seats && canOpen(checks, control.seats);
+  const canIssue = eligible && control.recruiting && !requiresGames && capacityUsed < control.seats &&
     !(control.pilot && enrolled === 0 && reserved > 0);
+  function invitationLabel() {
+    if (demo) return "미리보기 · 변경 불가";
+    if (!control.recruiting) return "초대 중지";
+    if (requiresGames) return "초대 보류 · 경기 부족";
+    if (!eligible) return "초대 보류 · 운영 조건 확인";
+    if (capacityUsed >= control.seats) return "초대 한도 도달";
+    return canIssue ? "초대 진행 중" : "총무 등록 대기";
+  }
   function canStart(cap: number) {
-    if (!policyReady || cap < capacityUsed || !canOpen(checks, cap)) return false;
+    if (!ready || cap < capacityUsed || !canOpen(checks, cap)) return false;
     if (cap === 5) return true;
     if (control.pilot ? !games.length : stats.supply_ready !== true) return false;
     if (cap === 10) return stage >= 10 || (stage === 5 && enrolled >= 5);
@@ -64,7 +76,7 @@ export default async function OpsPage() {
         </svg>
         <div className="flex flex-wrap items-center justify-between gap-x-3">
           <p className="text-[15px] font-bold text-[#c4fa35]">
-            {demo ? "미리보기 · 변경 불가" : !control.recruiting ? "초대 중지" : requiresGames ? "초대 보류 · 경기 부족" : canIssue ? "초대 진행 중" : "초대 한도 도달"}
+            {invitationLabel()}
           </p>
           <Link href="/account" className="inline-flex min-h-11 items-center text-[14px] font-semibold underline underline-offset-4">내 계정</Link>
         </div>
@@ -183,7 +195,10 @@ export default async function OpsPage() {
         </div>
         <div className="min-w-0 space-y-4">
           {!demo && <AlertQueue scope="operator" />}
+          {!demo && <LaunchReadiness model={model} />}
           <KpiReport stats={stats} />
+          {!demo && <Suspense fallback={<p role="status" className={panel}>연락처 보관 현황 확인 중…</p>}><ContactRetention /></Suspense>}
+          {!demo && <Suspense fallback={<p role="status" className={panel}>검색 한도 확인 중…</p>}><VenueBudget /></Suspense>}
           <VenueChecks />
           <details className={disclosure}>
             <ExpandRow icon={ClipboardCheck}>출시 확인표 · {Object.keys(checks).length} / {Object.keys(gates).length}</ExpandRow>

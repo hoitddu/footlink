@@ -21,6 +21,7 @@ export type OpsCase = SafetyCase & {
 };
 export type Inbox = { cases: SafetyCase[]; blocks: { id: string; nickname: string }[] };
 export type Dashboard = {
+  verified_operators?: number; open_critical?: number;
   stats: BetaStats; control: { recruiting: boolean; seats: number; pilot?: boolean; stage?: number; stage_at?: string };
   games?: { id: string; title: string; start_at: string; remaining_slots: number }[];
   roster?: { id: string; nickname: string | null; since: string }[];
@@ -42,12 +43,17 @@ export const gates = {
 export function validEvidence(text: string, max: number) {
   return text.trim().length >= 2 && text.length <= max && !text.includes("\0") && !containsContact(text);
 }
+export function requiredChecks(seats: number) {
+  return (Object.keys(gates) as Array<keyof typeof gates>).filter(key =>
+    key.startsWith("P") || key === "M01" || (seats > 5 && ["S01","S02","G01"].includes(key)) ||
+    (seats === 30 && key === "G02"));
+}
 export function canOpen(checks: Record<string, string>, seats: number) {
-  return [5,10,30].includes(seats) &&
-    Object.keys(gates).every((key) =>
-      !(key.startsWith("P") || key === "M01" || (seats > 5 && ["S01","S02","G01"].includes(key)) || (seats === 30 && key === "G02")) ||
-      Boolean(checks[key]?.trim()),
-    );
+  return [5,10,30].includes(seats) && requiredChecks(seats).every(key => Boolean(checks[key]?.trim()));
+}
+export function staffingReady(model: Pick<Dashboard, "verified_operators" | "open_critical">) {
+  return typeof model.verified_operators === "number" && Number.isSafeInteger(model.verified_operators) &&
+    model.verified_operators >= 2 && model.open_critical === 0;
 }
 export const shortDate = (date: string) => new Intl.DateTimeFormat("ko-KR", {
   month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Seoul", hourCycle: "h23",

@@ -126,7 +126,7 @@ function LiveGate({ children }: { children: ReactNode }) {
             초대 코드
             <Input name="invite" className="uppercase tracking-wider placeholder:tracking-normal" autoComplete="off" spellCheck={false} autoCapitalize="characters" pattern="[A-Za-z0-9]{16}" required placeholder="영문·숫자 16자리" />
           </label>
-          <p>코드 확인 후 이메일을 인증해야 프로필 저장과 모집·신청이 가능해요. 인증 전에는 쿠키를 유지해 주세요.</p>
+          <p>초대 코드는 확인 즉시 한 번 사용돼요. 이메일 인증 전까지 이 브라우저와 쿠키를 유지해 주세요. 인증을 마쳐야 프로필 저장과 모집·신청이 가능해요.</p>
           </> }
           <div className="space-y-1 rounded-2xl bg-[#f4f6fa] p-3 text-[#101828] sm:p-4">
             <Link className="font-bold text-[#244ff1] underline underline-offset-2" href="/privacy" target="_blank" rel="noopener noreferrer">베타 이용 규칙과 개인정보 처리 안내 보기 <ArrowUpRight className="inline" size={16} aria-hidden /></Link>
@@ -149,7 +149,7 @@ function LiveGate({ children }: { children: ReactNode }) {
         </form>
       ) : state === "recovery" ? (
         <div className="space-y-3">
-          <p>초대 확인을 마쳤어요. 다른 기기에서도 내 경기를 찾을 수 있도록 이메일을 인증해 주세요. 코드 재입력은 필요 없어요.</p>
+          <p>초대 확인을 마쳤어요. 다른 기기에서도 내 경기를 찾을 수 있도록 이메일을 인증해 주세요. 메일이 늦거나 인증에 실패해도 새 초대 코드 없이 이 브라우저에서 이어갈 수 있어요.</p>
           <Link href={accountHref} prefetch={false} className="block min-h-12 rounded-xl bg-[#244ff1] p-3 text-center font-bold text-white">이메일 인증하고 돌아오기</Link>
         </div>
       ) : state === "closed" ? (

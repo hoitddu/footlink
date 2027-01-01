@@ -36,6 +36,8 @@ let bulk=false;
 let failPage=true;
 let hiddenHosts = [];
 const writes = [];
+const reservations = [];
+let reservation = "ok";
 const reads = new Set(["beta_status", "beta_invites_open", "beta_profiles", "beta_hidden_hosts"]);
 const id = "00000000-0000-4000-8000-000000000001";
 const user = { id, is_anonymous: true, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {} };
@@ -82,9 +84,25 @@ const api = createServer((req, res) => {
   if (path === "/auth/v1/user") return reply(200, user);
   if (path === "/rest/v1/profiles") return reply(200, []);
   if (rpc === "beta_status") return reply(200, { operator, suspended, enrolled });
+  if (rpc === "beta_reserve_venue") {
+    let body = "";
+    req.on("data", b => { body += b; });
+    req.on("end", () => {
+      reservations.push(JSON.parse(body));
+      reply(reservation === "error" ? 400 : 200, reservation);
+    });
+    return;
+  }
+  if (rpc === "beta_venue_budget" && operator) {
+    return reply(200, { search:{ready:true, day:97, month:990}, address:{ready:false,day:0,month:0} });
+  }
+  if (rpc === "beta_contact_retention" && operator) {
+    return reply(200, { minimum_days:90, past_matches:12, past_copies:7, excluded_matches:10, eligible_matches:2, eligible_copies:1 });
+  }
   if (rpc === "beta_dashboard" && operator) {
     return reply(200, {
-      control: { seats: 10, recruiting: true },
+      verified_operators: 1, open_critical: 0,
+      control: { seats: 10, recruiting: true, stage: 10 },
       checks: {}, cases: [], cancellations: [],
       stats: { invited: 6, reserved: 1, supply_ready: false },
       refunds: repayment === "refunded" ? [] : [{ id: fixture.id, title: fixture.title, nickname: "확인선수",
@@ -199,14 +217,42 @@ try {
   await page.getByText("모집 중 0건").filter({visible:true}).waitFor();
   console.log("PASS repeated outage, retry and empty response, including a warm browser");
 
+  const preview = "예시 경기 둘러보기";
+  const sample = dialog(preview);
+  async function trialRound(exitLabel) {
+    await page.waitForLoadState("networkidle");
+    const before = writes.length;
+    const choose = name => sample.getByRole("button", { name, exact:true }).click();
+    const card = sample.getByRole("region", { name:"예시 경기 정보" });
+    await button(preview).click();
+    await card.getByText("2자리 남음", { exact:true }).waitFor();
+    await choose("선수로 참가 신청하기");
+    await choose("총무로 신청 보기");
+    await card.getByText("2자리 남음", { exact:true }).waitFor();
+    await choose("참가 확정");
+    await choose("선수로 결과 확인");
+    await card.getByText("1자리 남음", { exact:true }).waitFor();
+    await choose("참가 취소 요청");
+    await choose("총무로 취소 요청 보기");
+    await card.getByText("1자리 남음", { exact:true }).waitFor();
+    await choose("참가 취소 승인");
+    await card.getByText("2자리 남음", { exact:true }).waitFor();
+    await choose(exitLabel);
+    await sample.waitFor({ state:"hidden" });
+    assert.deepEqual(writes.slice(before), [], "trial must not send account, match, request or activity writes");
+    assert.equal(signups, 0);
+    assert.equal(enrollments, 0);
+  }
+  await trialRound("경기 목록으로 돌아가기");
+  await page.getByText("모집 중 0건").filter({visible:true}).waitFor();
+  console.log("PASS local application, confirmation and cancellation from an empty connected feed");
+
   down = true;
   await entry();
   down = false;
   const [recovered] = await Promise.all([ticketResponse(), button("다시 불러오기").click()]);
   assert.equal(recovered.status(), 200);
   assert.equal((await recovered.json()).match, null);
-  const preview = "예시 경기 둘러보기";
-  const sample = dialog(preview);
   await button(preview).waitFor();
   await page.waitForLoadState("networkidle");
   const baseline = writes.length;
@@ -223,6 +269,8 @@ try {
   assert.deepEqual(writes.slice(baseline), [], "preview must not issue account, match, request or activity writes");
   assert.equal(signups, 0);
   assert.equal(enrollments, 0);
+  await trialRound("첫 화면으로 돌아가기");
+  console.log("PASS local guest trial with invitations closed, no signups and no writes");
   await invitation();
   await dialog("초대 베타 안내").getByText(/지금은 신규 초대를 받지 않아요/).waitFor();
   assert.equal(await link("초대 코드 입력").count(), 0);
@@ -316,13 +364,21 @@ try {
   await venue(403);
   enrolled = true;
   Object.assign(user,{is_anonymous:false,email:"local@example.invalid",email_confirmed_at:new Date().toISOString()});
+  assert.deepEqual(reservations, []);
   const search = await venue(200);
   assert.equal(search.places[0].lat, 37.27);
   assert.equal(search.places[0].lng, 127.01);
   const geo = await venue(200, "수원시 영통구 예시로 23", "address");
   assert.equal(geo.places[0].lng, 127.02);
   await venue(429, "한도");
-  console.log("PASS venue endpoint, identity gates, two mock providers and quota fallback");
+  assert.deepEqual(reservations, [{p_kind:"search"}, {p_kind:"address"}, {p_kind:"search"}]);
+  for (const [decision, status] of [["limit",429],["forbidden",403],["error",503],["malformed",503]]) {
+    reservation = decision;
+    await venue(status);
+  }
+  assert.equal(reservations.length, 7);
+  reservation = "ok";
+  console.log("PASS venue endpoint, independent provider quotas, no search text in counters, fail closed and quota fallback");
   await entry("member");
   await destination("용병 모집하기", "/create");
   assert.equal(signups, 1);
@@ -384,6 +440,15 @@ try {
   operator = true;
   await page.goto(appOrigin + "/ops");
   await page.getByText("초대 보류 · 경기 부족").filter({visible:true}).waitFor();
+  await page.getByText("이메일 인증 계정 1개 · 최소 2개").filter({visible:true}).waitFor();
+  await page.getByText("필수 증빙 0 / 19").filter({visible:true}).waitFor();
+  await page.getByText("구장 검색 한도").filter({visible:true}).click();
+  await page.getByText("오늘 3회 · 이번 달 10회").filter({visible:true}).waitFor();
+  await page.getByText("설정 대기 · 호출 중지").filter({visible:true}).waitFor();
+  await page.getByText("지난 경기 연락처 보관 현황").filter({visible:true}).click();
+  await page.getByText("정리 검토 가능 2경기 · 사본 1건").filter({visible:true}).waitFor();
+  assert.equal(await page.getByRole("button", {name: /연락처 삭제/}).count(), 0);
+  console.log("PASS live operator counts, stage prerequisites and read-only retention summary");
   await page.getByText("초대 관리", { exact: true }).filter({visible:true}).click();
   assert.equal(await button("초대 코드 1개 발급").isDisabled(), true);
   assert.equal(await page.getByRole("combobox").locator("option[value='5']").evaluate(option => option.disabled), true);

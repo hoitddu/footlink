@@ -56,7 +56,7 @@ export async function renewConsentAction(expectedOwner: string, input: Omit<Enro
   const user = await getServerAuthUser();
   if (user?.id !== expectedOwner) return false;
   const { data, error } = await (await createServerSupabaseClient()).rpc("beta_renew", {
-    p_adult: true, p_version: CONSENT_VERSION,
+    p_adult: true, p_consent: true, p_sharing: true, p_version: CONSENT_VERSION,
   });
   if (error) throw new Error("RENEWAL_UNAVAILABLE");
   return data === true;

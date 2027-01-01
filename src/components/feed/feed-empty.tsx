@@ -25,15 +25,17 @@ function EmptyActions({ button }: { button: string }) {
       const next = status.suspended ? "restricted" : status.enrolled ? "host"
         : await getInviteWindowAction() ? "invite" : "closed";
       if (active) setMode(next);
-    }).catch(() => { /* Retain the read-only preview. */ });
+    }).catch(() => { /* Keep the local trial available. */ });
     return () => { active = false; };
   }, []);
-  if (mode === "host") return <Link href="/create" prefetch={false} className={button}><Plus size={19} />용병 모집하기</Link>;
   if (mode === "restricted") return <Link href="/account" prefetch={false} className={button}>계정 상태 확인</Link>;
   return <>
     {mode === "closed" && <p className="mt-1 text-sm text-[#556277]">신규 초대를 준비하고 있어요.</p>}
-    <button className={button} aria-haspopup="dialog" onClick={() => setOpen(true)}>예시 경기 둘러보기</button>
-    <div className="mt-1 text-sm font-bold text-accent [&_button]:min-h-11"><InviteGuide /></div>
+    {mode === "host" && <Link href="/create" prefetch={false} className={button}><Plus size={19} />용병 모집하기</Link>}
+    <button type="button" className={mode === "host" ? "mt-2 min-h-11 text-sm font-bold text-accent" : button}
+      aria-haspopup="dialog" onClick={() => setOpen(true)}>예시 경기 둘러보기</button>
+    <p className="mt-1 text-sm text-[#556277]">가상 경기에서 선수와 총무 역할을 바꿔 가며 체험해요.</p>
+    {mode !== "host" && <div className="mt-1 text-sm font-bold text-accent [&_button]:min-h-11"><InviteGuide /></div>}
     <TryMatch open={open} onOpenChange={setOpen} initial="play" closeLabel="경기 목록으로 돌아가기" />
   </>;
 }

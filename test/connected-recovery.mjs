@@ -18,6 +18,8 @@ export function createRecoveryFixture(appOrigin, apiOrigin, fixture) {
   let applications = 0;
   let pendingEmail;
   let verifications = 0;
+  let sent = 0;
+  let signups = 0;
 
   const player = { id:owner, is_anonymous:true, aud:"authenticated", role:"authenticated", app_metadata:{}, user_metadata:{} };
   const session = (user, token) => ({
@@ -33,22 +35,29 @@ export function createRecoveryFixture(appOrigin, apiOrigin, fixture) {
     const member = auth==="Bearer synthetic-owner";
     const who = other ? { ...player,id:second,email:otherMailbox } : player;
     const signedIn = member || other || auth==="Bearer synthetic-guest";
-    if (path==="/auth/v1/signup") return reply(200,session(player,"synthetic-guest"));
+    if (path==="/auth/v1/signup") {
+      signups++;
+      return reply(200,session(player,"synthetic-guest"));
+    }
     if (path==="/auth/v1/user" && req.method==="PUT") {
       if (auth!=="Bearer synthetic-guest" || body.email!==mailbox) return reply(400,{});
+      sent++;
       pendingEmail = mailbox;
       player.new_email = mailbox;
       return reply(200,player);
     }
     if (path==="/auth/v1/user") return signedIn ? reply(200,who) : reply(401,{});
     if (path==="/auth/v1/otp") {
+      if (body.email==="blocked@example.invalid") return reply(403,{error_code:"email_address_not_authorized",message:"provider-only"});
+      if (body.email==="limited@example.invalid") return reply(429,{error_code:"over_email_send_rate_limit",message:"provider-only"});
       if (body.create_user !== false || ![mailbox,otherMailbox].includes(body.email)) return reply(400,{});
+      sent++;
       pendingEmail = body.email;
       return reply(200,{});
     }
     if (path==="/auth/v1/verify") {
       if (body.token!=="234567" || body.email!==pendingEmail ||
-          body.type!==(player.is_anonymous ? "email_change":"email")) return reply(400,{message:"invalid test OTP"});
+          body.type!==(player.is_anonymous ? "email_change":"email")) return reply(403,{error_code:"otp_expired",message:"invalid test OTP"});
       verifications++;
       pendingEmail = null;
       delete player.new_email;
@@ -75,7 +84,7 @@ export function createRecoveryFixture(appOrigin, apiOrigin, fixture) {
       enrolled:member && redeemed, suspended:false, operator:false, recovery:signedIn && !other && redeemed && !member,
     });
     if (rpc==="beta_enroll") {
-      if (redeemed || !signedIn || body.p_adult!==true || body.p_code!==code ||
+      if (redeemed || !signedIn || body.p_adult!==true || body.p_consent!==true || body.p_sharing!==true || body.p_code!==code ||
           body.p_consent_version!=="2027-01-01.v2") return reply(200,false);
       redeemed = true;
       return reply(200,true);
@@ -102,6 +111,7 @@ export function createRecoveryFixture(appOrigin, apiOrigin, fixture) {
         ? route.continue() : route.abort());
       page.setDefaultTimeout(10000);
       try {
+        if (index===2) await page.clock.install();
         await page.goto(matchUrl);
         await button(page,"참여 요청").click();
         if (index===0) {
@@ -112,16 +122,46 @@ export function createRecoveryFixture(appOrigin, apiOrigin, fixture) {
         } else {
           await link(page,"기존 회원 로그인").click();
         }
-        await page.getByLabel("내 이메일",{exact:true}).fill(email);
+        const address = page.getByRole("textbox",{name:"내 이메일",exact:true});
+        if (index===2) {
+          await address.fill("blocked@example.invalid");
+          await button(page,"인증번호 받기").click();
+          await page.getByText(/메일 발송 설정 확인/).waitFor();
+          await address.fill("limited@example.invalid");
+          await button(page,"인증번호 받기").click();
+          await page.getByText(/인증 요청 한도/).waitFor();
+          assert.ok(!(await page.content()).includes("provider-only"));
+          assert.ok(await page.getByRole("button",{name:/인증번호 다시 받기/}).isDisabled());
+          assert.equal(sent,2);
+          await page.clock.fastForward(61_000);
+        }
+        await address.fill(email);
         await button(page,"인증번호 받기").click();
-        const otp = page.locator("[name=otp]");
+        const otp = page.locator("[name=otp]:visible");
         const confirm = button(page,index===0 ? "이메일 연결 완료하기":"로그인하기");
+        await otp.waitFor();
+        const resend = page.getByRole("button",{name:/인증번호 다시 받기 \(\d+초\)/});
+        await resend.waitFor();
+        assert.ok(await resend.isDisabled());
+        assert.match(await page.evaluate(() => localStorage.getItem("footlink:otp-until")), /^\d+$/);
         if (index===0) {
+          await page.reload();
+          await otp.waitFor();
+          assert.equal(await address.inputValue(),email);
+          await resend.waitFor();
+          assert.ok(await resend.isDisabled());
           await otp.fill("999999");
           await confirm.click();
           await page.getByText(/인증번호가 맞지 않거나/).waitFor();
           assert.equal(applications,0);
+          assert.equal(profile,undefined);
+        } else if (index===1) {
+          await page.reload();
+          await resend.waitFor();
+          await address.fill(email);
+          await button(page,"이미 받은 인증번호 입력").click();
         }
+        assert.equal(sent,index+1);
         await otp.fill("234567");
         await confirm.click();
         await page.waitForURL(matchUrl);
@@ -148,8 +188,10 @@ export function createRecoveryFixture(appOrigin, apiOrigin, fixture) {
     }
     assert.equal(verifications,3);
     assert.equal(applications,1);
+    assert.equal(signups,1);
+    assert.equal(sent,3);
     active = false;
-    console.log("PASS synthetic OTP link, failed OTP, return to match, one submission, fresh browser recovery and separate account isolation");
+    console.log("PASS synthetic OTP, reload without resend, cooldown, expired OTP, one signup, one submission, browser recovery and separate account isolation");
   }
   return { get active() { return active; }, handle, exercise };
 }

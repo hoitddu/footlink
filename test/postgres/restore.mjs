@@ -15,6 +15,7 @@ try {
     (select count(*) from footlink_private.alerts) alerts,
     (select count(*) from footlink_private.alerts where acknowledged_at is not null) acknowledged,
     (select count(*) from footlink_private.members) members,
+    (select count(*) from footlink_private.consent_receipts) receipts,
     (select count(*) from footlink_private.holds) holds,
     (select count(*) from footlink_private.erasure_review where verified_at is not null) verified_erasure,
     (select count(*) from footlink_private.members where suspended) suspended,

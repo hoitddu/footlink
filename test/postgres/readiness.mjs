@@ -35,7 +35,7 @@ const verifyUser = async (user) => {
 const current = () => value("select public.beta_status()");
 const enroll = async (user, code, version = "2027-01-01.v2") => {
   await as(user);
-  return value("select public.beta_enroll($1,true,$2)", code, version);
+  return value("select public.beta_enroll($1,true,$2,true,true)", code, version);
 };
 const profile = (user, nickname) => value(`insert into public.profiles(auth_user_id,nickname,age,skill_level)
   values($1,$2,25,'mid') returning id`,user,nickname);
@@ -66,13 +66,47 @@ try {
   for (let i=1;i<=15;i++) await checked("P"+String(i).padStart(2,"0"));
   await checked("M01");
   await denied(checked("G01"),"STAGE_INCOMPLETE");
+  assert.equal((await snapshot()).verified_operators,0);
+  await denied(stage("start","5"),"BACKUP_REQUIRED");
+  await verifyUser(op);
+  const backup = randomUUID();
+  await privileged();
+  await db.query("insert into footlink_private.operators(user_id) values($1)",[backup]);
+  await verifyUser(backup);
+  await privileged();
+  await db.query("update auth.users set is_anonymous=true where id=$1",[backup]);
+  assert.equal((await snapshot()).verified_operators,1);
+  await denied(stage("start","5"),"BACKUP_REQUIRED");
+  await privileged();
+  await db.query("update auth.users set is_anonymous=false where id=$1",[backup]);
+  assert.equal((await snapshot()).verified_operators,2);
   await stage("start","5");
   await denied(stage("mode","listed","전환"),"PAUSE_REQUIRED");
   const token = await stage("invite");
   await denied(stage("invite"),"PILOT_MATCH_REQUIRED");
   const owner = randomUUID();
   assert.equal(await enroll(owner,token,"2027-01-01"),false);
+  await privileged();
+  await db.query("update auth.users set email_confirmed_at=null where id=$1",[backup]);
+  assert.equal(await value("select public.beta_invites_open()"),false);
+  assert.equal(await enroll(owner,token),false);
+  await denied(stage("invite"),"BACKUP_REQUIRED");
+  await privileged();
+  await db.query("update auth.users set email_confirmed_at=now() where id=$1",[backup]);
+  await as(owner);
+  for (const scope of ["public","footlink_private"]) {
+    assert.equal(await value("select to_regprocedure($1)",scope+".beta_enroll(text,boolean,text)"),null);
+    for (const flags of ["true,false","null,true","false,true","true,null"]) {
+      assert.equal(await value(`select ${scope}.beta_enroll($1,true,'2027-01-01.v2',${flags})`,token),false);
+    }
+  }
+  await privileged();
+  assert.equal(await value("select count(*)::int from footlink_private.consent_receipts"),0);
   assert.equal(await enroll(owner,token),true);
+  await privileged();
+  assert.equal(await value("select count(*)::int from footlink_private.consent_receipts where user_id=$1 and flow='enroll' and collection and sharing and adult",owner),1);
+  await as(owner);
+  console.log("PASS live staffing gate at opening, issue and use, separate consent flags and atomic receipt");
   assert.equal((await current()).recovery,true);
   await denied(profile(owner,"가상총무"),"INVITE_REQUIRED");
   await verifyUser(owner);
@@ -104,8 +138,12 @@ try {
   await as(player);
   assert.equal((await current()).renew,true);
   await denied(value("select public.apply_to_match($1,1)",first),"RECOVERY_REQUIRED");
-  assert.equal(await value("select public.beta_renew(true,'2027-01-01')"),false);
-  assert.equal(await value("select public.beta_renew(true,'2027-01-01.v2')"),true);
+  assert.equal(await value("select public.beta_renew(true,'2027-01-01',true,true)"),false);
+  assert.equal(await value("select public.beta_renew(true,'2027-01-01.v2',true,false)"),false);
+  assert.equal(await value("select public.beta_renew(true,'2027-01-01.v2',true,true)"),true);
+  assert.equal(await value("select public.beta_renew(true,'2027-01-01.v2',true,true)"),false);
+  await privileged();
+  assert.equal(await value("select count(*)::int from footlink_private.consent_receipts where user_id=$1 and flow='renew'",player),1);
   await privileged();
   await db.query("update auth.users set email_confirmed_at=null where id=$1",[player]);
   await as(player);
@@ -164,6 +202,7 @@ try {
   await db.query("insert into footlink_private.alert_preferences values($1,true,now())",[leaver]);
   await db.query("insert into footlink_private.alerts(recipient,kind) values($1,'receipt')",[leaver]);
   await db.query("delete from footlink_private.members where user_id=$1",[leaver]);
+  assert.equal(await value("select count(*)::int from footlink_private.consent_receipts where user_id=$1",leaver),0);
   await db.query("delete from auth.users where id=$1",[leaver]);
   assert.equal(await value("select count(*)::int from footlink_private.alert_preferences where user_id=$1",leaver),0);
   await denied(verify(),"ERASURE_INCOMPLETE");

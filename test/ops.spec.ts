@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { canOpen, gates, validEvidence } from "../src/lib/beta-safety";
+import { canOpen, gates, validEvidence, requiredChecks, staffingReady } from "../src/lib/beta-safety";
 import { safeAction, unwrapAction } from "../src/lib/errors";
 
 const origin = "http://127.0.0.1:3100";
@@ -20,6 +20,15 @@ test("an evidence record cannot by itself open the beta", () => {
   for (const note of ["", "０１０－００００－００００", "링크 https://example.invalid", "a@b.invalid"]) {
     expect(validEvidence(note, 200)).toBe(false);
   }
+});
+
+test("per-stage checks and current staffing are independent of operator evidence", () => {
+  expect([5,10,30].map(n => requiredChecks(n).length)).toEqual([16,19,20]);
+  expect(staffingReady({})).toBe(false);
+  expect(staffingReady({verified_operators:2})).toBe(false);
+  expect(staffingReady({verified_operators:1,open_critical:0})).toBe(false);
+  expect(staffingReady({verified_operators:2,open_critical:1})).toBe(false);
+  expect(staffingReady({verified_operators:2,open_critical:0})).toBe(true);
 });
 
 test("only allowlisted server error codes reach the page", async () => {

@@ -57,7 +57,10 @@ async function run() {
   assert.equal(await value(root, "select count(*)::int from public.profiles"), 0, "requires a fresh database");
   const anon = await connect("anon");
   const admin = await actor();
-  await root.query("insert into footlink_private.operators(user_id) values ($1)", [admin.uid]);
+  for (const uid of [admin.uid,randomUUID()]) {
+    await root.query("insert into footlink_private.operators(user_id) values ($1)", [uid]);
+    await root.query("insert into auth.users values ($1,$2,now(),false)", [uid,uid+"@example.invalid"]);
+  }
   const stranger = await actor();
   await access(root, anon, admin, stranger);
   const people = await enrollment(root, anon, admin, stranger);
@@ -83,7 +86,7 @@ function control(db, action, code = null, evidence = null) {
 }
 
 function enroll(db, token, adult = true, consent = "2027-01-01.v2") {
-  return value(db, "select public.beta_enroll($1,$2,$3)", [token, adult, consent]);
+  return value(db, "select public.beta_enroll($1,$2,$3,true,true)", [token, adult, consent]);
 }
 function status(db) {
   return value(db, "select public.beta_status()");
@@ -136,7 +139,7 @@ async function access(root, anon, admin, stranger) {
   }
   await checkInvites(anon, false);
   await checkInvites(stranger.db, false);
-  for (const table of ["events", "attendance", "cases", "checklist", "control", "invites", "members", "supply", "settlement_rows"]) {
+  for (const table of ["consent_receipts", "events", "attendance", "cases", "checklist", "control", "invites", "members", "supply", "settlement_rows"]) {
     for (const db of [anon, stranger.db, admin.db]) {
       await denied(db.query("select * from footlink_private." + table));
     }

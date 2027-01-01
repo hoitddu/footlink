@@ -34,7 +34,7 @@ export function enrollmentParams(input: EnrollmentInput) {
   if (!input || input.adult !== true || input.consent !== true || input.sharing !== true ||
       input.version !== CONSENT_VERSION || typeof input.code !== "string" ||
       !/^[A-Za-z0-9]{16}$/.test(input.code.trim())) return null;
-  return { p_code: input.code.trim().toUpperCase(), p_adult: true, p_consent_version: CONSENT_VERSION };
+  return { p_code: input.code.trim().toUpperCase(), p_adult: true, p_consent: true, p_sharing: true, p_consent_version: CONSENT_VERSION };
 }
 
 // New users must complete a cookie round trip before spending a one-use invite.
