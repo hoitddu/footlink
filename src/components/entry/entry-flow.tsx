@@ -113,7 +113,10 @@ export function EntryFlow() {
             <nav className={styles.aux} aria-label="경기 메뉴"><Link href="/home" prefetch={false}>경기 찾기</Link></nav>
           </>}
         </div>
-        <footer><Link href="/privacy" prefetch={false}>이용 규칙과 개인정보 처리 안내 <ArrowUpRight size={14} aria-hidden /></Link></footer>
+        <footer>
+          <Link href="/privacy" prefetch={false}>이용 규칙과 개인정보 처리 안내 <ArrowUpRight size={14} aria-hidden /></Link>
+          {!demo && <Link href="/privacy#rights" prefetch={false}>문의하기</Link>}
+        </footer>
       </div>
       <TryMatch initial={tour ?? "play"} open={tour !== null} onOpenChange={open => { if (!open) setTour(null); }} />
     </main>

@@ -297,6 +297,20 @@ try {
   assert.equal(enrollments, 0);
   console.log("PASS entry retry, read-only preview and closed invitations");
 
+  await page.goto(appOrigin + "/");
+  await link("문의하기").click();
+  await page.waitForURL(appOrigin + "/privacy#rights");
+  for (const path of ["/privacy#rights", "/account", "/safety"]) {
+    if (!page.url().endsWith(path)) await page.goto(appOrigin + path);
+    const contact = page.getByRole("link",{name:env.FOOTLINK_SUPPORT_EMAIL,exact:true}).filter({visible:true});
+    await contact.waitFor();
+    assert.equal(await contact.getAttribute("href"), "mailto:" + env.FOOTLINK_SUPPORT_EMAIL);
+    assert.equal(await page.getByText(/외부 문의 이메일이 아직/).count(),0);
+  }
+  assert.equal(signups,0);
+  assert.equal(enrollments,0);
+  console.log("PASS guest help from landing, privacy, account and safety with plain mailto and no signup");
+
   matches = [fixture];
   const ticket = await entry("guest");
   assert.equal(ticket.match.title, fixture.title);

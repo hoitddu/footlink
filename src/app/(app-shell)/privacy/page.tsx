@@ -6,7 +6,7 @@ import { ArrowRight, FileText } from "lucide-react";
 import { ScreenHeader } from "@/components/app/screen-header";
 import { CONSENT_VERSION } from "@/lib/current-profile-beta";
 
-import { publicPolicy } from "@/lib/support-email";
+import { incompletePolicy, policyLabels, publicPolicy } from "@/lib/support-email";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +51,7 @@ const baseSections = [
 
 export default function PrivacyPage() {
   const policy = publicPolicy(process.env);
+  const remaining = incompletePolicy(process.env).map(key => policyLabels[key]);
   const sections = [...baseSections, {
     title: "운영 책임자·파기 기한·위탁과 국외 처리",
     lines: policy ? [
@@ -58,7 +59,8 @@ export default function PrivacyPage() {
       `항목별 보관 기간과 파기 방법 · ${policy.retention}`,
       `처리 위탁 · ${policy.processors}`,
       `국외 처리 · ${policy.transfer}`,
-    ] : ["운영 책임자와 문의처, 보관·파기 기한, 처리 위탁 및 국외 처리 내역을 검토하고 있습니다. 필수 안내를 게시하기 전에는 신규 초대를 받지 않습니다."],
+    ] : ["필수 안내를 게시하기 전에는 신규 초대를 받지 않습니다.",
+      `확인 중인 항목 · ${remaining.join(" · ")}`],
   }];
   return (
     <>
