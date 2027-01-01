@@ -125,7 +125,7 @@ export function deriveNotificationsFromRequests(
         id, profile_id: currentProfileId,
         kind: approved ? "cancellation_approved" : reminder ? "contact_reminder" : "cancellation_requested",
         title: approved ? "참가 취소가 승인됐어요" : reminder ? "확정 대기 중인 신청이 있어요" : "참가 취소 요청이 있어요",
-        body: reminder ? `${match.title} 연락처를 공유한 지 30분이 지났어요. 확정 여부를 확인해 주세요.` : match.title,
+        body: reminder ? `${match.title} 검토를 시작한 지 30분이 지났어요. 확정 여부를 확인해 주세요.` : match.title,
         href: approved ? `/activity?tab=requests&highlight=${request.id}`
           : !reminder && Date.parse(match.start_at) <= Date.now() ? "/attendance"
           : `/activity?tab=listings&highlight=${match.id}`,
@@ -145,8 +145,8 @@ export function deriveNotificationsFromRequests(
         id: getDerivedNotificationId(currentProfileId, request) ?? request.id,
         profile_id: currentProfileId,
         kind: "request_accepted",
-        title: "참가 요청이 수락됐어요",
-        body: `${host?.nickname ?? getRegionLabel(match.region_slug)}님이 ${match.title} 요청을 수락했어요.`,
+        title: "참가 요청을 검토하고 있어요",
+        body: `${host?.nickname ?? getRegionLabel(match.region_slug)}님이 ${match.title} 검토를 시작했어요.`,
         href: `/activity?tab=requests&highlight=${request.id}&flash=accepted`,
         created_at: request.decided_at ?? request.created_at,
         related_match_id: match.id,
@@ -155,13 +155,13 @@ export function deriveNotificationsFromRequests(
     }
 
     if (request.status === "confirmed") {
-      const host = profileMap.get(request.host_profile_id);
       notifications.push({
         id: getDerivedNotificationId(currentProfileId, request) ?? request.id,
         profile_id: currentProfileId,
         kind: "request_confirmed",
         title: "참가가 최종 확정됐어요",
-        body: `${host?.nickname ?? getRegionLabel(match.region_slug)}님이 ${match.title} 참가를 최종 확정했어요.`,
+        body: match.on_hold ? `${match.title} 운영 확인 중이에요. 재개 전에는 방문하지 마세요.` :
+          `${match.title} 참가가 확정됐어요.${match.status === "matched" ? " 모집은 마감됐고 경기는 예정대로 진행돼요." : ""}`,
         href: `/activity?tab=requests&highlight=${request.id}&flash=confirmed`,
         created_at: request.decided_at ?? request.created_at,
         related_match_id: match.id,
@@ -175,7 +175,7 @@ export function deriveNotificationsFromRequests(
         profile_id: currentProfileId,
         kind: "request_expired",
         title: "참가 신청이 종료됐어요",
-        body: match.status === "cancelled" ? `${match.title} 경기가 취소됐어요. 선납한 참가비는 모집자에게 환불을 요청하세요.` : `${match.title} 신청이 만료됐어요.`,
+        body: match.status === "cancelled" ? `${match.title} 경기가 취소됐어요. 방문하지 마세요. 선납한 참가비는 모집자에게 환불을 요청하세요.` : `${match.title} 신청이 만료됐어요.`,
         href: `/activity?tab=requests&highlight=${request.id}`,
         created_at: request.decided_at ?? request.updated_at ?? request.created_at,
         related_match_id: match.id,

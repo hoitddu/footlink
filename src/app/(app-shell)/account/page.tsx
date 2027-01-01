@@ -1,6 +1,8 @@
+import { AlertPreference } from "@/components/delivery/alerts";
 import { SupportContact } from "@/components/beta/support-contact";
 import { Mail } from "lucide-react";
 
+import { accountReturn } from "@/lib/account-return";
 import { getEnrollmentAction } from "@/app/actions/account";
 import { ScreenHeader } from "@/components/app/screen-header";
 import { AccountPanel } from "@/components/profile/account-panel";
@@ -10,7 +12,10 @@ import { getServerAuthUser } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
-export default async function AccountPage() {
+export default async function AccountPage({ searchParams }: {
+  searchParams: Promise<{ returnTo?: string | string[] }>;
+}) {
+  const returnTo = accountReturn((await searchParams).returnTo);
   const demo = isDemoDataSource();
   const user = demo ? null : await getServerAuthUser();
   const status = user ? await getEnrollmentAction().catch(() => null) : null;
@@ -30,7 +35,10 @@ export default async function AccountPage() {
               <p className="text-[15px] leading-relaxed text-[#556277]">미리보기에서는 이메일 연결과 개인정보 요청을 사용할 수 없어요. 실제 개인정보는 입력하지 마세요.</p>
             </section>
           ) : (
-            <AccountPanel key={user?.id ?? "guest"} owner={user?.id ?? null} email={email} />
+            <>
+            <AccountPanel key={user?.id ?? "guest"} owner={user?.id ?? null} email={email} returnTo={returnTo} />
+            {user && email && (status?.enrolled || status?.operator) && <AlertPreference owner={user.id} />}
+            </>
           )}
         </div>
         <aside className="min-w-0 min-[960px]:sticky min-[960px]:top-[var(--app-sticky-top)]">

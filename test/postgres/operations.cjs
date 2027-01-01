@@ -7,7 +7,7 @@ const { randomUUID } = require("node:crypto");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const clients = [];
-const local = { host: "127.0.0.1", port: 54375, database: "beta_lab", user: "postgres" };
+const local = { host: "127.0.0.1", port: 15475, database: "beta_lab", user: "postgres" };
 const contact = "01000000001";
 
 async function connect(role, userId) {
@@ -51,13 +51,16 @@ function profile(db, uid, name, age = 27) {
 async function run() {
   const { PGHOST, PGPORT, PGDATABASE, PGUSER } = process.env;
   if (PGHOST !== local.host || PGPORT !== String(local.port) || PGDATABASE !== local.database || PGUSER !== local.user) {
-    throw new Error("Requires the disposable local beta_lab PostgreSQL fixture on 127.0.0.1:54375");
+    throw new Error("Requires the disposable local beta_lab PostgreSQL fixture on 127.0.0.1:15475");
   }
   const root = await connect("postgres");
   assert.equal(await value(root, "select count(*)::int from public.profiles"), 0, "requires a fresh database");
   const anon = await connect("anon");
   const admin = await actor();
-  await root.query("insert into footlink_private.operators(user_id) values ($1)", [admin.uid]);
+  for (const uid of [admin.uid,randomUUID()]) {
+    await root.query("insert into footlink_private.operators(user_id) values ($1)", [uid]);
+    await root.query("insert into auth.users values ($1,$2,now(),false)", [uid,uid+"@example.invalid"]);
+  }
   const stranger = await actor();
   await access(root, anon, admin, stranger);
   const people = await enrollment(root, anon, admin, stranger);
@@ -82,8 +85,8 @@ function control(db, action, code = null, evidence = null) {
   return value(db, "select public.beta_control($1,$2,$3)", [action,code,evidence]);
 }
 
-function enroll(db, token, adult = true, consent = "2027-01-01") {
-  return value(db, "select public.beta_enroll($1,$2,$3)", [token, adult, consent]);
+function enroll(db, token, adult = true, consent = "2027-01-01.v2") {
+  return value(db, "select public.beta_enroll($1,$2,$3,true,true)", [token, adult, consent]);
 }
 function status(db) {
   return value(db, "select public.beta_status()");
@@ -111,8 +114,9 @@ function event(db, type, match = null, reason = null) {
 function attendanceList(db) {
   return value(db, "select public.beta_attendance_list()");
 }
-function record(db, id, outcome, refunded = null) {
-  return value(db, "select public.beta_record_attendance($1,$2,$3)", [id, outcome, refunded]);
+async function record(db, id, outcome, refunded = null) {
+  const version = (await attendanceList(db)).find(row => row.request_id===id)?.version ?? 1;
+  return value(db, "select public.beta_record_attendance($1,$2,$3,$4)", [id, outcome, refunded, version]);
 }
 async function stats(db, expected) {
   const result = (await dashboard(db)).stats;
@@ -122,7 +126,7 @@ async function stats(db, expected) {
 async function access(root, anon, admin, stranger) {
   assert.deepEqual(await value(root, "select proconfig from pg_proc where oid='public.set_updated_at()'::regprocedure"),
     ["search_path=pg_catalog"]);
-  await denied(anon.query("select public.beta_resolve_refund($1,'refunded')", [randomUUID()]));
+  await denied(anon.query("select public.beta_resolve_refund($1,'refunded',1)", [randomUUID()]));
   await denied(stranger.db.query("select footlink_private.gate_error(5)"));
   await denied(stranger.db.query("select footlink_private.reserved_invites()"));
   for (const schema of ["public", "footlink_private"]) {
@@ -135,7 +139,7 @@ async function access(root, anon, admin, stranger) {
   }
   await checkInvites(anon, false);
   await checkInvites(stranger.db, false);
-  for (const table of ["events", "attendance", "cases", "checklist", "control", "invites", "members", "supply", "settlement_rows"]) {
+  for (const table of ["consent_receipts", "events", "attendance", "cases", "checklist", "control", "invites", "members", "supply", "settlement_rows"]) {
     for (const db of [anon, stranger.db, admin.db]) {
       await denied(db.query("select * from footlink_private." + table));
     }
@@ -225,6 +229,8 @@ async function enrollment(root, anon, admin, stranger) {
     people.push(person);
   }
   for (const [i, person] of people.entries()) {
+    assert.equal((await status(person.db)).recovery, true);
+    await root.query("insert into auth.users values ($1,$2,now(),false)", [person.uid, person.uid + "@example.invalid"]);
     assert.equal((await status(person.db)).enrolled, true);
     person.id = await profile(person.db, person.uid, "회원" + (i + 1), 19 + i);
   }
@@ -290,13 +296,12 @@ async function supply(root, db, people) {
   await root.query("update public.matches set start_at=$1", [games[0].start]);
   await shortage({ active_games: 10, active_hosts: 5, days_covered: 1 });
   for (const game of games) await root.query("update public.matches set start_at=$1 where id=$2", [game.start, game.id]);
-  for (const seats of [10, 30]) {
-    await control(db, "start", String(seats));
-    const cfg = (await dashboard(db)).control;
-    assert.equal(cfg.recruiting, true);
-    assert.equal(cfg.seats, seats);
-  }
-  console.log("PASS supply metrics for 5 hosts and 10 fixtures over 3 days, S01/S02/G01 expansion to 10 and 30");
+  await blocked(control(db, "start", "30"), "STAGE_INCOMPLETE");
+  await control(db, "start", "10");
+  const cfg = (await dashboard(db)).control;
+  assert.equal(cfg.recruiting, true);
+  assert.equal(cfg.seats, 10);
+  console.log("PASS supply metrics for 5 hosts and 10 fixtures over 3 days, S01/S02/G01 expansion to 10 without skipping straight to 30");
   return match;
 }
 
@@ -316,7 +321,7 @@ async function liveSupply(root, anon, admin, match) {
   assert.equal(await enroll(newAccount.db, code), true);
   await stats(admin, { supply_ready: true, reserved: 0, invited: 6 });
   await blocked(control(admin, "start", "5"), "CAPACITY_IN_USE");
-  assert.equal((await dashboard(admin)).control.seats, 30);
+  assert.equal((await dashboard(admin)).control.seats, 10);
   console.log("PASS live supply checks at lookup, issuance and redemption, capacity includes unused invites");
 }
 
@@ -337,7 +342,7 @@ async function moderation(anon, admin, [host, player, peer], stranger, match) {
   assert.deepEqual((await inbox(host.db)).blocks, []);
   await block(host.db, player.id, false);
   assert.deepEqual(await hiddenHosts(player.db), [host.id]);
-  await blocked(value(player.db, "select public.submit_match_request($1)", [match]), "NOT_ELIGIBLE");
+  await blocked(value(player.db, "select public.apply_to_match($1,1)", [match]), "NOT_ELIGIBLE");
 
   const token = await control(admin, "invite");
   await checkInvites(anon, true);
@@ -358,7 +363,9 @@ async function moderation(anon, admin, [host, player, peer], stranger, match) {
   assert.equal(held.held, true);
   assert.equal(held.status, "reviewing");
   assert.ok(!("reporter" in held));
-  await blocked(value(peer.db, "select public.submit_match_request($1)", [match]), "MATCH_ON_HOLD");
+  await blocked(value(peer.db, "select public.apply_to_match($1,1)", [match]), "MATCH_ON_HOLD");
+  await blocked(moderate(admin, ticket, "release"), "SAFETY_REVIEW_PENDING");
+  await moderate(admin, ticket, "resolve");
   await moderate(admin, ticket, "release");
   assert.equal(await visible(), 1);
   await moderate(admin, ticket, "suspend");
@@ -390,10 +397,9 @@ async function attendance(root, admin, [host, ...players], match) {
     assert.equal(await event(first.db, type, type === "detail_open" ? match : null), true);
   }
   for (const player of players) {
-    const id = await value(player.db, "select public.submit_match_request($1)", [match]);
+    const id = await value(player.db, "select public.apply_to_match($1,1)", [match]);
     ids.push(id);
     if (ids.length <= 3) {
-      await value(host.db, "select public.accept_match_request($1)", [id]);
       await value(host.db, "select public.confirm_match_request($1)", [id]);
     }
   }
@@ -422,8 +428,8 @@ async function attendance(root, admin, [host, ...players], match) {
     assert.equal(item.outcome, cancelled ? "cancelled" : null);
     assert.equal(item.refunded, null);
     assert.deepEqual(Object.keys(item).sort(),
-      ["can_edit_attendance", "cancellation_requested_at", "confirmed", "match_id", "nickname", "outcome", "prepaid", "refund_status",
-        "refunded", "request_id", "start_at", "title"]);
+      ["can_edit_attendance", "cancellation_requested_at", "confirmed", "disputed", "match_id", "nickname", "outcome", "prepaid", "refund_status",
+        "refunded", "request_id", "start_at", "title", "version"]);
     assert.equal(item.can_edit_attendance, !cancelled);
     assert.equal(item.prepaid, false);
     assert.equal(item.cancellation_requested_at, null);
@@ -445,6 +451,17 @@ async function attendance(root, admin, [host, ...players], match) {
   assert.equal((await attendanceList(host.db)).find((item) => item.request_id === ids[1]).refunded, true);
   await stats(admin, { pending_refunds: 0, known: 2, requests: 4, decidable: 4, responded: 3,
     eligible_posts: 1, first_reply: 1, feed_sessions: 1, card_opens: 1, eligible_details: 1, applications_from_details: 1 });
+  const mine = await value(second.db, "select public.my_attendance()");
+  assert.deepEqual(mine.map(row => row.request_id),[ids[1]]);
+  const dispute = db => value(db,"select public.dispute_attendance($1,'출석 결과 정정 요청')",[ids[1]]);
+  await blocked(dispute(first.db),"NOT_REQUESTER_OR_NOT_DUE");
+  const disputeId = await dispute(second.db);
+  await blocked(dispute(second.db),"NOT_REQUESTER_OR_NOT_DUE");
+  assert.equal((await attendanceList(host.db)).find(row => row.request_id===ids[1]).disputed,true);
+  await stats(admin, {due:1, known:1, disputed14:1, no_show:0});
+  await moderate(admin,disputeId,"resolve");
+  assert.equal((await value(second.db, "select public.my_attendance()"))[0].disputed,false);
+  console.log("PASS private participant attendance history and corrections");
   console.log("PASS operator cancellation, host-only past attendance, refunds, 2/2 known and 1 cancelled, 3/4 timely responses");
 }
 async function analytics(root, admin, [host, player, other], stranger) {
@@ -492,6 +509,11 @@ async function rights(admin, [person, other]) {
     const id = await fileCase(person.db, type);
     await blocked(moderate(admin, id, "hold"), "INVALID_ACTION");
     await moderate(admin, id, "review");
+    if (type === "deletion") {
+      await blocked(moderate(admin, id, "resolve", "검토 결과 안내"), "ERASURE_UNVERIFIED");
+      assert.equal((await inbox(person.db)).cases.find(item => item.id === id).status, "reviewing");
+      continue;
+    }
     await moderate(admin, id, "resolve", "검토 결과 안내");
     const entry = (await inbox(person.db)).cases.find((item) => item.id === id);
     assert.equal(entry.reply, "검토 결과 안내");
@@ -510,7 +532,8 @@ run().catch((error) => {
 });
 
 async function settlement(root, anon, admin, [host, ...players]) {
-  const resolve = (db, id, resolution) => value(db, "select public.beta_resolve_refund($1,$2)", [id, resolution]);
+  const resolve = async (db, id, resolution, version) => value(db, "select public.beta_resolve_refund($1,$2,$3)",
+    [id, resolution, version ?? await value(root,"select version from footlink_private.attendance where request_id=$1",[id])]);
   const approve = (db, id) => value(db, "select public.cancel_match_request_confirmation($1)", [id]);
   const request = (db, id) => value(db, "select public.request_match_cancellation($1)", [id]);
   const entry = async id => (await attendanceList(host.db)).find(item => item.request_id === id);
@@ -519,9 +542,8 @@ async function settlement(root, anon, admin, [host, ...players]) {
   await root.query("update public.matches set settlement='advance' where id=$1", [game]);
   const ids = [];
   for (const { db } of players) {
-    const id = await value(db, "select public.submit_match_request($1)", [game]);
+    const id = await value(db, "select public.apply_to_match($1,1)", [game]);
     ids.push(id);
-    await value(host.db, "select public.accept_match_request($1)", [id]);
     await value(host.db, "select public.confirm_match_request($1)", [id]);
   }
   const [early, late, deferred, active] = ids;
@@ -530,7 +552,7 @@ async function settlement(root, anon, admin, [host, ...players]) {
   await stats(admin, { unknown_refunds: 1, pending_refunds: 0 });
   const queue = (await dashboard(admin)).refunds;
   assert.equal(queue.length, 1);
-  assert.deepEqual(Object.keys(queue[0]).sort(), ["id", "nickname", "prepaid", "refund_status", "start", "title"]);
+  assert.deepEqual(Object.keys(queue[0]).sort(), ["id", "nickname", "prepaid", "refund_status", "start", "title", "version"]);
   assert.equal(queue[0].id, early);
   assert.equal(queue[0].refund_status, "unknown");
   assert.equal(queue[0].prepaid, true);
@@ -538,7 +560,13 @@ async function settlement(root, anon, admin, [host, ...players]) {
   await blocked(resolve(players[0].db, early, "refunded"), "NOT_HOST_OR_NOT_DUE");
   await blocked(resolve(admin, active, "refunded"), "NOT_HOST_OR_NOT_DUE");
   await blocked(resolve(host.db, early, "maybe"), "INVALID_REFUND");
-  assert.equal(await resolve(admin, early, "pending"), true);
+  await denied(admin.query("select public.beta_resolve_refund($1,'pending')", [early]));
+  const results = await Promise.allSettled([resolve(admin, early, "pending", queue[0].version),
+    resolve(host.db, early, "pending", queue[0].version)]);
+  assert.equal(results.filter(item=>item.status==="fulfilled").length,1);
+  assert.equal(results.find(item=>item.status==="rejected").reason.message,"SETTLEMENT_CHANGED");
+  await blocked(resolve(host.db, early, "refunded", queue[0].version), "SETTLEMENT_CHANGED");
+  console.log("PASS concurrent refund updates permit one writer and reject any stale revision");
   await stats(admin, { pending_refunds: 1, unknown_refunds: 0 });
 
   // Request date is outside 14 days; game date is inside. Keep a historical
@@ -629,6 +657,7 @@ async function caseLimits(root, admin, [,host,,reporter]) {
     return (await dashboard(admin)).cases.find(c => c.id===item);
   };
   assert.equal((await age()).held, true);
+  for (const id of cases.slice(1)) await moderate(admin, id, "resolve");
   await moderate(admin, item, "release");
   assert.equal((await age()).suspended, true);
   await moderate(admin, item, "restore");

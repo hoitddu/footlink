@@ -6,10 +6,15 @@ import { once } from "node:events";
 import { spawn, execFileSync } from "node:child_process";
 import { setTimeout as wait } from "node:timers/promises";
 import { chromium } from "playwright";
+import { createRecoveryFixture } from "./connected-recovery.mjs";
 const appOrigin = "http://127.0.0.1:3100";
-const apiOrigin = "http://127.0.0.1:51422";
+const apiOrigin = "http://127.0.0.1:15422";
 const env = {
-  ...process.env, NEXT_TELEMETRY_DISABLED: "1", NEXT_PUBLIC_APP_DATA_SOURCE: "supabase",
+  ...process.env,
+  FOOTLINK_SUPPORT_EMAIL:"ops@example.invalid", FOOTLINK_PRIVACY_OWNER:"가상 운영 담당",
+  FOOTLINK_PRIVACY_RETENTION:"개인정보 항목별 보관 및 파기 검토용 가상 문구",
+  FOOTLINK_PRIVACY_PROCESSORS:"개인정보 수탁처 확인용 가상 문구", FOOTLINK_PRIVACY_TRANSFER:"국외 처리 확인용 가상 문구",
+  NEXT_PUBLIC_FOOTLINK_AGGREGATES:"false", NEXT_TELEMETRY_DISABLED: "1", NEXT_PUBLIC_APP_DATA_SOURCE: "supabase",
   NEXT_PUBLIC_SUPABASE_URL: apiOrigin, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "local-test-placeholder",
   NEXT_PUBLIC_NAVER_MAPS_ENABLED: "true", NEXT_PUBLIC_NAVER_SEARCH_ENABLED: "true",
   NEXT_PUBLIC_NAVER_MAP_CLIENT_ID: "local-map-test", NAVER_MAP_CLIENT_SECRET: "test-address-only",
@@ -27,8 +32,12 @@ let suspended = false;
 let operator = false;
 let repayment = "unknown";
 let matches = [];
+let bulk=false;
+let failPage=true;
 let hiddenHosts = [];
 const writes = [];
+const reservations = [];
+let reservation = "ok";
 const reads = new Set(["beta_status", "beta_invites_open", "beta_profiles", "beta_hidden_hosts"]);
 const id = "00000000-0000-4000-8000-000000000001";
 const user = { id, is_anonymous: true, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {} };
@@ -39,24 +48,33 @@ const privateFields = {
 };
 const fixture = {
   id: "00000000-0000-4000-8000-000000000002", creator_profile_id: "00000000-0000-4000-8000-000000000003",
-  mode: "solo", listing_type: "mercenary", sport_type: "futsal", futsal_format: "5vs5", position_targets: [],
+  terms_version:1, on_hold:false, mode: "solo", listing_type: "mercenary", sport_type: "futsal", futsal_format: "5vs5", position_targets: [],
   title: "로컬 수원 풋살장", region_slug: "suwon", address: "경기 수원시 영통구", lat: 37.25, lng: 127.03,
   start_at: new Date(Date.now() + 7_200_000).toISOString(), duration_minutes: 90, fee: 10000,
   remaining_slots: 2, total_slots: 2, min_group_size: 1, max_group_size: 1, skill_level: "mid",
   contact_type: "phone", venue_confirmed: true, setting: "indoor", status: "open", ...privateFields,
 };
+const recovery = createRecoveryFixture(appOrigin,apiOrigin,fixture);
 const api = createServer((req, res) => {
   const path = new URL(req.url, apiOrigin).pathname;
   function reply(status, value) {
     res.writeHead(status, {
       "Content-Type": "application/json", "Access-Control-Allow-Origin": appOrigin,
-      "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+      "Access-Control-Allow-Headers": req.headers["access-control-request-headers"] || "*", "Access-Control-Allow-Methods": "GET,POST,PUT,OPTIONS",
     });
     res.end(JSON.stringify(value));
   }
   if (req.method === "OPTIONS") return reply(200, {});
+  if (recovery.active) return void recovery.handle(req,path,reply).catch(() => reply(500,{}));
   const rpc = path.startsWith("/rest/v1/rpc/") && path.slice("/rest/v1/rpc/".length);
   if (!["GET", "HEAD"].includes(req.method) && !reads.has(rpc)) writes.push(req.method + " " + path);
+  if (bulk && path === "/rest/v1/matches") {
+    const query = new URL(req.url, apiOrigin).searchParams;
+    const cursor = query.get("or")?.match(/id[.]gt[.]([a-f0-9-]+)/)?.[1];
+    if (cursor && failPage) { res.writeHead(400); return res.end("{}"); }
+    const after = cursor ? matches.findIndex(row=>row.id===cursor)+1 : 0;
+    return reply(200,matches.slice(after,after+Number(query.get("limit"))));
+  }
   if (path === "/rest/v1/matches") return down ? reply(503, { message: "test outage" }) : reply(200, matches);
   if (path === "/auth/v1/signup") {
     signups++;
@@ -66,20 +84,37 @@ const api = createServer((req, res) => {
   if (path === "/auth/v1/user") return reply(200, user);
   if (path === "/rest/v1/profiles") return reply(200, []);
   if (rpc === "beta_status") return reply(200, { operator, suspended, enrolled });
+  if (rpc === "beta_reserve_venue") {
+    let body = "";
+    req.on("data", b => { body += b; });
+    req.on("end", () => {
+      reservations.push(JSON.parse(body));
+      reply(reservation === "error" ? 400 : 200, reservation);
+    });
+    return;
+  }
+  if (rpc === "beta_venue_budget" && operator) {
+    return reply(200, { search:{ready:true, day:97, month:990}, address:{ready:false,day:0,month:0} });
+  }
+  if (rpc === "beta_contact_retention" && operator) {
+    return reply(200, { minimum_days:90, past_matches:12, past_copies:7, excluded_matches:10, eligible_matches:2, eligible_copies:1 });
+  }
   if (rpc === "beta_dashboard" && operator) {
     return reply(200, {
-      control: { seats: 10, recruiting: true },
+      verified_operators: 1, open_critical: 0,
+      control: { seats: 10, recruiting: true, stage: 10 },
       checks: {}, cases: [], cancellations: [],
       stats: { invited: 6, reserved: 1, supply_ready: false },
       refunds: repayment === "refunded" ? [] : [{ id: fixture.id, title: fixture.title, nickname: "확인선수",
-        start: fixture.start_at, prepaid: true, refund_status: repayment }],
+        start: fixture.start_at, prepaid: true, version: repayment === "pending" ? 2 : 1, refund_status: repayment }],
     });
   }
   if (rpc === "beta_resolve_refund" && operator) {
     let body = "";
     req.on("data", b => { body += b; });
     req.on("end", () => {
-      const { p_request_id, p_resolution } = JSON.parse(body);
+      const { p_request_id, p_resolution, p_version } = JSON.parse(body);
+      if (p_version !== (repayment === "pending" ? 2 : 1)) return reply(400, { message: "SETTLEMENT_CHANGED" });
       if (p_request_id !== fixture.id || !["pending", "refunded"].includes(p_resolution)) return reply(400, {});
       repayment = p_resolution;
       reply(200, true);
@@ -91,12 +126,13 @@ const api = createServer((req, res) => {
     return reply(200, invitesOpen);
   }
   if (rpc === "beta_hidden_hosts") return reply(200, hiddenHosts);
+  if (rpc === "beta_alerts" || rpc === "beta_venue_checks") return reply(200,[]);
   if (rpc === "beta_profiles") return reply(200, []);
   if (rpc === "beta_enroll") enrollments++;
   if (rpc) return reply(200, false);
   reply(404, {});
 });
-api.listen(51422, "127.0.0.1");
+api.listen(15422, "127.0.0.1");
 await once(api, "listening");
 const app = spawn(process.execPath, ["--import", "./test/mock-nav-provider.mjs", next, "start","-H","127.0.0.1","-p","3100"], { env, stdio:["ignore","pipe","inherit"] });
 let started = false;
@@ -126,7 +162,6 @@ try {
     ]);
     if (invitesOpen === null) assert.equal(result.status(), 500);
     else assert.ok(result.ok());
-    await result.finished();
     assert.ok(inviteChecks > checked, "invitation availability was not checked");
     await dialog(title).waitFor();
   }
@@ -167,20 +202,50 @@ try {
   await venue(401);
   await entry();
   await link("경기 찾기").click();
-  await page.getByText("경기 목록을 불러오지 못했어요").waitFor();
+  await page.getByText("경기 목록을 불러오지 못했어요").filter({visible:true}).waitFor();
   assert.equal(await page.getByText(/모집 중 0건|미리보기용/).count(), 0);
   down = false;
   await page.getByRole("button", { name:"다시 시도" }).click();
-  await page.getByText("모집 중 0건").waitFor();
+  await page.getByText("모집 중 0건").filter({visible:true}).waitFor();
   // A previously successful empty response must not mask a subsequent outage.
   down = true;
   await page.reload();
-  await page.getByText("경기 목록을 불러오지 못했어요").waitFor();
+  await page.getByText("경기 목록을 불러오지 못했어요").filter({visible:true}).waitFor();
   assert.equal(await page.getByText(/모집 중 0건|미리보기용/).count(), 0);
   down = false;
   await page.getByRole("button", { name:"다시 시도" }).click();
-  await page.getByText("모집 중 0건").waitFor();
+  await page.getByText("모집 중 0건").filter({visible:true}).waitFor();
   console.log("PASS repeated outage, retry and empty response, including a warm browser");
+
+  const preview = "예시 경기 둘러보기";
+  const sample = dialog(preview);
+  async function trialRound(exitLabel) {
+    await page.waitForLoadState("networkidle");
+    const before = writes.length;
+    const choose = name => sample.getByRole("button", { name, exact:true }).click();
+    const card = sample.getByRole("region", { name:"예시 경기 정보" });
+    await button(preview).click();
+    await card.getByText("2자리 남음", { exact:true }).waitFor();
+    await choose("선수로 참가 신청하기");
+    await choose("총무로 신청 보기");
+    await card.getByText("2자리 남음", { exact:true }).waitFor();
+    await choose("참가 확정");
+    await choose("선수로 결과 확인");
+    await card.getByText("1자리 남음", { exact:true }).waitFor();
+    await choose("참가 취소 요청");
+    await choose("총무로 취소 요청 보기");
+    await card.getByText("1자리 남음", { exact:true }).waitFor();
+    await choose("참가 취소 승인");
+    await card.getByText("2자리 남음", { exact:true }).waitFor();
+    await choose(exitLabel);
+    await sample.waitFor({ state:"hidden" });
+    assert.deepEqual(writes.slice(before), [], "trial must not send account, match, request or activity writes");
+    assert.equal(signups, 0);
+    assert.equal(enrollments, 0);
+  }
+  await trialRound("경기 목록으로 돌아가기");
+  await page.getByText("모집 중 0건").filter({visible:true}).waitFor();
+  console.log("PASS local application, confirmation and cancellation from an empty connected feed");
 
   down = true;
   await entry();
@@ -188,8 +253,6 @@ try {
   const [recovered] = await Promise.all([ticketResponse(), button("다시 불러오기").click()]);
   assert.equal(recovered.status(), 200);
   assert.equal((await recovered.json()).match, null);
-  const preview = "예시 경기 둘러보기";
-  const sample = dialog(preview);
   await button(preview).waitFor();
   await page.waitForLoadState("networkidle");
   const baseline = writes.length;
@@ -206,6 +269,8 @@ try {
   assert.deepEqual(writes.slice(baseline), [], "preview must not issue account, match, request or activity writes");
   assert.equal(signups, 0);
   assert.equal(enrollments, 0);
+  await trialRound("첫 화면으로 돌아가기");
+  console.log("PASS local guest trial with invitations closed, no signups and no writes");
   await invitation();
   await dialog("초대 베타 안내").getByText(/지금은 신규 초대를 받지 않아요/).waitFor();
   assert.equal(await link("초대 코드 입력").count(), 0);
@@ -228,9 +293,37 @@ try {
     assert.ok(!html.includes(field), "entry page leaked a private field");
   }
   console.log("PASS guest match links and private-field isolation in ticket JSON and HTML");
+  // Inspect the server HTML available without JavaScript to a chat link crawler.
+  async function chatCard(row, userAgent = "KakaoTalk-scrap/1.0") {
+    matches = [row];
+    const response = await page.request.get(appOrigin + "/match/" + row.id, {
+      headers: { "User-Agent": userAgent },
+    });
+    assert.equal(response.status(), 200);
+    const head = (await response.text()).split("</head>")[0];
+    const field = name => head.match(new RegExp('<meta property="og:' + name + '" content="([^"]+)"'))?.[1];
+    const summary = field("title") + " " + field("description");
+    for (const value of Object.values(privateFields)) assert.ok(!summary.includes(value));
+    assert.ok(!summary.includes(row.creator_profile_id) && !summary.includes(row.address));
+    return summary;
+  }
+  const originalCard = await chatCard(fixture);
+  assert.ok(originalCard.includes(fixture.title) && originalCard.includes("10,000원"));
+  const daumCard = await chatCard(fixture, "Daum/4.1 (compatible; Daumoa/4.0; +http://tab.search.daum.net/aboutWebSearch.html)");
+  assert.equal(daumCard, originalCard, "Daumoa must receive the same public card in the initial head as KakaoTalk");
+  const second = { ...fixture, id: "00000000-0000-4000-8000-000000000052", title: "서수원 연습장", fee:0,
+    start_at: new Date(Date.parse(fixture.start_at) + 86400000).toISOString() };
+  const secondCard = await chatCard(second);
+  assert.ok(secondCard.includes(second.title) && secondCard.includes("무료"));
+  assert.notEqual(secondCard.split(" · ")[0], originalCard.split(" · ")[0]);
+  const heldCard = await chatCard({ ...fixture, on_hold: true });
+  assert.ok(!heldCard.includes(fixture.title) && heldCard.includes("경기 모집 상태"));
+  matches = [fixture];
+  console.log("PASS non-JS KakaoTalk and Daumoa preview heads, distinct listings and generic hold fallback");
+
 
   await page.goto(appOrigin+"/ops");
-  await page.getByText(/운영자만 볼 수 있어요/).waitFor();
+  await page.getByText(/운영자만 볼 수 있어요/).filter({visible:true}).waitFor();
   assert.equal(await page.getByText(/출시 확인표/).count(), 0);
   matches = [];
   invitesOpen = null; // a malformed reply or missing migration must not offer a code form
@@ -246,11 +339,12 @@ try {
     await page.getByLabel("초대 코드", { exact:true }).fill("LOCALTEST0000000");
     await page.locator("[name=adult]").check();
     await page.locator("[name=consent]").check();
+    await page.locator("[name=sharing]").check();
   }
   await fillInvite();
   invitesOpen = false;
   await button("초대 확인하고 계속하기").click();
-  await page.getByText(/지금은 신규 초대를 받지 않아요/).waitFor();
+  await page.getByText(/지금은 신규 초대를 받지 않아요/).filter({visible:true}).waitFor();
   assert.equal(signups, 0);
   assert.equal(enrollments, 0);
   invitesOpen = true;
@@ -259,7 +353,7 @@ try {
   console.log("PASS malformed invitation status, retry, and closing before submission");
   assert.equal(signups, 0);
   await page.getByRole("button",{ name:"초대 확인하고 계속하기" }).click();
-  await page.getByText(/초대 코드가 유효하지/).waitFor();
+  await page.getByText(/초대 코드가 유효하지/).filter({visible:true}).waitFor();
   assert.equal(signups, 1);
   assert.equal(enrollments, 1);
   assert.equal(await page.getByRole("button",{ name:"용병 모집하기" }).count(),0);
@@ -269,13 +363,22 @@ try {
   assert.equal(await link("용병 모집하기").count(), 0);
   await venue(403);
   enrolled = true;
+  Object.assign(user,{is_anonymous:false,email:"local@example.invalid",email_confirmed_at:new Date().toISOString()});
+  assert.deepEqual(reservations, []);
   const search = await venue(200);
   assert.equal(search.places[0].lat, 37.27);
   assert.equal(search.places[0].lng, 127.01);
   const geo = await venue(200, "수원시 영통구 예시로 23", "address");
   assert.equal(geo.places[0].lng, 127.02);
   await venue(429, "한도");
-  console.log("PASS venue endpoint, identity gates, two mock providers and quota fallback");
+  assert.deepEqual(reservations, [{p_kind:"search"}, {p_kind:"address"}, {p_kind:"search"}]);
+  for (const [decision, status] of [["limit",429],["forbidden",403],["error",503],["malformed",503]]) {
+    reservation = decision;
+    await venue(status);
+  }
+  assert.equal(reservations.length, 7);
+  reservation = "ok";
+  console.log("PASS venue endpoint, independent provider quotas, no search text in counters, fail closed and quota fallback");
   await entry("member");
   await destination("용병 모집하기", "/create");
   assert.equal(signups, 1);
@@ -324,34 +427,65 @@ try {
     return route.fulfill({ json: activity });
   });
   await page.goto(appOrigin + "/activity?tab=listings");
-  await page.getByText("모집 중인 경기가 없어요").waitFor();
+  await page.getByText("모집 중인 경기가 없어요").filter({visible:true}).waitFor();
   activity = { ...empty, matches: [{ ...fixture, note: "", created_at: new Date().toISOString() }] };
   await button("새로고침").click();
   await page.getByRole("article").filter({ hasText: fixture.title }).waitFor();
   activity = empty;
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
-  await page.getByText("모집 중인 경기가 없어요").waitFor();
+  await page.getByText("모집 중인 경기가 없어요").filter({visible:true}).waitFor();
   assert.ok(pulls >= 3);
   console.log("PASS activity manual refresh and reconnect replace the open host list");
 
   operator = true;
   await page.goto(appOrigin + "/ops");
-  await page.getByText("초대 보류 · 경기 부족").waitFor();
-  await page.getByText("초대 관리", { exact: true }).click();
+  await page.getByText("초대 보류 · 경기 부족").filter({visible:true}).waitFor();
+  await page.getByText("이메일 인증 계정 1개 · 최소 2개").filter({visible:true}).waitFor();
+  await page.getByText("필수 증빙 0 / 19").filter({visible:true}).waitFor();
+  await page.getByText("구장 검색 한도").filter({visible:true}).click();
+  await page.getByText("오늘 3회 · 이번 달 10회").filter({visible:true}).waitFor();
+  await page.getByText("설정 대기 · 호출 중지").filter({visible:true}).waitFor();
+  await page.getByText("지난 경기 연락처 보관 현황").filter({visible:true}).click();
+  await page.getByText("정리 검토 가능 2경기 · 사본 1건").filter({visible:true}).waitFor();
+  assert.equal(await page.getByRole("button", {name: /연락처 삭제/}).count(), 0);
+  console.log("PASS live operator counts, stage prerequisites and read-only retention summary");
+  await page.getByText("초대 관리", { exact: true }).filter({visible:true}).click();
   assert.equal(await button("초대 코드 1개 발급").isDisabled(), true);
-  assert.equal(await page.locator("option[value='5']").evaluate(option => option.disabled), true);
+  assert.equal(await page.getByRole("combobox").locator("option[value='5']").evaluate(option => option.disabled), true);
   for (const choice of ["pending", "refunded"]) {
-    const row = page.locator("details").filter({ hasText: "확인선수" });
+    const row = page.locator("details").filter({ hasText: "확인선수", visible: true });
     if (!await row.evaluate(el => el.open)) await row.locator("summary").click();
     await row.locator("select").selectOption(choice);
     await row.getByRole("checkbox").check();
     await row.getByRole("button", { name: "환불 상태 저장" }).click();
     await page.getByRole("status").filter({ hasText: "환불 상태를 저장" }).waitFor();
-    if (choice === "pending") await row.getByText(/환불 전 · 확인선수/).first().waitFor();
+    if (choice === "pending") await row.getByText(/환불 전 · 확인선수/).filter({visible:true}).waitFor();
     else await row.waitFor({ state: "detached" });
     assert.equal(repayment, choice);
   }
   console.log("PASS invite availability and immediate refund updates including removal of the completed row");
+
+  operator=false;
+  bulk=true;
+  matches=Array.from({length:500},(_,i)=>({...fixture,title:"연습 경기 "+i,id:"00000000-0000-4000-8000-"+String(i+1).padStart(12,"0")}));
+  const invalid = await page.request.get(appOrigin+"/api/feed-page?cursor=invalid");
+  assert.equal(invalid.status(),400);
+  await page.route(appOrigin+"/api/feed-page**",async route=>{await wait(350);await route.continue();});
+  await page.goto(appOrigin+"/home");
+  await page.getByText("모집 중 100건 이상").filter({visible:true}).waitFor();
+  await page.getByRole("button",{name:"나머지 다시 불러오기"}).waitFor();
+  failPage=false;
+  const afterRetry=page.waitForResponse(r=>r.url().includes("/api/feed-page?cursor="));
+  await button("나머지 다시 불러오기").click();
+  const result=await afterRetry;
+  assert.equal(result.status(),200);
+  assert.match(result.headers()["cache-control"],/private.*no-store/);
+  const payload=await result.text();
+  for (const value of Object.values(privateFields)) assert.ok(!payload.includes(value));
+  await page.getByText("모집 중 500건",{exact:true}).filter({visible:true}).waitFor();
+  assert.equal(await page.getByRole("article").count(),24);
+  console.log("PASS 500 simultaneous kickoffs, first group before delayed continuation, private projection, retry and complete deduplication");
+  await recovery.exercise(browser);
 } finally {
   await browser?.close();
   app.kill();

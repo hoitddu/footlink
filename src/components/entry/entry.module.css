@@ -45,14 +45,16 @@
 .location b { white-space: nowrap; font-size: .8em; border: 1px solid #687a98; padding: 1px 6px; margin-left: 2px; border-radius: 5px }
 .intro h1 {
   margin: 9px 0 0 -.04em;
-  font-size: clamp(2.5rem, min(13.5vw, 6.5svh), 5rem);
+  font-size: clamp(2.5rem, min(11vw, 6.3svh), 5rem);
   line-height: 1.07;
   letter-spacing: -.072em;
   font-weight: 900;
   -webkit-text-stroke: .012em;
 }
+.intro p {margin-top:12px; font-size:clamp(.86rem, 1.4vw, 1.125rem); line-height:1.5; color:#e3eaff; font-weight:650; text-shadow:0 1px 6px #040e20; }
+.intro p, .ticketMain :is(h2,p) { text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere }
 .intro em { display: inline-block; padding-inline: .04em; color: var(--volt); font-style: normal; transform: skew(-7deg) }
-.field { position: relative; flex: 1 0 152px }
+.field { position: relative; flex: 1 0 127px }
 .photograph {
   position: absolute;
   z-index: -1;
@@ -187,7 +189,7 @@
   .head :global(.fl-wordmark) { font-size: clamp(20px, 1.9vw, 30px) }
   .intro { grid-column: 1 / -1; margin: clamp(16px, 9svh, 110px) 0 0 }
   .location { font-size: clamp(.92rem, 1.28vw, 1.25rem) }
-  .intro h1 { font-size: clamp(3.1rem, min(7.3vw, 12svh), 7.6rem); margin-top: 16px }
+  .intro h1 { font-size: clamp(3.1rem, min(6vw, 10.5svh), 7.6rem); margin-top: 16px }
   .field { position: static }
   .photograph {
     inset: 50% 0 auto auto;
@@ -224,6 +226,7 @@
   .container { --gutter: 4vw; padding-block: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-bottom)) }
   .head, .location, .ticketHead, .aux { font-size: .855rem }
   .intro { margin: 2px 0 0 }
+  .intro p {margin-top:4px;font-size:.8rem}
   .intro h1 { margin: 4px 0 0; font-size: 2.15rem }
   .schedule { margin-top: 8px }
   .ticket { --pad: 14px; border-radius: 14px }

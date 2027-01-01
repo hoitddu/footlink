@@ -35,14 +35,16 @@
   overscroll-behavior: contain;
   padding: 14px var(--gutter) calc(10px + env(safe-area-inset-bottom));
   scrollbar-width: thin;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
 }
 .note { font-size: .9rem; line-height: 1.5; color: #506077 }
 .ticket {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  margin: 14px 0 18px;
-  padding: 16px;
+  margin: 12px 0;
+  padding: 14px 16px;
   border-radius: 17px;
   background: radial-gradient(ellipse at 100% 0%, #23447d, transparent 70%), #0d1931;
   color: white;
@@ -86,6 +88,20 @@
   color: #e8eefb;
 }
 .facts b { color: white }
+.roster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 10px;
+  font-weight: 740;
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.roster > div { display: grid; grid-template-columns: repeat(10,minmax(0,1fr)); gap: 4px; flex: 1 0 120px }
+.roster i { border-radius: 3px; border: 1px solid #95aaca; height: 10px }
+.roster i[data-player="team"] { background: #9cb8ef; border-color: #9cb8ef }
+.roster i[data-player="me"] { background: #c4fa35; border-color: #c4fa35 }
 .modes, .actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -107,18 +123,19 @@
 .modes button { color: #506077 }
 .modes button[aria-pressed="true"] { background: #101d36; color: white }
 .modes button[aria-pressed="true"] svg { color: #c4fa35 }
-.guide { margin-block: 20px 16px; scroll-margin-block: 8px; border-radius: 6px }
+.guide { margin-block: 14px; scroll-margin-block: 8px; border-radius: 6px; outline: none }
 .progress { font-size: .875rem; font-weight: 750; color: #234ac4 }
-.progress span { display: flex; gap: 4px }
-.progress i { background: #dfe6f4; width: 22px; height: 5px; border-radius: 3px }
-.progress i[data-active="true"] { background: #244ff1 }
-.guide p { color: #506077; line-height: 1.55; margin-top: 6px; min-height: 3.1em }
-.actions button { background: #edf1f6; min-height: 50px }
+.progress span { font-variant-numeric: tabular-nums; color: #506077 }
+.guide p { color: #506077; line-height: 1.5; font-size: .9375rem; margin-top: 5px }
+.body .primary { min-height: 52px; width: 100%; background: #c4fa35; color: #0d162a; font-weight: 810 }
+.body .primary:hover { background: #d4ff6a }
+.actions { margin-top: 8px }
+.actions button, .withdraw { background: #edf1f6; font-size: .9375rem }
 .actions button:disabled { color: #697589 }
-.actions button:last-child { background: #c4fa35; font-weight: 800 }
-.actions button:last-child:hover { background: #d4ff6a }
-.exit { margin: 6px auto 0; font-size: .9375rem; color: #506077 }
+.withdraw { width: 100%; margin-top: 8px; color: #87352d }
+.footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 8px; margin: 5px auto 0; font-size: .875rem; color: #506077 }
 .exit:hover { text-decoration: underline }
+.body :is(button,a):focus-visible { outline: 3px solid #244ff1; outline-offset: 1px }
 
 @container (max-width: 18.75rem) {
   .header h2 { font-size: 1rem }
@@ -130,4 +147,14 @@
 @media (max-height: 450px) {
   .header { min-height: 52px; padding-block: 6px }
   .sheet > button { top: 4px }
+}
+
+@media (max-height: 700px) {
+  .body { padding-top: 10px }
+  .ticket { margin-block: 8px; padding: 11px 14px }
+  .ticket h3, .guide h3 { margin-top: 4px; font-size: 1.1rem }
+  .facts { padding-top: 6px; margin-top: 6px }
+  .roster { margin-top: 6px }
+  .guide { margin-block: 10px }
+  .summary strong { font-size: 1.5rem }
 }

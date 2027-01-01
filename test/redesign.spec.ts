@@ -6,7 +6,7 @@ test.use({ timezoneId: "Asia/Seoul", viewport: { width: 390, height: 844 } });
 
 async function openFeed(page: Page) {
   await page.goto(origin + "/home");
-  await expect(page.getByText("미리보기용 예시 경기입니다.")).toBeVisible();
+  await expect(page.getByText("미리보기용 예시 경기입니다.").filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("article")).toHaveCount(5);
 }
 

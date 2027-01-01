@@ -6,7 +6,7 @@ export const reports = {
   fraud: "허위 경기", harassment: "괴롭힘", money: "금전·환불 문제",
   privacy: "연락처 악용", absence: "무단 불참", safety: "현장 안전",
 } as const;
-export const kinds = { ...reports, ...ACCOUNT_CASES };
+export const kinds = { ...reports, ...ACCOUNT_CASES, attendance_correction: "출석 기록 정정" };
 export const decisions = {
   review: "검토 시작", hold: "경기 노출·연락 중지", release: "경기 제한 해제",
   suspend: "대상 계정 제한", restore: "계정 제한 해제", resolve: "처리 완료",
@@ -21,30 +21,39 @@ export type OpsCase = SafetyCase & {
 };
 export type Inbox = { cases: SafetyCase[]; blocks: { id: string; nickname: string }[] };
 export type Dashboard = {
-  stats: BetaStats; control: { recruiting: boolean; seats: number };
+  verified_operators?: number; open_critical?: number;
+  stats: BetaStats; control: { recruiting: boolean; seats: number; pilot?: boolean; stage?: number; stage_at?: string };
+  games?: { id: string; title: string; start_at: string; remaining_slots: number }[];
+  roster?: { id: string; nickname: string | null; since: string }[];
+  erased?: string[];
   checks: Record<string, string>; cases: OpsCase[];
-  refunds: { id: string; title: string; nickname: string; start: string; refund_status: "unknown" | "pending"; prepaid: boolean }[];
-  cancellations: { id: string; title: string; nickname: string; created: string; start: string }[];
+  refunds: { id: string; version: number; title: string; nickname: string; start: string; refund_status: "unknown" | "pending"; prepaid: boolean }[];
+  cancellations: { id: string; title: string; nickname: string; created: string; start: string; escalate: boolean }[];
 };
 export const gates = {
   P01: "권한 축소·기록 보존", P02: "공개·개인 정보 분리", P03: "역할별 접근 검증",
-  P04: "중복·정원 검증", P05: "참가·경기 취소", P06: "연락 지연·만료",
-  P07: "다른 기기에서 복구", P08: "처리방침·권리 요청 검토", P09: "연령·현장 안전",
-  P10: "신고·차단 대응", P11: "비용·취소·환불", P12: "반복 등록 제한",
-  P13: "상태 확인·대체 담당", P14: "복구 연습", P15: "실기기·접근성",
-  S01: "대관·실경기 확인", S02: "빈 목록 대응", S03: "참여 의견 수집",
+  P04: "중복·정원 검증", P05: "참가·경기 취소", P06: "확정 전 비공개·기한 만료·개별 수신 확인",
+  P07: "외부 메일 2곳 수신·다른 기기에서 복구", P08: "처리방침·비회원 문의 회신·실제 삭제 검증", P09: "연령·현장 안전",
+  P10: "중대 신고 즉시 보류·해제 훈련", P11: "비용·취소·환불", P12: "반복 등록 제한",
+  P13: "운영자·대체자 지정, 호스팅 용도 허용과 무료 한도", P14: "가동 감시·격리 복원·삭제 목록 대조", P15: "실기기 5인 리허설·접근성",
+  S01: "첫 30경기 대관 대조 절차·시험 경기 확인", S02: "빈 목록 대응·알림 20건 중 19건 1분 내, 누락 0건", S03: "참여 의견 수집",
   M01: "측정값 대조", M02: "모집·출석 표본 확인",
-  G01: "초대 시험 책임자 승인", G02: "확대 검토 기록",
+  G01: "5인 시험 결과·10인 확대 책임자 승인", G02: "10인 시험 결과·30인 확대 책임자 승인",
 };
 export function validEvidence(text: string, max: number) {
   return text.trim().length >= 2 && text.length <= max && !text.includes("\0") && !containsContact(text);
 }
+export function requiredChecks(seats: number) {
+  return (Object.keys(gates) as Array<keyof typeof gates>).filter(key =>
+    key.startsWith("P") || key === "M01" || (seats > 5 && ["S01","S02","G01"].includes(key)) ||
+    (seats === 30 && key === "G02"));
+}
 export function canOpen(checks: Record<string, string>, seats: number) {
-  return [5,10,30].includes(seats) &&
-    Object.keys(gates).every((key) =>
-      !(key.startsWith("P") || key === "M01" || (seats > 5 && ["S01","S02","G01"].includes(key))) ||
-      Boolean(checks[key]?.trim()),
-    );
+  return [5,10,30].includes(seats) && requiredChecks(seats).every(key => Boolean(checks[key]?.trim()));
+}
+export function staffingReady(model: Pick<Dashboard, "verified_operators" | "open_critical">) {
+  return typeof model.verified_operators === "number" && Number.isSafeInteger(model.verified_operators) &&
+    model.verified_operators >= 2 && model.open_critical === 0;
 }
 export const shortDate = (date: string) => new Intl.DateTimeFormat("ko-KR", {
   month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Seoul", hourCycle: "h23",

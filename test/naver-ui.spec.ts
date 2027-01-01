@@ -8,7 +8,7 @@ test.use({ timezoneId: "Asia/Seoul", viewport: { width: 320, height: 720 } });
 
 async function openDemo(page: Page) {
   await page.goto(origin + "/home");
-  await expect(page.getByText("미리보기용 예시 경기입니다.")).toBeVisible();
+  await expect(page.getByText("미리보기용 예시 경기입니다.").filter({ visible: true })).toBeVisible();
 }
 
 async function fits(page: Page) {
@@ -136,18 +136,19 @@ test.describe("phone navigation", () => {
     await page.addInitScript(({ key, data }) => localStorage.setItem(key, data),
       { key: DEMO_STORAGE_KEY, data: JSON.stringify(seed) });
     await openDemo(page);
-    await expect(page.getByText("모집 중 27건")).toBeVisible();
+    await expect(page.getByText("모집 중 27건").filter({ visible: true })).toBeVisible();
     await expect(page.getByRole("article")).toHaveCount(24);
     await page.getByRole("button", { name: "지도 보기", exact: true }).click();
     const venues = page.getByRole("combobox", { name: "경기장 선택" });
     await expect(venues.getByRole("option")).toHaveCount(26);
     await venues.selectOption("game-24");
     await expect(page.getByRole("article")).toHaveCount(2);
-    await expect(page.getByText("이 위치에서 2경기 모집 중")).toBeVisible();
+    await expect(page.getByText("이 위치에서 2경기 모집 중").filter({ visible: true })).toBeVisible();
     const route = page.getByRole("link", { name: "네이버 지도 길찾기" });
     await expect(route).toHaveAttribute("href", /^nmap:\/\/route\/car\?dlat=37\.274&dlng=127\.0315&/);
     await fits(page);
     await venues.selectOption("old");
+    await expect(page.getByRole("article")).toHaveCount(1);
     await expect(page.getByRole("article")).toContainText("좌표 없는 구장");
     await expect(route).toHaveCount(0);
     await expect(page.getByRole("link", { name: "네이버 지도에서 보기" })).toBeVisible();
@@ -156,4 +157,22 @@ test.describe("phone navigation", () => {
     await expect(route).toHaveCount(0);
     await expect(page.getByRole("button", { name: /경기장 지도 보기|구장 즐겨찾기/ })).toHaveCount(0);
   });
+});
+
+test("rapid sport, sort and map actions preserve all three choices before a rerender", async ({page}) => {
+  await openDemo(page);
+  const football = page.getByRole("button", { name: "축구", exact: true });
+  await expect(football).toBeEnabled();
+  await football.evaluate(node => {
+    const sort = document.querySelector<HTMLSelectElement>('select[aria-label="경기 정렬"]')!;
+    const map = document.querySelector<HTMLButtonElement>('button[aria-label="지도 보기"]')!;
+    (node as HTMLButtonElement).click();
+    sort.value = "time";
+    sort.dispatchEvent(new Event("change", { bubbles: true }));
+    map.click();
+  });
+  await expect(football).toHaveAttribute("aria-pressed","true");
+  await expect(page.getByRole("combobox",{name:"경기 정렬"})).toHaveValue("time");
+  const venues = page.getByRole("combobox",{name:"경기장 선택"});
+  await expect(venues.getByRole("option")).toHaveCount(2);
 });

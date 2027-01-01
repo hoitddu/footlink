@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { changeEmailSession } from "@/components/profile/account-auth";
+import { changeEmailSession, EmailBackoffError, resendSeconds } from "@/components/profile/account-auth";
 import {
   caseParams, CONSENT_VERSION, enrollmentParams, parseBetaStatus, prepareEnrollment,
   redeemEnrollment, type AccountCaseKind,
@@ -7,18 +7,18 @@ import {
 import { AGE_BANDS } from "@/lib/constants";
 
 test("invitation requires adult status, current consent and a 16-character code", () => {
-  const input = { code: "abc123def456gh78", adult: true, consent: true, version: CONSENT_VERSION };
+  const input = { code: "abc123def456gh78", adult: true, consent: true, sharing: true, version: CONSENT_VERSION };
   expect(enrollmentParams(input)).toEqual({
-    p_code: "ABC123DEF456GH78", p_adult: true, p_consent_version: "2027-01-01",
+    p_code: "ABC123DEF456GH78", p_adult: true, p_consent: true, p_sharing: true, p_consent_version: "2027-01-01.v2",
   });
-  for (const change of [{ adult: false }, { consent: false }, { code: "!" }, { version: "old" }, { code: "" }]) {
+  for (const change of [{ adult: false }, { consent: false }, { sharing: false }, { code: "!" }, { version: "old" }, { code: "" }]) {
     expect(enrollmentParams({ ...input, ...change })).toBeNull();
   }
   expect(Math.min(...AGE_BANDS.map((age) => age.value))).toBe(19);
 });
 
 test("blocked cookies and switched accounts cannot consume a one-use invitation", async () => {
-  const input = { code: "abc123def456gh78", adult: true, consent: true, version: CONSENT_VERSION };
+  const input = { code: "abc123def456gh78", adult: true, consent: true, sharing: true, version: CONSENT_VERSION };
   let spent = 0;
   const redeem = async () => { spent++; return true; };
   const id = await prepareEnrollment(null, null, async () => "new-guest");
@@ -64,7 +64,7 @@ test("account requests cannot target another account and deletion requires confi
 
 // A fake auth client exercises the OTP protocol without sending mail or touching a project.
 const email = "player@example.invalid";
-const guest = { id: "player-1", is_anonymous: true };
+const guest = { id: "player-1", is_anonymous: true, new_email: email };
 const linked = { ...guest, is_anonymous: false, email, email_confirmed_at: "2027-01-01" };
 
 function fakeAuth(anonymous: boolean, verifiedId = linked.id) {
@@ -101,4 +101,57 @@ test("stale session and unexpected account changes cannot count as a successful 
   await expect(changeEmailSession(guest.id, email, "abcd", auth, readUser)).rejects.toThrow("인증번호");
   expect(calls).toHaveLength(0);
   await expect(changeEmailSession(guest.id, email, "123456", auth, readUser)).rejects.toThrow("연결을 확인");
+});
+
+test("renewal and recovery keep activity disabled until both are complete", () => {
+  const member = { enrolled: true, suspended: false, operator: false };
+  expect(parseBetaStatus({ ...member, renew: true }).enrolled).toBe(false);
+  expect(parseBetaStatus({ ...member, recovery: true }).enrolled).toBe(false);
+  expect(parseBetaStatus(member).enrolled).toBe(true);
+});
+
+test("resend countdown expires on elapsed wall time and ignores invalid deadlines", () => {
+  expect(resendSeconds(60_000, 0)).toBe(60);
+  expect(resendSeconds(60_000, 59_999)).toBe(1);
+  for (const value of [0, -1, NaN, Infinity, 60_001]) expect(resendSeconds(value, 0)).toBe(0);
+});
+
+test("a guest cannot submit another session's OTP or an OTP with no pending email", async () => {
+  const { auth, calls } = fakeAuth(true);
+  for (const new_email of [undefined, "other@example.invalid"]) {
+    await expect(changeEmailSession(guest.id, email, "234567", auth, async () => ({ ...guest, new_email })))
+      .rejects.toThrow("요청한 주소");
+  }
+  expect(calls).toEqual([]);
+});
+
+test("delivery errors give safe next steps without disclosing provider details or account existence", async () => {
+  for (const [code, status, message] of [
+    ["email_address_not_authorized", 403, "발송 설정"],
+    ["otp_disabled", 400, "발송 설정"],
+    ["email_provider_disabled", 400, "발송 설정"],
+    ["over_email_send_rate_limit", 429, "한도"],
+    ["over_request_rate_limit", 429, "한도"],
+    ["unexpected_failure", 500, "발송 여부"],
+    ["user_not_found", 400, "이전에 연결한 주소"],
+    ["otp_expired", 403, "만료"],
+  ] as const) {
+    const fail = async () => ({ error: { code, status, message: "비밀 " + email } });
+    const auth = { signInWithOtp: fail, verifyOtp: fail } as unknown as Parameters<typeof changeEmailSession>[3];
+    const result = changeEmailSession(null, email, code === "otp_expired" ? "123456" : undefined, auth, async () => null);
+    await expect(result).rejects.toThrow(message);
+    await expect(result).rejects.not.toThrow("비밀");
+    if (status === 429 || status >= 500) await expect(result).rejects.toBeInstanceOf(EmailBackoffError);
+  }
+});
+
+test("uncertain sessions stop before sending or prompt refresh after successful verification", async () => {
+  const { auth, calls } = fakeAuth(true);
+  const unavailable = async () => { throw new Error("network"); };
+  await expect(changeEmailSession(guest.id, email, undefined, auth, unavailable)).rejects.toThrow("로그인 상태");
+  expect(calls).toHaveLength(0);
+  let checks = 0;
+  await expect(changeEmailSession(guest.id, email, "123456", auth, async () => checks++ ? unavailable() : guest))
+    .rejects.toThrow("새로고침");
+  expect(calls).toHaveLength(1);
 });

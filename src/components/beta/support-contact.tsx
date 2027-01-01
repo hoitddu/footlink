@@ -1,7 +1,7 @@
-import { supportEmail } from "@/lib/support-email";
+import { publicMailbox } from "@/lib/support-email";
 
 export function SupportContact() {
-  const email = supportEmail(process.env.FOOTLINK_SUPPORT_EMAIL);
+  const email = publicMailbox(process.env);
   return (
     <div className="mt-3 min-w-0 rounded-xl bg-[#eef3ff] p-4 text-sm leading-6 text-[#34466c]">
       <strong className="block text-[#11254b]">로그인이나 신고가 어려운가요?</strong>

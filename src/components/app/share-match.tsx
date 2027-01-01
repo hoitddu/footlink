@@ -10,7 +10,9 @@ export function ShareMatch({ matchId, title }: { matchId: string; title: string 
   if (/^match-\d+-/.test(matchId)) return null;
 
   async function share() {
-    const url = new URL(`/match/${encodeURIComponent(matchId)}`, window.location.origin).href;
+    const destination = new URL(`/match/${encodeURIComponent(matchId)}`, window.location.origin);
+    if (process.env.NEXT_PUBLIC_FOOTLINK_AGGREGATES === "true") destination.searchParams.set("via","share");
+    const url = destination.href;
     setMessage("");
     setManualUrl("");
     if (navigator.share) {

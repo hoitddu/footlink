@@ -17,7 +17,7 @@ import { NaverDirections } from "@/components/maps/naver-directions";
 import { PitchArt } from "@/components/match/pitch-art";
 import styles from "@/components/match/match-layout.module.css";
 import { VenueTerms } from "@/components/match/venue-terms";
-import { trackBeta } from "@/lib/beta-events";
+import { countDiscovery, trackBeta } from "@/lib/beta-events";
 import { submitParticipationAction } from "@/app/actions/requests";
 import { ScreenHeader } from "@/components/app/screen-header";
 import { ShareMatch } from "@/components/app/share-match";
@@ -154,7 +154,10 @@ function MatchDetailBody({
   const [mapOpen, setMapOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [checking, setChecking] = useState(false);
-  useEffect(() => { if (profileCompletionEnabled) trackBeta("detail_open", matchId); }, [profileCompletionEnabled, matchId]);
+  useEffect(() => { if (profileCompletionEnabled) {
+    void trackBeta("detail_open", matchId);
+    countDiscovery(new URLSearchParams(window.location.search).get("via")==="share" ? "shared" : "detail");
+  } }, [profileCompletionEnabled, matchId]);
   async function checkEnrollment() {
     if (!profileCompletionEnabled) return reviewJoin();
     if (checking) return;
@@ -162,7 +165,7 @@ function MatchDetailBody({
     try {
       const status = await getEnrollmentAction();
       if (status.enrolled && !status.suspended) reviewJoin();
-      else setInviteOpen(true);
+      else { countDiscovery("blocked"); setInviteOpen(true); }
     } catch {
       setError("초대 상태를 확인하지 못했어요. 다시 시도해 주세요.");
     } finally {
@@ -206,13 +209,11 @@ function MatchDetailBody({
     : undefined;
   useVisibleRefresh(router.refresh,
     profileCompletionEnabled && !dialogOpen && !joinSubmitPending && !!activeRequest, 60_000);
-  const connected = activeRequest?.status === "accepted" || activeRequest?.status === "confirmed";
+  const connected = activeRequest?.status === "confirmed";
   const access = useContactAccess(resolvedProfile?.id, activeRequest, match, clock, profileCompletionEnabled);
   const contactActions = access.actions;
   const contactDescription = contactActions.length
-    ? activeRequest?.status === "confirmed"
-      ? "참여가 확정됐어요. 경기 전 모집자에게 연락하세요."
-      : "모집자에게 연락한 뒤 내 활동에서 자리 확정을 확인하세요."
+    ? "참여가 확정됐어요. 경기 전 모집자에게 연락하세요."
     : connected
       ? "모집자의 연락처를 확인할 수 없어요. 내 활동에서 진행 상태를 확인해 주세요."
       : getContactDescription(match?.contact_type ?? "request_only");
@@ -252,10 +253,11 @@ function MatchDetailBody({
     const now = Date.now();
     setClock(now);
     setError("");
-    if (match.status !== "open" || match.remaining_slots <= 0 || Date.parse(match.start_at) <= now) {
+    if (match.on_hold || match.status !== "open" || match.remaining_slots <= 0 || Date.parse(match.start_at) <= now) {
       setError("모집이 끝난 경기예요. 다른 경기를 확인해 주세요.");
       return;
     }
+    if (profileCompletionEnabled) countDiscovery("start");
     if (profileCompletionEnabled && !isProfileComplete(resolvedProfile)) {
       setProfileSheetOpen(true);
       return;
@@ -267,7 +269,7 @@ function MatchDetailBody({
     if (!match || !reviewOpen || joinLock.current || activeRequest || !resolvedProfile) return;
     const now = Date.now();
     setClock(now);
-    if (match.status !== "open" || match.remaining_slots <= 0 || Date.parse(match.start_at) <= now) {
+    if (match.on_hold || match.status !== "open" || match.remaining_slots <= 0 || Date.parse(match.start_at) <= now) {
       setReviewOpen(false);
       setError("모집이 끝난 경기예요. 다른 경기를 확인해 주세요.");
       return;
@@ -292,6 +294,7 @@ function MatchDetailBody({
             requested_count: 1,
             message: "",
             status: "pending",
+            single_step: true,
             created_at: createdAt,
           },
           ...currentState.participationRequests,
@@ -321,8 +324,8 @@ function MatchDetailBody({
   const startTime = Date.parse(match.start_at);
   const unsupported = match.listing_type !== "mercenary" || match.mode !== "solo";
   const hasStarted = startTime <= clock;
-  const isClosed = unsupported || match.status !== "open" || match.remaining_slots <= 0 || hasStarted;
-  const spotLabel = isClosed ? "마감" : `${match.remaining_slots}자리 남음`;
+  const isClosed = unsupported || match.on_hold || match.status !== "open" || match.remaining_slots <= 0 || hasStarted;
+  const spotLabel = match.on_hold ? "운영 확인 중" : isClosed ? "마감" : `${match.remaining_slots}자리 남음`;
   const successDateLabel = matchDay.format(startTime);
   const direct = !searchParams.region && !searchParams.sort && !searchParams.sport;
   const schedule = formatTimeRange(match.start_at, match.duration_minutes);
@@ -330,7 +333,7 @@ function MatchDetailBody({
   const requestLabel = activeRequest?.status === "confirmed"
     ? "참가 확정"
     : activeRequest?.status === "accepted"
-      ? "연락처 공유 · 확정 대기"
+      ? "검토 중 · 확정 대기"
       : activeRequest ? "모집자 확인 대기" : null;
   const actionCount = contactActions.length + 1;
   const compactActionButtons = actionCount === 3;
@@ -344,7 +347,9 @@ function MatchDetailBody({
       {(direct || !profileCompletionEnabled || isClosed) && (
         <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-[#556277]">
           <p className="min-w-0 leading-5">
-            {unsupported ? "현재는 개인 용병 모집만 지원해요." :
+            {match.on_hold ? "운영 확인 중이에요. 재개 안내 전에는 방문하지 마세요." :
+              match.status === "cancelled" ? "경기가 취소됐어요. 방문하지 마세요." :
+              unsupported ? "현재는 개인 용병 모집만 지원해요." :
               hasStarted ? "이미 시작된 경기예요." :
                 isClosed ? "이 경기는 모집이 끝났어요." :
                   !profileCompletionEnabled ? "미리보기용 예시 경기입니다." : "수원 · 개인 용병 모집"}
@@ -423,7 +428,7 @@ function MatchDetailBody({
             <VenueTerms match={match} />
             {!isClosed && (
               <div className="border-t border-[#e4e8f0] pt-2 empty:hidden [&_button]:text-[#244ff1]">
-                <ShareMatch matchId={match.id} title={match.title} />
+                {!match.on_hold && <ShareMatch matchId={match.id} title={match.title} />}
               </div>
             )}
           </section>
@@ -547,7 +552,7 @@ function MatchDetailBody({
                 참여 요청을 전송했어요
               </SheetTitle>
               <SheetDescription className="mt-2 text-sm leading-6 text-[#556277]">
-                모집자가 요청을 수락하면 연락처를 확인할 수 있어요. 연락한 뒤 내 활동에서 자리 확정을 확인하세요.
+                총무가 수락하면 참가가 확정되고 연락처를 볼 수 있어요. 내 활동에서 결과를 확인하세요.
               </SheetDescription>
             </div>
 
@@ -669,6 +674,7 @@ export function MatchDetailScreen({
         onSubmitParticipation={async () => {
           const request = unwrapAction(await submitParticipationAction({
             matchId,
+            termsVersion: stateSnapshot.matches.find((row) => row.id === matchId)?.terms_version,
             requestedCount: 1,
             message: "",
           }));

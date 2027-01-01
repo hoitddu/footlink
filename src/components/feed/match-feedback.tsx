@@ -6,6 +6,7 @@ import { trackBeta } from "@/lib/beta-events";
 
 const applicantReasons = [
   ["time", "시간"], ["distance", "거리"], ["fee", "참가비"], ["level", "실력 차이"], ["trust", "신뢰"],
+  ["longer", "다음 주 이후 경기"], ["group", "동반 신청"],
 ] as const;
 const hostReasons = [["delay", "늦은 응답"], ["absence", "무단 불참"]] as const;
 

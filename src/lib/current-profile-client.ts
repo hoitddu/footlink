@@ -1,5 +1,6 @@
 "use client";
 
+import { accountReturn } from "@/lib/account-return";
 import type { Profile } from "@/lib/types";
 import { getBrowserCurrentProfile } from "@/lib/supabase/browser";
 
@@ -82,8 +83,12 @@ export function subscribeCurrentProfile(listener: (profile: Profile | null) => v
 // Discard the router and in-memory activity snapshots on every identity change.
 // Other tabs receive only a reload signal, never an account identifier or token.
 const ACCOUNT_CHANGE = "footlink:account-change";
+// Separate BroadcastChannel instances in the same tab receive each other's messages.
+// Keep its own listener from racing the return to the original match after OTP.
+let navigatingAfterAuth = false;
 
-export function reloadAccount() {
+export function reloadAccount(returnTo?: string) {
+  navigatingAfterAuth = true;
   clearCurrentProfileCache();
   try {
     if (typeof BroadcastChannel === "function") {
@@ -96,7 +101,7 @@ export function reloadAccount() {
   } catch {
     // Cookie-only browsers can still refresh this tab.
   }
-  window.location.replace("/account");
+  window.location.replace(accountReturn(returnTo));
 }
 
 export function watchAccountChanges() {
@@ -110,7 +115,7 @@ export function watchAccountChanges() {
   if (typeof BroadcastChannel === "function") {
     try {
       channel = new BroadcastChannel(ACCOUNT_CHANGE);
-      channel.onmessage = () => window.location.reload();
+      channel.onmessage = () => { if (!navigatingAfterAuth) window.location.reload(); };
     } catch {
       // Browser privacy settings may disable cross-tab messaging.
     }

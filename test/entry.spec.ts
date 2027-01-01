@@ -7,7 +7,7 @@ test.use({ timezoneId: "Asia/Seoul", viewport: { width: 390, height: 844 } });
 async function enterDemo(page: Page) {
   await page.goto(origin);
   await page.getByRole("link", { name: "전체 경기 보기", exact: true }).click();
-  await expect(page.getByText("미리보기용 예시 경기입니다.")).toBeVisible();
+  await expect(page.getByText("미리보기용 예시 경기입니다.").filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("group", { name: "경기 날짜" }).getByRole("button")).toHaveCount(8);
 }
 
@@ -25,12 +25,12 @@ test("entry needs neither storage nor location and all seven dates fit", async (
   const dates = page.getByRole("group", { name: "경기 날짜" }).getByRole("button");
   await expect(dates.last()).toBeInViewport({ ratio: 1 });
   await dates.last().click();
-  await expect(page.getByText("이 조건에 맞는 경기가 없어요")).toBeVisible();
+  await expect(page.getByText("이 조건에 맞는 경기가 없어요").filter({ visible: true })).toBeVisible();
   await page.getByRole("button", { name: "전체 경기 보기" }).click();
   await expect(page.getByRole("article").first()).toBeVisible();
   await page.getByRole("combobox", { name: "경기 정렬" }).selectOption("distance");
   await page.getByRole("button", { name: "내 위치 사용" }).click();
-  await expect(page.getByText(/위치를 확인하지 못해/)).toBeVisible();
+  await expect(page.getByText(/위치를 확인하지 못해/).filter({ visible: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -60,7 +60,7 @@ test("sport selection persists on reload and GPS is not included in links", asyn
   await review.getByRole("button", { name: "취소" }).click();
   await page.getByRole("button", { name: "참여 요청", exact: true }).click();
   await review.getByRole("button", { name: "참여 요청 보내기" }).click();
-  await expect(page.getByText("참여 요청을 전송했어요")).toBeVisible();
+  await expect(page.getByText("참여 요청을 전송했어요").filter({ visible: true })).toBeVisible();
 });
 
 test("organizer can enter a Suwon venue and see the demo listing", async ({ page }) => {
@@ -107,7 +107,7 @@ test("manual sharing only includes a clean match URL", async ({ page }) => {
   expect(link).toBe(origin + new URL(page.url()).pathname);
 });
 
-test("organizer reviews contact release, then separately confirms a place", async ({ page }) => {
+test("organizer sees the contact notice and confirms once", async ({ page }) => {
   await enterDemo(page);
   await page.getByRole("link", { name: "프로필" }).click();
   await page.getByRole("button", { name: /준서팀장/ }).click();
@@ -115,14 +115,13 @@ test("organizer reviews contact release, then separately confirms a place", asyn
   await page.getByRole("link", { name: "내 활동" }).click();
   await page.getByRole("button", { name: /내 모집/ }).click();
   const card = page.getByRole("article").filter({ hasText: "인계 풋살존" });
-  const share = card.getByRole("button", { name: "연락 공유" });
+  const confirm = card.getByRole("button", { name: "참가 확정" });
   const dialog = page.getByRole("dialog");
-  await share.click();
+  await confirm.click();
   await dialog.getByRole("button", { name: "돌아가기" }).click();
-  await share.click();
-  await dialog.getByRole("button", { name: "연락처 공유하기" }).click();
   await expect(card.getByText("2자리", { exact: true })).toBeVisible();
-  await card.getByRole("button", { name: "자리 확정" }).click();
+  await confirm.click();
+  await expect(dialog.getByText(/이미 복사한 연락처/)).toBeVisible();
   await dialog.getByRole("button", { name: "참가 확정하기" }).click();
   await expect(card.getByText("1자리", { exact: true })).toBeVisible();
 });

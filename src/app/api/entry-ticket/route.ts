@@ -1,3 +1,4 @@
+import { getInviteWindowAction } from "@/app/actions/account";
 import { NextResponse } from "next/server";
 
 import { isDemoDataSource } from "@/lib/app-config";
@@ -11,7 +12,12 @@ const headers = { "Cache-Control": "private, no-store", Vary: "Cookie" };
 export async function GET() {
   if (isDemoDataSource()) return new NextResponse(null, { status: 404, headers });
   try {
-    const { matches, signedIn } = await getVisibleFeed({ regionSlug: "suwon" });
+    let page = await getVisibleFeed({ regionSlug: "suwon" });
+    // Already sorted by kickoff. Continue only when the entire first group is blocked.
+    while (!page.matches.length && page.nextCursor) {
+      page = await getVisibleFeed({ regionSlug: "suwon" },page.nextCursor);
+    }
+    const {matches,signedIn} = page;
     let access: EntryTicket["access"] = "guest";
     if (signedIn) {
       const client = await createServerSupabaseClient();
@@ -20,8 +26,10 @@ export async function GET() {
       const status = parseBetaStatus(data);
       access = status.suspended ? "suspended" : status.enrolled ? "member" : "guest";
     }
+    // A failed availability lookup must never be interpreted as permission to join.
+    const invitesOpen = access === "guest" ? await getInviteWindowAction().catch(() => undefined) : undefined;
     const asOf = Date.now();
-    const ticket: EntryTicket = { access, match: nextTicket(matches, asOf), asOf };
+    const ticket: EntryTicket = { access, invitesOpen, match: nextTicket(matches, asOf), asOf };
     return NextResponse.json(ticket, { headers });
   } catch {
     // Do not cache a failed request as an empty schedule or forward API errors.

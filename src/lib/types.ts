@@ -61,7 +61,10 @@ export interface Match {
   listing_type: ListingType;
   sport_type?: SportType;
   futsal_format?: FutsalFormatOption | null;
+  on_hold?: boolean;
   venue_confirmed?: boolean;
+  venue_verified?: boolean;
+  terms_version?: number;
   setting?: "indoor" | "outdoor";
   cancel_policy?: string;
   settlement?: "onsite" | "advance";
@@ -93,6 +96,7 @@ export interface ParticipationRequest {
   match_id: string;
   requester_profile_id: string;
   host_profile_id: string;
+  single_step?: boolean;
   shared_at?: string | null;
   cancellation_requested_at?: string | null;
   entry_channel: ContactType;
@@ -155,6 +159,7 @@ export interface FeedContext {
 }
 
 export interface FeedDataSource {
+  nextCursor?: string;
   matches: Match[];
   profiles: Profile[];
   participationRequests: ParticipationRequest[];
@@ -200,6 +205,7 @@ export type CreateMatchInput = Omit<
 };
 
 export interface SubmitParticipationInput {
+  termsVersion?: number;
   matchId: string;
   requestedCount: number;
   message: string;
@@ -220,7 +226,7 @@ export interface UpdateProfileInput {
 export interface DemoAppActions {
   switchProfile: (profileId: string) => void;
   updateCurrentProfile: (updates: Partial<UpdateProfileInput>) => void;
-  createMatch: (input: CreateMatchInput) => Match;
+  createMatch: (input: CreateMatchInput, edit?: { id: string; version: number }) => Match;
   cancelMatch: (matchId: string) => Match;
   requestCancellation: (requestId: string) => ParticipationRequest;
   cancelEntireMatch: (matchId: string) => Match;

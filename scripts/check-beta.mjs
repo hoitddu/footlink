@@ -14,12 +14,17 @@ try {
   await page.goto(url.href, { waitUntil: "domcontentloaded" });
   await page.locator('[aria-busy="false"]').first().waitFor();
   if (await page.getByRole("button", { name: "다시 불러오기", exact: true }).isVisible()) throw new Error();
-  await page.getByRole("link", { name: /^(경기 찾기|전체 경기 보기)$/ }).click();
+  const browse = page.getByRole("link", { name: /^(경기 찾기|전체 경기 보기)$/ });
+  if (await browse.isVisible()) await browse.click();
+  else if (await page.locator('main[data-invites-open="false"]').isVisible()) {
+    // A closed pilot with no games offers a guided example instead of a dead end.
+    await page.goto(new URL("/home",url).href);
+  } else throw new Error();
   step = "경기 목록";
-  const count = page.getByText(/^모집 중 [0-9]+건$/);
+  const count = page.getByText(/^모집 중 [0-9]+건$/).filter({visible:true});
   await count.or(page.getByRole("heading", { name: /불러오지 못했어요/ })).first().waitFor();
   if (!await count.isVisible() || new URL(page.url()).origin !== url.origin) throw new Error();
-  const demo = await page.getByText("미리보기용 예시 경기입니다.").isVisible();
+  const demo = await page.getByText("미리보기용 예시 경기입니다.").filter({ visible: true }).isVisible();
   if (demo !== (process.argv[3] === "--demo")) {
     step = "데이터 환경 불일치";
     throw new Error();

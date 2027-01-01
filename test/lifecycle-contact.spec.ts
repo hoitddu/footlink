@@ -10,7 +10,7 @@ function fixture() {
   const match = seed.matches[0];
   const request: ParticipationRequest = {
     ...seed.participationRequests[0],
-    status: "accepted",
+    status: "confirmed",
     shared_at: new Date().toISOString(),
     accepted_contact_link: "01099999999", // A stale value must never be used.
     contact_released: true,
@@ -69,12 +69,13 @@ test("blocked, expired, stale identity and cancelled requests never fall back to
   const { client, calls } = clientWithResult({ [request.id]: "01012345678" });
   for (const changed of [
     { status: "withdrawn" as const }, { contact_released: false },
-    { shared_at: new Date(Date.now() - 3_600_000).toISOString() },
+    { status: "accepted" as const }, { status: "pending" as const },
   ]) {
     expect(await getReleasedHref(client, viewer, { ...request, ...changed }, match, "call", signal)).toBeNull();
   }
   expect(await getReleasedHref(client, match.creator_profile_id, request, match, "call", signal)).toBeNull();
   expect(await getReleasedHref(client, viewer, request, { ...match, status: "cancelled" }, "call", signal)).toBeNull();
+  expect(await getReleasedHref(client, viewer, request, { ...match, on_hold: true }, "call", signal)).toBeNull();
   expect(calls).toEqual([]);
   const rows = projectLifecycle({ ...createDemoSeed(), matches: [match], participationRequests: [request] },
     Date.parse(match.start_at)).participationRequests;

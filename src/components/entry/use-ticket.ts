@@ -47,11 +47,13 @@ export function useTicket() {
     refresh();
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("pageshow", restore);
+    window.addEventListener("online", resume);
     return () => {
       request?.abort();
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("pageshow", restore);
+      window.removeEventListener("online", resume);
     };
   }, [attempt]);
   return { state, retry: () => setAttempt(value => value + 1) };

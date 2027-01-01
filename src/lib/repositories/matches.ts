@@ -3,6 +3,7 @@ import { cache } from "react";
 
 import { REGION_OPTIONS } from "@/lib/constants";
 import { assertDatabaseId } from "@/lib/listing-validation";
+import { FEED_PAGE_SIZE, parseFeedCursor } from "@/lib/feed-page";
 import { getFeedMatches } from "@/lib/feed";
 import { KST_DAY_MS, kstStartOfDay } from "@/lib/kst";
 import { scheduleMatchLifecycleMaintenance } from "@/lib/repositories/lifecycle";
@@ -24,40 +25,24 @@ import type { FeedContext, FeedDataSource } from "@/lib/types";
 // Deduplicate within a render only. Cross-request stale responses can hide an outage or a held game.
 const FEED_TIMEOUT_MS = 5_000;
 
+const feedFields = MATCH_FEED_SELECT.split(", ");
 const getCachedFeedRows = cache(
-  async (regionSlug: string, todayKst: number) => {
-    const supabase = createPublicServerSupabaseClient();
-    const endExclusive = new Date(todayKst + 7 * KST_DAY_MS);
-
-    // Keyset pagination keeps simultaneous kickoff times and changing rows
-    // from shifting offset pages. The client ranks the complete seven-day pool.
-    const pageSize = 120;
-    const rows: FeedMatchRow[] = [];
-    const cutoff = new Date().toISOString();
-    const signal = AbortSignal.timeout(FEED_TIMEOUT_MS);
-    let cursor: string | undefined;
-    while (true) {
-      const query = supabase
-        .from("matches")
-        .select(MATCH_FEED_SELECT)
-        .eq("status", "open")
-        .eq("listing_type", "mercenary")
-        .eq("region_slug", regionSlug)
-        .gt("remaining_slots", 0)
-        .gt("start_at", cutoff)
-        .lt("start_at", endExclusive.toISOString())
-        .order("id", { ascending: true })
-        .limit(pageSize);
-      if (cursor) query.gt("id", cursor);
-      const { data, error } = await query.abortSignal(signal).returns<FeedMatchRow[]>();
-      if (error) throw error;
-      if (!data) throw new Error("FEED_PAGE_UNAVAILABLE");
-      rows.push(...data);
-      if (data.length < pageSize) return rows;
-      const last = data[data.length - 1].id;
-      if (!last || (cursor && last <= cursor)) throw new Error("FEED_CURSOR_INVALID");
-      cursor = last;
-    }
+  async (regionSlug: string, todayKst: number, cursor?: string) => {
+    const after = cursor ? parseFeedCursor(cursor) : null;
+    if (cursor && !after) throw new Error("FEED_CURSOR_INVALID");
+    const end = new Date(todayKst + 7 * KST_DAY_MS);
+    const query = createPublicServerSupabaseClient().from("matches").select(MATCH_FEED_SELECT)
+      .eq("status", "open").eq("on_hold",false).eq("listing_type", "mercenary").eq("region_slug",regionSlug)
+      .gt("remaining_slots",0).gt("start_at",new Date().toISOString()).lt("start_at",end.toISOString())
+      .order("start_at").order("id").limit(FEED_PAGE_SIZE + 1);
+    if (after) query.or(`start_at.gt.${after.start},and(start_at.eq.${after.start},id.gt.${after.id})`);
+    const {data,error} = await query.abortSignal(AbortSignal.timeout(FEED_TIMEOUT_MS)).returns<FeedMatchRow[]>();
+    if (error || !Array.isArray(data)) throw error ?? new Error("FEED_PAGE_UNAVAILABLE");
+    const rows = data.slice(0,FEED_PAGE_SIZE);
+    const last = rows.at(-1);
+    const next = data.length > rows.length && last ? last.start_at+"|"+last.id : undefined;
+    if (next && (!parseFeedCursor(next) || next===cursor)) throw new Error("FEED_CURSOR_INVALID");
+    return {rows,next};
   },
 );
 
@@ -96,10 +81,10 @@ const getCachedPublicProfiles = cache(
   },
 );
 
-export async function getVisibleFeed(context: Pick<FeedContext, "regionSlug">) {
+export async function getVisibleFeed(context: Pick<FeedContext, "regionSlug">, cursor?: string) {
   // The seven-day window changes at Korean midnight.
   const [data, user] = await Promise.all([
-    getCachedFeedRows(context.regionSlug ?? "suwon", kstStartOfDay(Date.now())),
+    getCachedFeedRows(context.regionSlug ?? "suwon", kstStartOfDay(Date.now()), cursor),
     getServerAuthUser(),
   ]);
   const blocked = new Set<string>();
@@ -110,15 +95,19 @@ export async function getVisibleFeed(context: Pick<FeedContext, "regionSlug">) {
   }
 
   return {
-    matches: (data ?? []).filter((m) => !blocked.has(m.creator_profile_id)).map(mapMatchRow),
+    matches: data.rows.filter(m => !m.on_hold && !blocked.has(m.creator_profile_id)).map(row => {
+      // Project again at the JSON boundary even if a test double returns extra fields.
+      return mapMatchRow(Object.fromEntries(feedFields.map(key=>[key,row[key as keyof FeedMatchRow]])) as FeedMatchRow);
+    }),
+    nextCursor:data.next,
     signedIn: Boolean(user),
   };
 }
 
 export async function getFeedDataSource(context: FeedContext): Promise<FeedDataSource> {
-  const { matches } = await getVisibleFeed(context);
+  const { matches, nextCursor } = await getVisibleFeed(context);
   return {
-    matches, participationRequests: [], profiles: [], regions: REGION_OPTIONS,
+    matches, nextCursor, participationRequests: [], profiles: [], regions: REGION_OPTIONS,
   };
 }
 
@@ -128,6 +117,11 @@ export async function listMatchesForFeed(
   referenceNow?: number,
 ) {
   const source = await getFeedDataSource(context);
+  while (source.nextCursor) {
+    const page=await getVisibleFeed(context,source.nextCursor);
+    source.matches.push(...page.matches);
+    source.nextCursor=page.nextCursor;
+  }
   return getFeedMatches(source, context, preset, referenceNow);
 }
 

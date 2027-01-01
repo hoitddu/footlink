@@ -66,6 +66,8 @@ export function betaMetrics(stats: BetaStats) {
       rate("확인된 인원 중 실참석", "attended", "known", 85),
       rate("출석 결과 확인", "known", "due", 90),
       rate("7일 내 모집자 재등록", "reposted", "eligible_hosts", 60),
+      rate("14일 내 모집자 재등록", "reposted14", "eligible_hosts14", 60),
+      rate("모든 자리를 채운 경기", "filled14", "scheduled14", 50),
     ],
     concentration: rate("최다 모집자 경기 비중", "largest_host", "active_games", 40, true),
   };

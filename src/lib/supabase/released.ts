@@ -6,7 +6,7 @@ import type { Match, ParticipationRequest } from "@/lib/types";
 // Never infer contact details from a match or profile. Authorization and expiry
 // are re-evaluated by the database for every release.
 export async function withReleasedContacts(client: SupabaseClient, rows: ParticipationRequest[]) {
-  const ids = rows.filter((row) => row.status === "accepted" || row.status === "confirmed").map((row) => row.id);
+  const ids = rows.filter((row) => row.status === "confirmed").map((row) => row.id);
   const released = new Set<string>();
   for (let i = 0; i < ids.length; i += 100) {
     const { data, error } = await client.rpc("beta_contact_status", { p_ids: ids.slice(i, i + 100) });
@@ -15,7 +15,7 @@ export async function withReleasedContacts(client: SupabaseClient, rows: Partici
       if (allowed === true) released.add(id);
     }
   }
-  return rows.map((row) => ({ ...row, accepted_contact_link: null, contact_released: released.has(row.id) }));
+  return rows.map((row) => ({ ...row, accepted_contact_link: null, contact_released: row.status === "confirmed" && released.has(row.id) }));
 }
 
 // This is the only live path that obtains the actual destination. A blocked,

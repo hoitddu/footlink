@@ -50,8 +50,7 @@ test("withdrawing clears the host prompt and private dismissal keeps the host's 
 
 test("manual closure notifies the waitlist, preserving another player's confirmation", () => {
   const { game, host, player, pending, id, apply } = setup();
-  const accepted = acceptParticipation(switchProfile(pending, host), id);
-  const confirmed = confirmParticipation(accepted.state, id);
+  const confirmed = confirmParticipation(switchProfile(pending, host), id);
   const other = pending.profiles.find((profile) => ![host, player].includes(profile.id))!.id;
   const waitlisted = apply(switchProfile(confirmed.state, other));
   const closed = cancelMatch(switchProfile(waitlisted.state, host), game.id).state;
@@ -68,6 +67,7 @@ test("manual closure notifies the waitlist, preserving another player's confirma
 
 test("expiration cannot recreate a dismissed notification on lifecycle sweeps", () => {
   const { game, host, player, pending, id } = setup();
+  pending.participationRequests[0].single_step = false;
   const { state, request } = acceptParticipation(switchProfile(pending, host), id);
   const shared = Date.parse(request.shared_at!);
   const reminded = sweepDemoLifecycle(state, shared + 1_800_000);
@@ -84,8 +84,7 @@ test("expiration cannot recreate a dismissed notification on lifecycle sweeps", 
 
 test("an unresolved cancellation remains visible at kickoff without contact access or late approval", () => {
   const { game, host, player, pending, id } = setup();
-  const accepted = acceptParticipation(switchProfile(pending, host), id);
-  const confirmed = confirmParticipation(accepted.state, id);
+  const confirmed = confirmParticipation(switchProfile(pending, host), id);
   const start = Date.parse(game.start_at);
   const applicant = switchProfile(confirmed.state, player);
   expect(participationHistory(applicant, start)).toEqual([]);

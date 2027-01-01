@@ -8,7 +8,7 @@ const { setTimeout: delay } = require("node:timers/promises");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const clients = [];
-const local = { host: "127.0.0.1", port: 54375, database: "beta_lab", user: "postgres" };
+const local = { host: "127.0.0.1", port: 15475, database: "beta_lab", user: "postgres" };
 const contact = "01000000001";
 
 async function connect(role, userId) {
@@ -51,7 +51,8 @@ function profile(db, uid, name, age = 27) {
 
 async function member(root, name) {
   const uid = randomUUID();
-  await root.query("insert into footlink_private.members(user_id, consent_version) values ($1,'2027-01-01')", [uid]);
+  await root.query("insert into auth.users(id,email,email_confirmed_at,is_anonymous) values($1,$2,now(),false)", [uid, uid+"@example.invalid"]);
+  await root.query("insert into footlink_private.members(user_id, consent_version) values ($1,'2027-01-01.v2')", [uid]);
   const db = await connect("authenticated", uid);
   const id = await profile(db, uid, name);
   return { uid, id, db };
@@ -61,7 +62,7 @@ function publish(db, listing) {
   return value(db, "select public.beta_publish($1::jsonb)", [listing]);
 }
 function apply(db, id, message = "참가 희망") {
-  return value(db, "select public.submit_match_request($1,1,$2)", [id, message]);
+  return value(db, "select public.apply_to_match($1,1,1,$2)", [id, message]);
 }
 function accept(db, id) {
   return value(db, "select public.accept_match_request($1)", [id]);
@@ -131,16 +132,20 @@ async function privacy(root, anon, host, other, applicant, outsider, match) {
   assert.deepEqual(await profiles(outsider.db, [applicant.id]), []);
   assert.equal((await outsider.db.query("select id,message from public.match_requests where id=$1", [id])).rowCount, 0);
   await blocked(accept(outsider.db, id), "HOST_FORBIDDEN");
+  await denied(applicant.db.query("select public.submit_match_request($1)", [match]));
+  await blocked(accept(host.db, id), "USE_SINGLE_CONFIRMATION");
+  // Simulate one application already in progress before the upgrade.
+  await root.query("update public.match_requests set single_step=false where id=$1", [id]);
   await blocked(confirm(host.db, id), "REQUEST_NOT_ACCEPTED");
   await accept(host.db, id);
   await checkListing(anon, match, "open", 1);
-  assert.deepEqual(await contactStatus(applicant.db, [id]), { [id]: true });
+  assert.deepEqual(await contactStatus(applicant.db, [id]), {});
   assert.deepEqual(await contactStatus(host.db, [id]), {});
   assert.deepEqual(await contactStatus(outsider.db, [id]), {});
   const reads = () => value(root, "select count(*)::int from footlink_private.audit where action='contact_read' and subject=$1", [id]);
   assert.equal(await reads(), 0);
-  assert.deepEqual(await released(applicant.db, [id]), { [id]: contact });
-  assert.equal(await reads(), 1);
+  assert.deepEqual(await released(applicant.db, [id]), {});
+  assert.equal(await reads(), 0);
   assert.deepEqual(await released(outsider.db, [id]), {});
   assert.deepEqual(await released(host.db, [id]), {});
   await blocked(value(host.db, "select public.cancel_host_match($1)", [match]), "MATCH_DELETE_HAS_ACCEPTED_REQUESTS");
@@ -164,7 +169,12 @@ async function privacy(root, anon, host, other, applicant, outsider, match) {
   await confirm(host.db, id);
   await checkListing(root, match, "matched", 0);
   assert.equal(await apply(applicant.db, match), id);
+  assert.deepEqual(await contactStatus(applicant.db, [id]), { [id]: true });
   assert.deepEqual(await released(applicant.db, [id]), { [id]: contact });
+  assert.equal(await reads(), 1);
+  await root.query("insert into footlink_private.blocks(actor,target) values($1,$2)", [applicant.id,host.id]);
+  assert.deepEqual(await released(applicant.db, [id]), {});
+  await root.query("delete from footlink_private.blocks where actor=$1",[applicant.id]);
   await blocked(value(host.db, "select public.cancel_match_request_confirmation($1)", [id]), "CANCELLATION_NOT_REQUESTED");
   await blocked(value(outsider.db, "select public.request_match_cancellation($1)", [id]), "REQUESTER_FORBIDDEN");
   await value(applicant.db, "select public.request_match_cancellation($1)", [id]);
@@ -186,10 +196,9 @@ async function privacy(root, anon, host, other, applicant, outsider, match) {
 async function race(root, host, other, a, b, round) {
   const id = await seedListing(root, host.id, "동시확정 " + round);
   const ids = await Promise.all([apply(a.db, id), apply(b.db, id)]);
-  await Promise.all([accept(host.db, ids[0]), accept(other, ids[1])]);
   await checkListing(root, id, "open", 1);
-  assert.deepEqual(await released(a.db, ids), { [ids[0]]: contact });
-  assert.deepEqual(await released(b.db, ids), { [ids[1]]: contact });
+  assert.deepEqual(await released(a.db, ids), {});
+  assert.deepEqual(await released(b.db, ids), {});
   await root.query("begin");
   await root.query("select id from public.matches where id=$1 for update", [id]);
   const results = Promise.allSettled([confirm(host.db, ids[0]), confirm(other, ids[1])]);
@@ -254,6 +263,7 @@ async function expiry(root, anon, host, a, b) {
   await blocked(apply(a.db, match), "MATCH_NOT_OPEN");
   await root.query("update public.matches set venue_confirmed=true where id=$1", [match]);
   const expired = await apply(a.db, match);
+  await root.query("update public.match_requests set single_step=false where id=$1", [expired]);
   await accept(host.db, expired);
   await root.query("update public.match_requests set shared_at=now()-interval '60 minutes' where id=$1", [expired]);
   assert.deepEqual(await contactStatus(a.db, [expired]), {});
@@ -265,7 +275,6 @@ async function expiry(root, anon, host, a, b) {
 
   const confirmed = await apply(a.db, match);
   assert.notEqual(confirmed, expired);
-  await accept(host.db, confirmed);
   await confirm(host.db, confirmed);
   const pending = await apply(b.db, match);
   await root.query("update public.matches set start_at=now()-interval '1 minute' where id=$1", [match]);
@@ -277,13 +286,12 @@ async function expiry(root, anon, host, a, b) {
   const history = await root.query("select status,accepted_contact_link from public.match_requests where id=any($1) order by status", [[pending,confirmed]]);
   assert.deepEqual(history.rows, [{ status: "confirmed", accepted_contact_link: null }, { status: "expired", accepted_contact_link: null }]);
   assert.equal(await value(host.db, "select public.close_expired_matches()"), 0);
-  console.log("PASS 60-minute share expiry, reapply, kickoff revocation, sweep replay");
+  console.log("PASS legacy 60-minute expiry, reapply, kickoff revocation, sweep replay");
 }
 
 async function finish(root, host, a, b) {
   const match = await seedListing(root, host.id, "마감검증", 2);
   const confirmed = await apply(a.db, match);
-  await accept(host.db, confirmed);
   await confirm(host.db, confirmed);
   const pending = await apply(b.db, match);
   await value(host.db, "select public.cancel_host_match($1)", [match]);
@@ -297,7 +305,6 @@ async function finish(root, host, a, b) {
 
   const other = await seedListing(root, host.id, "경기취소", 2);
   const ids = [await apply(a.db, other), await apply(b.db, other)];
-  for (const id of ids) await accept(host.db, id);
   await confirm(host.db, ids[0]);
   await blocked(value(b.db, "select public.cancel_entire_match($1)", [other]), "MATCH_FORBIDDEN");
   await value(host.db, "select public.cancel_entire_match($1)", [other]);
@@ -309,10 +316,43 @@ async function finish(root, host, a, b) {
   console.log("PASS manual close stays closed, entire cancellation clears accepted and confirmed contacts");
 }
 
+async function singleStepProtection(root, anon, host) {
+  const match = await seedListing(root, host.id, "당일 한 자리");
+  await root.query("update public.matches set start_at=now()+interval '45 minutes',terms_version=2 where id=$1", [match]);
+  const players = await Promise.all(Array.from({ length: 8 }, (_,i) => member(root, "당일선수"+i)));
+  await blocked(apply(players[0].db, match), "TERMS_CHANGED");
+  const ids = await Promise.all(players.map(p => value(p.db, "select public.apply_to_match($1,2)", [match])));
+  const readable = async () => (await Promise.all(players.map(p => released(p.db, ids))))
+    .filter(row => Object.keys(row).length).length;
+  assert.equal(await readable(), 0);
+  await blocked(confirm(players[0].db, ids[0]), "HOST_FORBIDDEN");
+  await confirm(host.db, ids[0]);
+  await blocked(confirm(host.db, ids[0]), "MATCH_NOT_OPEN");
+  assert.equal(await readable(), 1);
+  await checkListing(root, match, "matched", 0);
+  assert.equal(await value(root, "select count(*)::int from public.match_requests where match_id=$1 and status='expired'", [match]), 7);
+  const ticket = await value(players[0].db, "select public.beta_case('safety',$1,$2,'현장 안전 확인')", [match,host.id]);
+  assert.equal(await readable(), 0);
+  assert.equal((await anon.query("select id from public.matches where id=$1",[match])).rowCount, 0);
+  assert.equal(await value(players[0].db,"select on_hold from public.matches where id=$1",[match]), true);
+  await blocked(value(players[1].db, "select public.apply_to_match($1,2)", [match]), "MATCH_ON_HOLD");
+  const operator = randomUUID();
+  await root.query("insert into footlink_private.operators(user_id) values($1)",[operator]);
+  const admin = await connect("authenticated", operator);
+  const moderate = action => value(admin, "select public.beta_moderate($1,$2,'운영자 확인')",[ticket,action]);
+  await blocked(moderate("release"),"SAFETY_REVIEW_PENDING");
+  await moderate("resolve");
+  assert.equal(await readable(), 0);
+  await moderate("release");
+  assert.equal(await readable(), 1);
+  assert.equal(await value(root,"select recruiting from footlink_private.control"), false);
+  console.log("PASS stale terms blocked, 1 of 8 confirmed at T-45, 0/1/0/1 contacts before/after/held/released");
+}
+
 async function run() {
   const { PGHOST, PGPORT, PGDATABASE, PGUSER } = process.env;
   if (PGHOST !== local.host || PGPORT !== String(local.port) || PGDATABASE !== local.database || PGUSER !== local.user) {
-    throw new Error("Requires the disposable local beta_lab PostgreSQL fixture on 127.0.0.1:54375");
+    throw new Error("Requires the disposable local beta_lab PostgreSQL fixture on 127.0.0.1:15475");
   }
   const root = await connect("postgres");
   assert.equal(await value(root, "select count(*)::int from public.profiles"), 0, "requires a fresh database");
@@ -346,6 +386,7 @@ async function run() {
   await overlays(anon, a, b, request);
   await expiry(root, anon, host, a, b);
   await finish(root, host, a, b);
+  await singleStepProtection(root, anon, host);
   for (let i = 1; i <= 5; i++) await publish(host.db, { ...listing, title: "등록한도 " + i });
   await blocked(publish(host.db, { ...listing, title: "등록한도 초과" }), "RATE_LIMIT_HOUR");
   assert.equal(await publish(host.db, listing), match);

@@ -10,6 +10,7 @@ export type TicketMatch = Pick<Match, "id" | "title" | "sport_type" | "setting" 
 export type EntryTicket = {
   access: "member" | "guest" | "suspended";
   match: TicketMatch | null;
+  invitesOpen?: boolean;
   asOf: number;
 };
 
@@ -43,7 +44,7 @@ export function kickoffLabel(start: string, now: number) {
   return day + " " + formatTimeOnly(start);
 }
 
-export function matchSummary(match: TicketMatch) {
+export function matchSummary(match: Pick<TicketMatch, "setting" | "sport_type" | "futsal_format" | "skill_level" | "fee">) {
   return [
     match.setting === "indoor" ? "실내" : match.setting === "outdoor" ? "실외" : "",
     match.sport_type !== "soccer" && match.futsal_format?.replace("vs", "대"),

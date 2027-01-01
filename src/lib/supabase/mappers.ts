@@ -47,7 +47,10 @@ export function mapMatchRow(row: MatchRowLike): Match {
     sport_type: row.sport_type ?? "futsal",
     futsal_format: row.futsal_format ?? ((row.sport_type ?? "futsal") === "futsal" ? "5vs5" : null),
     setting: row.setting,
+    on_hold: row.on_hold === true,
     venue_confirmed: row.venue_confirmed,
+    venue_verified: row.venue_verified,
+    terms_version: row.terms_version,
     cancel_policy: row.cancel_policy,
     settlement: row.settlement,
     venue_rules: row.venue_rules,
@@ -80,6 +83,7 @@ export function mapMatchRequestRow(row: MatchRequestRowLike): ParticipationReque
     match_id: row.match_id,
     requester_profile_id: row.requester_profile_id,
     host_profile_id: row.host_profile_id,
+    single_step: row.single_step,
     shared_at: row.shared_at,
     cancellation_requested_at: row.cancellation_requested_at,
     requested_count: row.requested_count ?? 1,
@@ -87,7 +91,7 @@ export function mapMatchRequestRow(row: MatchRequestRowLike): ParticipationReque
     entry_channel: row.entry_channel ?? "request_only",
     status: row.status,
     host_note: row.host_note ?? undefined,
-    accepted_contact_link: row.status === "accepted" || row.status === "confirmed"
+    accepted_contact_link: row.status === "confirmed"
       ? row.accepted_contact_link ?? null
       : null,
     created_at: row.created_at,

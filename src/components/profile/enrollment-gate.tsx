@@ -1,19 +1,24 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { accountReturn } from "@/lib/account-return";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowUpRight, LoaderCircle, TicketCheck } from "lucide-react";
 
-import { enrollAction, getEnrollmentAction, getInviteWindowAction, prepareEnrollmentAction } from "@/app/actions/account";
+import { enrollAction, getEnrollmentAction, getInviteWindowAction, prepareEnrollmentAction, renewConsentAction } from "@/app/actions/account";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { isDemoDataSource } from "@/lib/app-config";
 import { CONSENT_VERSION, type BetaStatus } from "@/lib/current-profile-beta";
 
-type GateState = "checking" | "closed" | "invite" | "enrolled" | "suspended" | "session" | "error";
+type GateState = "checking" | "closed" | "invite" | "renew" | "recovery" | "enrolled" | "suspended" | "session" | "error";
 
 function gateState(status: BetaStatus): GateState {
-  return status.suspended ? "suspended" : status.enrolled ? "enrolled" : "invite";
+  if (status.suspended) return "suspended";
+  if (status.renew) return "renew";
+  if (status.recovery) return "recovery";
+  return status.enrolled ? "enrolled" : "invite";
 }
 
 export function EnrollmentGate({ children }: { children: ReactNode }) {
@@ -22,6 +27,7 @@ export function EnrollmentGate({ children }: { children: ReactNode }) {
 }
 
 function LiveGate({ children }: { children: ReactNode }) {
+  const accountHref = "/account?returnTo=" + encodeURIComponent(accountReturn(usePathname()));
   const [state, setState] = useState<GateState>("checking");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -52,8 +58,19 @@ function LiveGate({ children }: { children: ReactNode }) {
         code: String(form.get("invite") ?? ""),
         adult: form.has("adult"),
         consent: form.has("consent"),
+        sharing: form.has("sharing"),
         version: CONSENT_VERSION,
       };
+      if (state === "renew") {
+        const id = owner.current;
+        if (!id || !await renewConsentAction(id, input)) {
+          setError("갱신을 확인하지 못했어요. 처리 안내 게시 여부와 로그인 상태를 확인하세요.");
+          return;
+        }
+        const status = await getEnrollmentAction();
+        setState(status.ownerId === id ? gateState(status) : "session");
+        return;
+      }
       const id = await prepareEnrollmentAction(owner.current, input);
       if (!id) {
         setState(await getInviteWindowAction() ? "session" : "closed");
@@ -99,14 +116,18 @@ function LiveGate({ children }: { children: ReactNode }) {
         </span>
         {state === "suspended" ? "현재 이용이 제한된 계정이에요" : "수원 초대 베타"}
       </h2>
-      {state === "invite" ? (
+      {state === "invite" || state === "renew" ? (
         <form onSubmit={enroll} className="space-y-4">
-          <p>모집과 신청은 초대받은 만 19세 이상만 가능해요. 이전에 이메일을 연결했다면 먼저 <Link className="font-bold text-[#244ff1] underline underline-offset-2" href="/account">로그인</Link>하세요.</p>
+          {state === "renew" ? (
+            <p>참가 확정과 연락처 제공 방식이 바뀌었어요. 기존 회원은 초대 코드 없이 새 안내를 확인할 수 있어요.</p>
+          ) : <>
+          <p>모집과 신청은 초대받은 만 19세 이상만 가능해요. 이전에 이메일을 연결했다면 먼저 <Link className="font-bold text-[#244ff1] underline underline-offset-2" href={accountHref}>로그인</Link>하세요.</p>
           <label className="block space-y-1.5 font-bold text-[#101828]">
             초대 코드
             <Input name="invite" className="uppercase tracking-wider placeholder:tracking-normal" autoComplete="off" spellCheck={false} autoCapitalize="characters" pattern="[A-Za-z0-9]{16}" required placeholder="영문·숫자 16자리" />
           </label>
-          <p>익명 계정은 이 브라우저에 연결돼요. 이메일 연결 전에 쿠키를 지우면 활동을 복구할 수 없어요.</p>
+          <p>초대 코드는 확인 즉시 한 번 사용돼요. 이메일 인증 전까지 이 브라우저와 쿠키를 유지해 주세요. 인증을 마쳐야 프로필 저장과 모집·신청이 가능해요.</p>
+          </> }
           <div className="space-y-1 rounded-2xl bg-[#f4f6fa] p-3 text-[#101828] sm:p-4">
             <Link className="font-bold text-[#244ff1] underline underline-offset-2" href="/privacy" target="_blank" rel="noopener noreferrer">베타 이용 규칙과 개인정보 처리 안내 보기 <ArrowUpRight className="inline" size={16} aria-hidden /></Link>
             <label className="flex min-h-11 cursor-pointer items-center gap-3 py-1.5 font-medium">
@@ -117,22 +138,32 @@ function LiveGate({ children }: { children: ReactNode }) {
               <input className="size-5 shrink-0 accent-[#244ff1]" name="consent" type="checkbox" required />
               베타 이용 규칙 및 참여에 필요한 개인정보 수집·이용에 동의합니다. (필수)
             </label>
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 py-1.5 font-medium">
+              <input className="size-5 shrink-0 accent-[#244ff1]" name="sharing" type="checkbox" required />
+              신청 정보를 해당 모집자에게, 모집 연락처를 확정 선수에게 경기 조율 목적으로 제공하는 데 동의합니다. (필수)
+            </label>
+            <p className="text-xs leading-5">동의를 거부하면 모집·신청은 제한되며 경기 목록은 볼 수 있어요. 연락처는 경기 시작 전까지만 열려요.</p>
           </div>
           {error && <p role="alert" className="rounded-xl bg-[#fff0e9] p-3 text-[#923415]">{error}</p>}
-          <Button className="w-full whitespace-normal" size="lg" disabled={pending}>{pending ? "확인 중…" : "초대 확인하고 계속하기"}</Button>
+          <Button className="w-full whitespace-normal" size="lg" disabled={pending}>{pending ? "확인 중…" : state === "renew" ? "변경 내용에 동의하기" : "초대 확인하고 계속하기"}</Button>
         </form>
+      ) : state === "recovery" ? (
+        <div className="space-y-3">
+          <p>초대 확인을 마쳤어요. 다른 기기에서도 내 경기를 찾을 수 있도록 이메일을 인증해 주세요. 메일이 늦거나 인증에 실패해도 새 초대 코드 없이 이 브라우저에서 이어갈 수 있어요.</p>
+          <Link href={accountHref} prefetch={false} className="block min-h-12 rounded-xl bg-[#244ff1] p-3 text-center font-bold text-white">이메일 인증하고 돌아오기</Link>
+        </div>
       ) : state === "closed" ? (
         <div className="space-y-3">
           <p>지금은 신규 초대를 받지 않아요. 기존 회원은 연결한 이메일로 로그인해 주세요.</p>
-          <Link href="/account" prefetch={false} className="block font-bold text-[#244ff1] underline underline-offset-2">기존 회원 로그인</Link>
+          <Link href={accountHref} prefetch={false} className="block font-bold text-[#244ff1] underline underline-offset-2">기존 회원 로그인</Link>
           <Link href="/home" prefetch={false} className="block font-bold text-[#244ff1]">전체 경기 보기</Link>
         </div>
       ) : state === "suspended" ? (
-        <Link className="block font-bold text-[#244ff1] underline underline-offset-2" href="/account">계정 관리에서 이의 신청하기</Link>
+        <Link className="block font-bold text-[#244ff1] underline underline-offset-2" href={accountHref}>계정 관리에서 이의 신청하기</Link>
       ) : (
         <div role="alert" className="space-y-4">
           <p>{state === "session" ? "계정이 바뀌었거나 로그인이 유지되지 않아요. 브라우저에서 쿠키를 허용한 뒤 다시 불러오세요." : "초대 상태를 불러오지 못했어요."}</p>
-          <Link className="block font-bold text-[#244ff1] underline underline-offset-2" href="/account">계정 및 로그인 상태 확인</Link>
+          <Link className="block font-bold text-[#244ff1] underline underline-offset-2" href={accountHref}>계정 및 로그인 상태 확인</Link>
           <Button type="button" onClick={() => window.location.reload()}>다시 불러오기</Button>
         </div>
       )}

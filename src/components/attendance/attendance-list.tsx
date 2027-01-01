@@ -37,13 +37,13 @@ function Player({ row, demo, onSave }: {
     setError(false);
     try {
       const saved = demo || await (refundRequired && outcome === row.outcome
-        ? recordRefund(row.request_id, refundResolution(refunded))
-        : recordAttendance(row.request_id, outcome, refunded));
+        ? recordRefund(row.request_id, refundResolution(refunded), row.version)
+        : recordAttendance(row.request_id, outcome, refunded, row.version));
       if (!saved) {
         setError(true);
         return;
       }
-      onSave({ ...row, outcome, refunded, refund_status: refundRequired ? refundResolution(refunded) : null });
+      onSave({ ...row, outcome, refunded, version: row.version + 1, refund_status: refundRequired ? refundResolution(refunded) : null });
       setEditing(false);
     } catch {
       setError(true);
@@ -74,6 +74,9 @@ function Player({ row, demo, onSave }: {
           </div>
         )}
       </div>
+      {row.disputed && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
+        정정 요청이 접수됐어요. 운영자 확인 전까지 집계에서 제외돼요. 실제 참석 여부를 확인해 주세요.
+      </p>}
       {row.refund_status === "unknown" && (
         <p className="rounded-xl bg-[#fff3df] p-3 text-sm leading-6 text-[#743607]">
           {row.prepaid && "사전 정산 경기예요. "}받은 금액과 환불 여부를 확인하고 수정에서 기록해 주세요.
@@ -106,7 +109,7 @@ function Player({ row, demo, onSave }: {
               </div>
             </fieldset>
           )}
-          {error && <p role="alert" className="text-sm text-red-800">기록을 저장하지 못했어요. <a className="underline" href="/attendance">최신 상태 확인</a></p>}
+          {error && <p role="alert" className="text-sm text-red-800">기록이 변경됐거나 저장 결과를 확인할 수 없어요. 이체 내역과 최신 기록을 먼저 확인하세요. <a className="underline" href="/attendance">최신 상태 확인</a></p>}
           <div className="flex gap-2">
             {row.outcome && (
               <Button size="sm" variant="secondary" onClick={() => {
