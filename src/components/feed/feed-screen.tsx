@@ -1,18 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { Bell, ChevronDown, LocateFixed, MapPin, Moon, RefreshCw, X } from "lucide-react";
+import { Bell, ChevronDown, List, LocateFixed, Map as MapIcon, MapPin, Moon, RefreshCw, X } from "lucide-react";
 
 import { Wordmark } from "@/components/app/wordmark";
 import { DateFilterBar } from "@/components/feed/date-filter-bar";
 import { FeedEmpty } from "@/components/feed/feed-empty";
+import { feedQuery } from "@/components/feed/feed-query";
 import { MatchCard } from "@/components/feed/match-card";
 import { MatchFeedback } from "@/components/feed/match-feedback";
 import { trackBeta } from "@/lib/beta-events";
 import { FEED_SPORT_OPTIONS } from "@/lib/constants";
-import { buildContextQuery, parseFeedContext } from "@/lib/context";
+import { parseFeedContext } from "@/lib/context";
 import { useDemoApp } from "@/lib/demo-state/provider";
 import { getFeedMatches } from "@/lib/feed";
 import { kstDateId, KST_DAY_MS } from "@/lib/kst";
@@ -30,10 +32,9 @@ const sortOptions: Record<FeedSort, string> = {
 
 type FeedProps = { initialContext: FeedContext; initialReferenceNow: number };
 
-function publicQuery(context: FeedContext) {
-  // GPS stays in this view. Never copy coordinates to browser history or shared match links.
-  return buildContextQuery({ ...context, lat: undefined, lng: undefined });
-}
+const FeedMap = dynamic(() => import("./feed-map").then(module => module.FeedMap), {
+  loading: () => <p role="status" className="py-6 text-center text-sm text-muted">경기장 위치를 확인하고 있어요.</p>,
+});
 
 function FeedScreenView({
   initialContext, initialReferenceNow, source, demo = false,
@@ -43,6 +44,7 @@ function FeedScreenView({
   // Back/forward may restore the original server props after a filter was applied
   // via replaceState. Use the current URL for filters and keep GPS in memory.
   const params = useSearchParams();
+  const mapView = params?.get("view") === "map";
   const context = useMemo(() => params
     ? parseFeedContext(Object.fromEntries(params))
     : initialContext, [params, initialContext]);
@@ -96,7 +98,7 @@ function FeedScreenView({
   const hasSupply = items.length > 0 || counts.size > 0 || (filtered && getFeedMatches(source, {
     ...context, ...noOptions, sport: "all", evening: false, window: "all", selectedDateFrom: undefined, selectedDateTo: undefined,
   }, "time", now).length > 0);
-  const query = publicQuery(context);
+  const query = feedQuery(context);
   const emptyReason = items.length ? undefined : hasSupply ? "filters" : "no_supply";
   const lastView = useRef("");
   useEffect(() => {
@@ -107,11 +109,15 @@ function FeedScreenView({
   }, [demo, emptyReason, query]);
   const [limit, setLimit] = useState(24);
 
+  function changeView(map: boolean, selected?: string) {
+    window.history.replaceState(null, "", `/home?${feedQuery(context, map, selected)}`);
+  }
+
   function apply(next: Partial<FeedContext>) {
     const updated = { ...context, ...next };
-    if (!demo && (publicQuery(updated) !== query || updated.window !== context.window)) trackBeta("filter");
+    if (!demo && (feedQuery(updated) !== query || updated.window !== context.window)) trackBeta("filter");
     setLimit(24);
-    window.history.replaceState(null, "", `/home?${publicQuery(updated)}`);
+    window.history.replaceState(null, "", `/home?${feedQuery(updated, mapView)}`);
   }
 
   function selectDate(id?: string, clearSport = false) {
@@ -182,7 +188,19 @@ function FeedScreenView({
           <div className={styles.picker}>
             <DateFilterBar counts={counts} referenceNow={now} selected={date} onSelect={selectDate} />
             <div className={styles.controls}>
-              <p role="status" aria-live="polite">모집 중 <b>{items.length}</b>건</p>
+              <div className={styles.summary}>
+                <p role="status" aria-live="polite">모집 중 <b>{items.length}</b>건</p>
+                <div role="group" aria-label="경기 보기 방식" className={styles.viewSwitch}>
+                  <button type="button" aria-label="목록 보기" aria-pressed={!mapView}
+                    onClick={() => { if (mapView) changeView(false); }}>
+                    <List size={16} aria-hidden />목록
+                  </button>
+                  <button type="button" aria-label="지도 보기" aria-pressed={mapView}
+                    onClick={() => { if (!mapView) changeView(true); }}>
+                    <MapIcon size={16} aria-hidden />지도
+                  </button>
+                </div>
+              </div>
               <MobileFilters value={filters} change={apply}
                 count={draft => getFeedMatches(source, { ...context, ...draft }, "time", now).length}/>
               <button type="button" className={styles.evening} aria-pressed={Boolean(context.evening)}
@@ -214,7 +232,10 @@ function FeedScreenView({
           )}
           {outsideWeek && <p className="mb-3 text-sm text-muted">오늘부터 7일 이내의 경기만 볼 수 있어요.</p>}
           <div aria-busy={refreshing} className="space-y-3 aria-busy:opacity-70">
-            {items.length ? items.slice(0,limit).map(match => (
+            {mapView && items.length > 0 ? (
+              <FeedMap items={items} context={context} selected={params?.get("venue")}
+                onSelect={id => changeView(true, id)} hasPosition={hasPosition || context.sort === "distance"} />
+            ) : items.length ? items.slice(0,limit).map(match => (
               <MatchCard key={match.id} match={match} showDate={!date} hasPosition={hasPosition || context.sort === "distance"}
                 detailHref={`/match/${match.id}?${query}`} />
             )) : (
@@ -226,7 +247,7 @@ function FeedScreenView({
               />
             )}
           </div>
-          {items.length > limit && (
+          {!mapView && items.length > limit && (
             <button type="button" className="mt-4 min-h-12 w-full rounded-2xl bg-white font-semibold text-accent"
               onClick={() => setLimit(value => value + 24)}>
               경기 더 보기 · {limit}/{items.length}

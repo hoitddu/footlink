@@ -17,7 +17,8 @@ import {
 import { useRouter } from "next/navigation";
 
 import { createMatchAction } from "@/app/actions/matches";
-import type { PlaceSearchResult } from "@/components/create/kakao-place-picker";
+import type { Venue } from "@/lib/favorite-venues";
+import { FavoriteVenue } from "@/components/maps/favorite-venue";
 import { trackBeta } from "@/lib/beta-events";
 import { FlashBanner } from "@/components/app/flash-banner";
 import { PitchArt } from "@/components/match/pitch-art";
@@ -85,13 +86,11 @@ const ProfileCompletionSheet = dynamic(
   { loading: () => null, ssr: false },
 );
 
-// Kakao Maps SDK adds ~500ms of external script load; defer until the
-// place picker sheet is actually opened so it's off the create-page
-// critical path.
-const KakaoPlacePicker = dynamic(
+// Loading the listing form alone must not consume a map view.
+const NaverPlacePicker = dynamic(
   () =>
-    import("@/components/create/kakao-place-picker").then(
-      (module) => module.KakaoPlacePicker,
+    import("@/components/create/naver-place-picker").then(
+      (module) => module.NaverPlacePicker,
     ),
   { loading: () => null, ssr: false },
 );
@@ -321,10 +320,7 @@ function CreateListingFormBody({
   const [durationPickerMinutes, setDurationPickerMinutes] = useState(0);
   const [futsalFormat, setFutsalFormat] = useState<FutsalFormatOption>("5vs5");
   const [positionTargets, setPositionTargets] = useState<MatchPosition[]>([]);
-  const [placeQuery, setPlaceQuery] = useState("");
-  const [selectedPlace, setSelectedPlace] = useState<PlaceSearchResult | null>(
-    null,
-  );
+  const [selectedPlace, setSelectedPlace] = useState<Venue | null>(null);
   const [isPlacePickerOpen, setIsPlacePickerOpen] = useState(false);
   const [fee, setFee] = useState(10000);
   const [level, setLevel] = useState<SkillLevel>("mid");
@@ -361,7 +357,7 @@ function CreateListingFormBody({
   const start = date && time ? buildKoreaDateTime(date, time) : null;
   const validStart = start && Number.isFinite(Date.parse(start)) ? start : null;
   const slot = selectedPlace && validStart
-    ? JSON.stringify([selectedPlace.name, selectedPlace.address, validStart, durationMinutes])
+    ? JSON.stringify([selectedPlace.name, selectedPlace.address, selectedPlace.lat, selectedPlace.lng, validStart, durationMinutes])
     : "";
   const venueConfirmed = Boolean(slot && confirmedSlot === slot);
   const placeButton = useRef<HTMLButtonElement>(null);
@@ -685,6 +681,9 @@ function CreateListingFormBody({
                 </span>
                 <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0" />
               </button>
+              {selectedPlace && (
+                <FavoriteVenue venue={selectedPlace} profileId={resolvedProfile?.id ?? null} />
+              )}
             </div>
             <fieldset ref={settingPanel}>
               <legend className="mb-2 text-sm font-bold">구장 환경</legend>
@@ -944,12 +943,12 @@ function CreateListingFormBody({
       )}
 
       {isPlacePickerOpen ? (
-        <KakaoPlacePicker
-          initialQuery={placeQuery}
+        <NaverPlacePicker
+          initialVenue={selectedPlace}
+          profileId={resolvedProfile?.id ?? null}
           onOpenChange={setIsPlacePickerOpen}
           onSelectPlace={(place) => {
             setSelectedPlace(place);
-            setPlaceQuery(place.name);
             setError("");
           }}
         />

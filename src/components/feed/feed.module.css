@@ -38,7 +38,15 @@
 .dates button[aria-pressed=true] i {background:#101828}
 .dates button:focus-visible {outline:2px solid white;outline-offset:1px}
 .controls {gap:5px;flex-wrap:wrap;padding:9px 0;line-height:1.2}
-.controls > p {margin-right:auto;font-size:14px;font-weight:760}
+.summary {display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;margin-right:auto;font-size:14px;font-weight:760}
+.viewSwitch {display:flex;align-items:center;border-radius:12px;background:#e6eaf2;padding:0 3px}
+.controls .viewSwitch button {min-height:44px;gap:5px;font-size:14px;font-weight:700;color:#475874;padding-inline:11px}
+.controls .viewSwitch button::before {background:transparent;border:0;border-radius:9px}
+.controls .viewSwitch button[aria-pressed=true] {color:white}
+.controls .viewSwitch button[aria-pressed=true]::before {background:#14203b}
+.viewSwitch button[aria-pressed=true] svg {color:var(--volt)}
+.controls .viewSwitch button:hover:not([aria-pressed=true]) {color:var(--accent)}
+.viewSwitch button:focus-visible {outline-offset:0;border-radius:10px}
 .controls b {color:#234ce8; font-weight:850}
 .evening,.sort,.filterTrigger {min-height:42px;gap:5px;font-size:13px;font-weight:670;color:#36445b;letter-spacing:-.025em}
 .sort label {position:relative;gap:3px;min-height:42px;padding-inline:5px 0;cursor:pointer}
@@ -90,9 +98,14 @@
 .specs span[data-sport="soccer"] {color:#00695a}
 .fee {grid-area:fee;justify-self:end;gap:3px;font-size:16px;line-height:1.35;font-weight:800}
 .fee svg {color:#6b7891;transition:transform .2s}
+@media(max-width:559px) {
+  .summary {width:100%;justify-content:space-between}
+  .sort {margin-left:auto}
+  .controls {padding-bottom:5px}
+}
 @media(max-width:369px) {
   .controls {gap:3px}
-  .controls > p {font-size:13px}
+  .summary {font-size:13px}
   .controls button {font-size:12px; padding-inline:6px;gap:3px}
   .sort label {padding-left:2px}
   .head h1 {font-size:23px}
@@ -111,7 +124,7 @@
   .dates button strong {font-size:22px}
   .dates button span {font-size:14px}
   .controls {padding:12px 0;gap:10px}
-  .controls > p {font-size:17px}
+  .summary {font-size:17px}
   .controls button,.sort {font-size:15px}
   .controls button {padding-inline:13px}
   .game {grid-template-columns:114px minmax(0,1fr) 105px;grid-template-areas:"time venue slot" "time venue fee" "time specs fee";gap:6px 20px;padding:23px 22px}

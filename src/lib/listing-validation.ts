@@ -1,9 +1,9 @@
-import { getMatchPositionOptions, REGION_OPTIONS, SKILL_LEVELS } from "@/lib/constants";
+import { getMatchPositionOptions, SKILL_LEVELS } from "@/lib/constants";
 import { getContactError } from "@/lib/contact";
 import { KST_DAY_MS, kstStartOfDay, normalizeKstDate } from "@/lib/kst";
 import type { CreateMatchInput, SubmitParticipationInput, UpdateProfileInput } from "@/lib/types";
 import { containsContact } from "@/lib/public-text";
-import { haversineDistance } from "@/lib/utils";
+import { isMappableCoordinate } from "@/lib/naver-map-links";
 
 export const MAX_NICKNAME_LENGTH = 30;
 export const MAX_NOTE_LENGTH = 500;
@@ -18,12 +18,9 @@ function validInteger(value: number, min: number, max: number) {
 }
 
 export function isSuwonPlace(place: Pick<CreateMatchInput, "address" | "lat" | "lng">): boolean {
-  const center = REGION_OPTIONS[0];
   return validText(place.address, 255, true) &&
     /^(?:대한민국\s*)?(?:경기(?:도)?\s*)?수원(?:시|\s|$)/.test(place.address.trim()) &&
-    Number.isFinite(place.lat) && Math.abs(place.lat) <= 90 &&
-    Number.isFinite(place.lng) && Math.abs(place.lng) <= 180 &&
-    haversineDistance(center.lat, center.lng, place.lat, place.lng) <= 18;
+    isMappableCoordinate(place.lat, place.lng);
 }
 
 export function validateListingStart(startAt: string, now = Date.now()): string | null {

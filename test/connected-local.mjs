@@ -11,7 +11,9 @@ const apiOrigin = "http://127.0.0.1:51422";
 const env = {
   ...process.env, NEXT_TELEMETRY_DISABLED: "1", NEXT_PUBLIC_APP_DATA_SOURCE: "supabase",
   NEXT_PUBLIC_SUPABASE_URL: apiOrigin, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "local-test-placeholder",
-  NEXT_PUBLIC_KAKAO_MAP_APP_KEY: "",
+  NEXT_PUBLIC_NAVER_MAPS_ENABLED: "true", NEXT_PUBLIC_NAVER_SEARCH_ENABLED: "true",
+  NEXT_PUBLIC_NAVER_MAP_CLIENT_ID: "local-map-test", NAVER_MAP_CLIENT_SECRET: "test-address-only",
+  NAVER_SEARCH_CLIENT_ID: "local-search-test", NAVER_SEARCH_CLIENT_SECRET: "test-search-only",
 };
 const next = "node_modules/.bin/next";
 execFileSync(next, ["build"], { env, stdio:"inherit" });
@@ -96,7 +98,7 @@ const api = createServer((req, res) => {
 });
 api.listen(51422, "127.0.0.1");
 await once(api, "listening");
-const app = spawn(next, ["start","-H","127.0.0.1","-p","3100"], { env, stdio:["ignore","pipe","inherit"] });
+const app = spawn(process.execPath, ["--import", "./test/mock-nav-provider.mjs", next, "start","-H","127.0.0.1","-p","3100"], { env, stdio:["ignore","pipe","inherit"] });
 let started = false;
 app.stdout.on("data", chunk => { if (chunk.toString().includes("Ready in")) started = true; });
 let browser;
@@ -153,6 +155,16 @@ try {
     assert.equal(url.pathname, path);
     return target;
   }
+  async function venue(status, query="가상 구장", kind="search") {
+    const r = await page.request.post(appOrigin + "/api/venues", {
+      headers:{origin:appOrigin}, data:{kind,query},
+    });
+    assert.equal(r.status(), status, "venue " + kind + " " + await r.text());
+    assert.match(r.headers()["cache-control"], /no-store/);
+    assert.doesNotMatch(await r.text(), /test-(search|address)-only/);
+    return r.json();
+  }
+  await venue(401);
   await entry();
   await link("경기 찾기").click();
   await page.getByText("경기 목록을 불러오지 못했어요").waitFor();
@@ -255,7 +267,15 @@ try {
   await entry("guest");
   await button(preview).waitFor();
   assert.equal(await link("용병 모집하기").count(), 0);
+  await venue(403);
   enrolled = true;
+  const search = await venue(200);
+  assert.equal(search.places[0].lat, 37.27);
+  assert.equal(search.places[0].lng, 127.01);
+  const geo = await venue(200, "수원시 영통구 예시로 23", "address");
+  assert.equal(geo.places[0].lng, 127.02);
+  await venue(429, "한도");
+  console.log("PASS venue endpoint, identity gates, two mock providers and quota fallback");
   await entry("member");
   await destination("용병 모집하기", "/create");
   assert.equal(signups, 1);
@@ -283,6 +303,7 @@ try {
   console.log("PASS blocked host removed from entry API and HTML, restored on unblock");
   matches = [];
   suspended = true;
+  await venue(403);
   await entry("suspended");
   await destination("계정 상태 확인", "/account");
   assert.equal(await link("용병 모집하기").count(), 0);
