@@ -153,7 +153,8 @@ export function NaverMap({ points, onSelect, onPick, selectedId, className, labe
             <>
               <MapPinOff size={22} aria-hidden />
               <strong className="text-[#101828]">지금은 지도를 표시할 수 없어요.</strong>
-              <span>{pickable ? "지도 없이도 구장 주소와 좌표를 직접 입력할 수 있어요." : "경기장 주소로 위치를 확인해 주세요."}</span>
+              <span>{pickable ? "지도 없이도 구장 주소와 좌표를 직접 입력할 수 있어요."
+                : points.length ? "경기장 주소로 위치를 확인해 주세요." : "목록 보기에서 경기를 확인해 주세요."}</span>
               {failure === "network" && <button type="button" className="min-h-11 px-3 font-bold text-[#2044d4] underline"
                 onClick={() => { setFailure(null); setScene(undefined); }}>지도 다시 불러오기</button>}
             </>

@@ -86,6 +86,25 @@ async function run(scenario) {
     await page.getByText("미리보기용 예시 경기입니다.").waitFor();
     await page.getByRole("article").first().waitFor();
     assert.equal(loads, 0);
+    if (scenario === "empty") {
+      await page.getByRole("group", { name: "경기 날짜" }).getByRole("button").last().click();
+      await page.getByRole("heading", { name: "이 조건에 맞는 경기가 없어요" }).waitFor();
+      assert.equal(loads, 0);
+      await button("지도 보기").click();
+      const area = page.getByRole("region", { name: "수원 모집 경기 지도" });
+      await area.scrollIntoViewIfNeeded();
+      await area.getByRole("button", { name: "테스트 위치 지정" }).waitFor();
+      assert.equal(loads, 1);
+      await expect(pins).toHaveCount(0);
+      await expect(page.getByRole("combobox", { name: "경기장 선택" })).toHaveCount(0);
+      await button("전체 경기 보기").click();
+      await pins.first().waitFor();
+      await button("목록 보기").click();
+      await expect(area).toHaveCount(0);
+      assert.equal(loads, 1);
+      console.log("PASS empty map shows Suwon without pins, then restores matches and list");
+      return;
+    }
     await button("지도 보기").click();
     await page.getByRole("region", { name: "수원 모집 경기 지도" }).scrollIntoViewIfNeeded();
     const select = page.getByRole("combobox", { name: "경기장 선택" });
@@ -159,7 +178,7 @@ async function run(scenario) {
 }
 
 try {
-  for (const scenario of ["normal", "network", "denied"]) await run(scenario);
+  for (const scenario of ["normal", "empty", "network", "denied"]) await run(scenario);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
