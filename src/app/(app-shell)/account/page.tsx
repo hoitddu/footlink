@@ -1,7 +1,9 @@
+import { ReportTrouble } from "@/components/app/report-trouble";
 import { AlertPreference } from "@/components/delivery/alerts";
 import { SupportContact } from "@/components/beta/support-contact";
 import { Mail } from "lucide-react";
 
+import { socialProviders } from "@/lib/social-config";
 import { accountReturn } from "@/lib/account-return";
 import { getEnrollmentAction } from "@/app/actions/account";
 import { ScreenHeader } from "@/components/app/screen-header";
@@ -36,13 +38,14 @@ export default async function AccountPage({ searchParams }: {
             </section>
           ) : (
             <>
-            <AccountPanel key={user?.id ?? "guest"} owner={user?.id ?? null} email={email} returnTo={returnTo} />
+            <AccountPanel providers={socialProviders()} key={user?.id ?? "guest"} owner={user?.id ?? null} email={email} returnTo={returnTo} />
             {user && email && (status?.enrolled || status?.operator) && <AlertPreference owner={user.id} />}
             </>
           )}
         </div>
         <aside className="min-w-0 min-[960px]:sticky min-[960px]:top-[var(--app-sticky-top)]">
           <SettingsLinks account operator={status?.operator} />
+          {!demo && <ReportTrouble area="account" />}
           {!demo && <SupportContact />}
         </aside>
       </div>

@@ -1,0 +1,35 @@
+name: FootLink launch watch
+on:
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: 운영 확인 기간
+        type: choice
+        options:
+          - once
+          - hour
+        default: once
+permissions:
+  contents: read
+concurrency:
+  group: footlink-launch-watch
+  cancel-in-progress: false
+jobs:
+  watch:
+    if: github.repository == 'hoitddu/footlink' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: node --test test/launch-watch.mjs
+      - name: Check public pages without user credentials
+        env:
+          DURATION: ${{ inputs.duration }}
+        run: |
+          if [ "$DURATION" = hour ]; then
+            node scripts/launch-watch.mjs --hour
+          else
+            node scripts/launch-watch.mjs
+          fi

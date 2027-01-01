@@ -11,10 +11,15 @@ import { ScreenHeader } from "@/components/app/screen-header";
 import { ExpandRow } from "@/components/beta/expand-row";
 import { Textarea } from "@/components/ui/textarea";
 import { getEnrollmentAction } from "@/app/actions/account";
+import { getGroupLinks } from "@/app/actions/group-admin";
 import { ActionForm, OperatorQueue } from "@/components/beta/action-form";
 import { KpiReport } from "@/components/beta/kpi-report";
+import { GroupInvites } from "@/components/ops/group-invites";
+import { DirectLaunch } from "@/components/ops/direct-launch";
+import { LaunchMonitor } from "@/components/ops/launch-monitor";
 import { getAppDataSource } from "@/lib/app-config";
-import { canOpen, staffingReady, decisions, gates, kinds, shortDate, states, type Dashboard } from "@/lib/beta-safety";
+import { canOpen, requiredChecks, staffingReady, decisions, gates, kinds, shortDate, states, type Dashboard } from "@/lib/beta-safety";
+import { socialOrigin, socialProviders } from "@/lib/social-config";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +29,13 @@ const field = "block min-h-12 w-full min-w-0 rounded-xl border border-[#d3dae6] 
 const example: Dashboard = {
   control:{ recruiting:false,seats:10 }, stats:{}, checks:{}, cancellations:[], cases:[], refunds:[],
 };
+
+async function GroupPanel({ blocked, available, pilot, games }: {
+  blocked: string; available: number; pilot: boolean; games: NonNullable<Dashboard["games"]>;
+}) {
+  const links = await getGroupLinks();
+  return <GroupInvites links={links} blocked={blocked} available={available} pilot={pilot} games={games} />;
+}
 
 export default async function OpsPage() {
   const demo = getAppDataSource() === "demo";
@@ -46,11 +58,32 @@ export default async function OpsPage() {
   const { games = [], roster = [], erased = [] } = model;
   const policyReady = Boolean(publicPolicy(process.env));
   const stage = control.stage ?? 0;
-  const requiresGames = control.pilot ? enrolled > 0 && !games.length : control.seats > 5 && stats.supply_ready !== true;
+  const direct = control.direct_release === true;
+  const visibleChecks = Object.entries(gates).filter(([key]) => !direct || !["G01","G02"].includes(key));
+  const socialReady = Boolean(socialOrigin() && socialProviders().length);
+  const requiresGames = !direct && (control.pilot ? enrolled > 0 && !games.length : control.seats > 5 && stats.supply_ready !== true);
   const ready = !demo && policyReady && staffingReady(model);
-  const eligible = ready && stage === control.seats && canOpen(checks, control.seats);
+  const eligible = ready && stage === control.seats && canOpen(checks, control.seats, direct) &&
+    (!direct || (!control.pilot && socialReady));
   const canIssue = eligible && control.recruiting && !requiresGames && capacityUsed < control.seats &&
     !(control.pilot && enrolled === 0 && reserved > 0);
+  function directBlockReason() {
+    if (control.recruiting || reserved > 0) return "방식을 바꾸려면 먼저 모든 신규 초대를 중지하세요.";
+    if (control.pilot) return "초대 관리에서 목록 기반 초대로 전환한 뒤 대관·알림 절차를 다시 확인하세요.";
+    if (!policyReady) return "공개 안내를 모두 게시해 주세요.";
+    if (!socialReady) return "간편 로그인을 설정하고 가입 화면을 확인해 주세요.";
+    if (!staffingReady(model)) return "인증된 운영자 두 명과 미처리 중대 신고를 확인해 주세요.";
+    return enrolled < 30 ? "" : "이미 회원 한도에 도달했어요.";
+  }
+  function groupBlockReason() {
+    if (!policyReady) return "공개 안내를 모두 게시한 뒤 단톡방 링크를 만들 수 있어요.";
+    if (!socialReady) return "간편 로그인 설정과 가입 화면을 먼저 확인해 주세요.";
+    if (!control.recruiting) return "신규 초대가 닫혀 있어요. 바로 출시 또는 단계별 초대를 선택해 주세요.";
+    if (!eligible) return "담당자와 필수 확인표, 미처리 중대 신고를 확인하세요.";
+    if (control.pilot && enrolled === 0) return "초대 관리에서 총무에게 개인 코드를 먼저 보내세요. 대관을 확인한 뒤 선수들을 한꺼번에 초대할 수 있어요.";
+    if (requiresGames) return "모집 가능한 경기가 부족해요. 초대 관리에서 조건을 확인해 주세요.";
+    return canIssue ? "" : "남은 정원이 없어요. 사용하지 않는 링크가 있는지 확인해 주세요.";
+  }
   function invitationLabel() {
     if (demo) return "미리보기 · 변경 불가";
     if (!control.recruiting) return "초대 중지";
@@ -60,7 +93,7 @@ export default async function OpsPage() {
     return canIssue ? "초대 진행 중" : "총무 등록 대기";
   }
   function canStart(cap: number) {
-    if (!ready || cap < capacityUsed || !canOpen(checks, cap)) return false;
+    if (direct || !ready || cap < capacityUsed || !canOpen(checks, cap)) return false;
     if (cap === 5) return true;
     if (control.pilot ? !games.length : stats.supply_ready !== true) return false;
     if (cap === 10) return stage >= 10 || (stage === 5 && enrolled >= 5);
@@ -76,7 +109,7 @@ export default async function OpsPage() {
         </svg>
         <div className="flex flex-wrap items-center justify-between gap-x-3">
           <p className="text-[15px] font-bold text-[#c4fa35]">
-            {invitationLabel()}
+            {direct && "바로 출시 · "}{invitationLabel()}
           </p>
           <Link href="/account" className="inline-flex min-h-11 items-center text-[14px] font-semibold underline underline-offset-4">내 계정</Link>
         </div>
@@ -95,13 +128,24 @@ export default async function OpsPage() {
           </div>
         </dl>
         {!demo && <p className="mt-3 text-sm leading-6 text-[#d7dfef]">
-          미사용 코드 {reserved}개 포함 · 잔여 {Math.max(0, control.seats - capacityUsed)}명
+          미사용 코드와 링크 예약 {reserved}명 · 잔여 {Math.max(0, control.seats - capacityUsed)}명
           {!policyReady && (
             <span className="block text-[#ffdea0]">신규 초대 불가 · 아래 초대 준비에서 아직 게시하지 않은 안내 항목을 확인하세요.</span>
           )}
+          {direct && !games.length && <span className="block text-[#ffdea0]">홍보 전에 총무를 초대하고 실제 경기와 대관 내역을 확인하세요.</span>}
         </p>}
       </section>
 
+      {!demo && control.recruiting && (
+        <details className={disclosure}>
+          <ExpandRow><span className="text-[#983311]">모든 신규 초대 중지</span></ExpandRow>
+          <p>이미 가입한 회원은 계속 이용할 수 있어요. 한 단톡방만 중지하려면 아래 링크별 가입 현황을 이용하세요.</p>
+          <ActionForm operator label="신규 초대 중지" confirm="미사용 개인 코드와 단톡방 링크를 모두 만료시킵니다. 다시 열어도 복구되지 않아요.">
+            <input name="action" type="hidden" value="pause" />
+          </ActionForm>
+        </details>
+      )}
+      {!demo && <Suspense fallback={<p role="status" className={panel}>가입 현황 확인 중…</p>}><LaunchMonitor /></Suspense>}
       <div className="grid min-w-0 items-start gap-4 min-[960px]:grid-cols-2 min-[960px]:gap-6">
         <div className="min-w-0 space-y-4">
           <section className={panel}>
@@ -146,6 +190,10 @@ export default async function OpsPage() {
               </details>
             ))}
           </section>
+          {!demo && <Suspense fallback={<p role="status" className={panel}>단톡방 초대 링크 확인 중…</p>}>
+            <GroupPanel key={String(control.recruiting)} blocked={groupBlockReason()} games={games}
+              available={canIssue ? control.seats - capacityUsed : 0} pilot={Boolean(control.pilot)} />
+          </Suspense>}
           <OperatorQueue>
             {refunds.length > 0 && (
               <section className={panel}>
@@ -195,15 +243,17 @@ export default async function OpsPage() {
         </div>
         <div className="min-w-0 space-y-4">
           {!demo && <AlertQueue scope="operator" />}
+          {!demo && !direct && <DirectLaunch blocked={directBlockReason()}
+            missing={requiredChecks(30,true).filter(key => !checks[key]?.trim())} />}
           {!demo && <LaunchReadiness model={model} />}
           <KpiReport stats={stats} />
           {!demo && <Suspense fallback={<p role="status" className={panel}>연락처 보관 현황 확인 중…</p>}><ContactRetention /></Suspense>}
           {!demo && <Suspense fallback={<p role="status" className={panel}>검색 한도 확인 중…</p>}><VenueBudget /></Suspense>}
           <VenueChecks />
           <details className={disclosure}>
-            <ExpandRow icon={ClipboardCheck}>출시 확인표 · {Object.keys(checks).length} / {Object.keys(gates).length}</ExpandRow>
-            <p className="pb-2 text-[#556277]">실제로 검증한 항목만 날짜와 근거를 남기세요. 확인을 취소하려면 근거를 비우고 저장하세요.</p>
-            {Object.entries(gates).map(([key, name]) => (
+            <ExpandRow icon={ClipboardCheck}>출시 확인표 · {visibleChecks.filter(([key]) => checks[key]).length} / {visibleChecks.length}</ExpandRow>
+            <p className="pb-2 text-[#556277]">실제로 검증한 항목만 날짜와 근거를 남기세요. 필수 근거를 지우고 저장하면 신규 초대가 중지되며 미사용 링크와 코드가 모두 만료돼요.</p>
+            {visibleChecks.map(([key, name]) => (
               <details className="border-t border-[#e4e9f1] open:pb-4" key={key}>
                 <ExpandRow>{checks[key] ? "확인" : "대기"} · {key} {name}</ExpandRow>
                 <ActionForm operator disabled={demo} confirm="기록 변경을 확인합니다." label="확인표 저장">
@@ -220,13 +270,15 @@ export default async function OpsPage() {
           <details className={disclosure}>
             <ExpandRow icon={Ticket}>초대 관리</ExpandRow>
             <p className="rounded-xl bg-[#edf1ff] p-3 font-semibold text-[#17389f]">
-              {control.pilot ? "경기별 소수 초대" : "목록 기반 초대"} · {stage ? `${stage}인 단계` : "승인 전"}
-              {control.stage_at && " · " + shortDate(control.stage_at)}
+              {direct ? "바로 출시 · 30명 한도" : (control.pilot ? "경기별 소수 초대" : "목록 기반 초대") + " · " + (stage ? `${stage}인 단계` : "승인 전")}
+              {direct ? control.direct_at && " · " + shortDate(control.direct_at) : control.stage_at && " · " + shortDate(control.stage_at)}
             </p>
-            <p className="pb-2 text-[#556277]">첫 5명은 P01~15·M01, 10명은 S01·S02·G01, 30명은 10명 시험과 G02 기록까지 필요해요. 공개 홍보는 별도 승인 사항이에요.</p>
+            <p className="pb-2 text-[#556277]">{direct ?
+              "단톡방 링크나 개인 코드로 초대할 수 있어요. 중지하면 링크와 코드가 만료되며 다시 열 때는 출시 승인이 필요해요." :
+              "단계별 초대에서는 첫 5명은 P01~15·M01, 10명은 S01·S02·G01, 30명은 10명 시험과 G02 기록까지 필요해요. 별도 시험 모집 없이 시작하려면 바로 출시를 선택하세요."}</p>
             <p className="pb-2 text-[#556277]">
               운영자와 대체 담당자 계정은 초대 코드를 사용할 수 없어요.
-              {control.pilot && <> <strong>첫 코드는 운영을 맡지 않은 총무 한 명에게 보내세요.</strong> 총무가 경기를 등록하면 대관 내역과 빈자리를 확인한 뒤 선수별로 해당 경기의 코드를 보내세요. 참가 확정은 총무가 진행해요.</>}
+              {control.pilot && <> <strong>첫 코드는 운영을 맡지 않은 총무 한 명에게 보내세요.</strong> 총무가 경기를 등록하면 대관 내역과 빈자리를 확인한 뒤 단톡방 링크 또는 개인 코드를 보내세요. 참가 확정은 총무가 진행해요.</>}
             </p>
             {!control.recruiting && <details className="border-t border-[#e4e9f1] pb-3">
               <ExpandRow>초대 방식 변경</ExpandRow>
@@ -246,16 +298,16 @@ export default async function OpsPage() {
                 조건을 충족할 때까지 참가자 코드 발급과 등록이 보류돼요.
               </p>
             )}
-            <ActionForm operator disabled={demo || ![5, 10, 30].some(canStart)} label="초대 열기" confirm="운영 가능 인원과 필수 검증 근거를 확인했습니다.">
+            {!direct && <ActionForm operator disabled={demo || ![5, 10, 30].some(canStart)} label="초대 열기" confirm="운영 가능 인원과 필수 검증 근거를 확인했습니다.">
               <input type="hidden" name="action" value="start" />
               <label className="block space-y-2 font-bold">
                 총 참여 한도
                 <select className={field} name="value" required defaultValue="">
-                  <option value="" disabled>등록 회원과 미사용 코드 포함</option>
+                  <option value="" disabled>등록 회원과 코드·링크 예약 포함</option>
                   {[5, 10, 30].map(cap => <option key={cap} disabled={!canStart(cap)} value={cap}>{cap}명 {cap === 5 && (control.pilot ? "· 총무와 참가자" : "· 모집자 준비")}</option>)}
                 </select>
               </label>
-            </ActionForm>
+            </ActionForm>}
             {control.recruiting && (
               <>
                 <ActionForm operator hostInvite={control.pilot && enrolled === 0} disabled={!canIssue} label="초대 코드 1개 발급" confirm="초대 대상자를 확인했습니다.">
@@ -271,9 +323,6 @@ export default async function OpsPage() {
                       </select>
                     </label>
                   )}
-                </ActionForm>
-                <ActionForm operator label="신규 초대 중지" confirm="아직 사용하지 않은 코드를 모두 만료시킵니다.">
-                  <input name="action" type="hidden" value="pause" />
                 </ActionForm>
               </>
             )}

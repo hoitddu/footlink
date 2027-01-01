@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 for file in .env .env.local .env.production .env.production.local; do
   if [[ -e "$file" ]]; then echo "Use a clean checkout without $file" >&2; exit 1; fi
 done
+unset FOOTLINK_OAUTH_ORIGIN FOOTLINK_OAUTH_PROVIDERS
 unset APP_DATA_SOURCE VERCEL_ENV NEXT_PUBLIC_FOOTLINK_PREVIEW NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 unset NAVER_MAP_CLIENT_SECRET NAVER_SEARCH_CLIENT_ID NAVER_SEARCH_CLIENT_SECRET
 unset FOOTLINK_SUPPORT_EMAIL FOOTLINK_PRIVACY_OWNER FOOTLINK_PRIVACY_RETENTION FOOTLINK_PRIVACY_PROCESSORS FOOTLINK_PRIVACY_TRANSFER
@@ -36,7 +37,7 @@ npm audit --audit-level=high
 npm audit --prefix test/postgres --audit-level=high
 npm run lint
 npm run test:worker
-node --test test/launch-config.mjs
+node --test test/launch-config.mjs test/launch-watch.mjs
 npm run build
 node_modules/.bin/tsc --noEmit
 with_server demo

@@ -6,11 +6,15 @@ import { once } from "node:events";
 import { spawn, execFileSync } from "node:child_process";
 import { setTimeout as wait } from "node:timers/promises";
 import { chromium } from "playwright";
+import { socialFixture, checkSocial, checkSocialBrowser } from "./social-connected.mjs";
+import { makeJoinFixture } from "./connected-join.mjs";
 import { createRecoveryFixture } from "./connected-recovery.mjs";
+import { createGroupOpsFixture } from "./connected-group-ops.mjs";
 const appOrigin = "http://127.0.0.1:3100";
 const apiOrigin = "http://127.0.0.1:15422";
 const env = {
   ...process.env,
+  FOOTLINK_OAUTH_PROVIDERS:"kakao,google", FOOTLINK_OAUTH_ORIGIN:appOrigin,
   FOOTLINK_SUPPORT_EMAIL:"ops@example.invalid", FOOTLINK_PRIVACY_OWNER:"가상 운영 담당",
   FOOTLINK_PRIVACY_RETENTION:"개인정보 항목별 보관 및 파기 검토용 가상 문구",
   FOOTLINK_PRIVACY_PROCESSORS:"개인정보 수탁처 확인용 가상 문구", FOOTLINK_PRIVACY_TRANSFER:"국외 처리 확인용 가상 문구",
@@ -59,6 +63,8 @@ const fixture = {
   contact_type: "phone", venue_confirmed: true, setting: "indoor", status: "open", ...privateFields,
 };
 const recovery = createRecoveryFixture(appOrigin,apiOrigin,fixture);
+const groupJoin = makeJoinFixture(appOrigin,apiOrigin,fixture.id);
+const groupOps = createGroupOpsFixture(appOrigin, fixture.id, value => { reserved = value; });
 const api = createServer((req, res) => {
   const path = new URL(req.url, apiOrigin).pathname;
   function reply(status, value) {
@@ -68,6 +74,9 @@ const api = createServer((req, res) => {
     });
     res.end(JSON.stringify(value));
   }
+  if (socialFixture(req,reply,res)) return;
+  if (groupJoin.handle(req,path,reply)) return;
+  if (path === "/rest/v1/rpc/launch_snapshot" && operator) return reply(200,{ signals:{feedback_join:1}, signups:3,critical:0,recruiting:true,open:true,at:new Date().toISOString() });
   if (req.method === "OPTIONS") return reply(200, {});
   if (recovery.active) return void recovery.handle(req,path,reply).catch(() => reply(500,{}));
   const rpc = path.startsWith("/rest/v1/rpc/") && path.slice("/rest/v1/rpc/".length);
@@ -102,6 +111,10 @@ const api = createServer((req, res) => {
   }
   if (rpc === "beta_contact_retention" && operator) {
     return reply(200, { minimum_days:90, past_matches:12, past_copies:7, excluded_matches:10, eligible_matches:2, eligible_copies:1 });
+  }
+  if (rpc === "group_invite_control" && operator) return groupOps.handle(req,reply);
+  if (operator && invitations === "direct" && ["beta_dashboard","direct_open","beta_control"].includes(rpc)) {
+    return groupOps.direct(rpc,req,reply);
   }
   if (rpc === "beta_control" && operator && invitations) {
     reserved++;
@@ -157,7 +170,10 @@ let browser;
 try {
   for (let t=0; t<100 && app.exitCode===null && !started; t++) await wait(100);
   assert.ok(started && app.exitCode===null, "local Next app did not start");
+  await checkSocial(appOrigin,apiOrigin);
   browser = await chromium.launch({ executablePath: process.env.LOCAL_CHROMIUM || undefined });
+  await checkSocialBrowser(browser,appOrigin,apiOrigin);
+  await groupJoin.run(browser);
   const page = await browser.newPage({ viewport: {width:375, height:812}, timezoneId:"Asia/Seoul", serviceWorkers:"block" });
   await page.route("**/*", route => [appOrigin,apiOrigin].includes(new URL(route.request().url()).origin)
     ? route.continue() : route.abort());
@@ -169,7 +185,7 @@ try {
   const link = name => page.getByRole("link", { name, exact:true });
   const dialog = name => page.getByRole("dialog", { name, exact:true });
   async function invitation() {
-    const title = "초대 베타 안내";
+    const title = "회원 초대 안내";
     const checked = inviteChecks;
     const [result] = await Promise.all([
       page.waitForResponse(response => response.request().method() === "POST" &&
@@ -288,7 +304,7 @@ try {
   await trialRound("첫 화면으로 돌아가기");
   console.log("PASS local guest trial with invitations closed, no signups and no writes");
   await invitation();
-  await dialog("초대 베타 안내").getByText(/지금은 신규 초대를 받지 않아요/).waitFor();
+  await dialog("회원 초대 안내").getByText(/지금은 신규 초대를 받지 않아요/).waitFor();
   assert.equal(await link("초대 코드 입력").count(), 0);
   await page.goto(appOrigin + "/create");
   await page.getByText(/지금은 신규 초대를 받지 않아요/).first().waitFor();
@@ -441,7 +457,7 @@ try {
   await entry("suspended");
   await destination("계정 상태 확인", "/account");
   assert.equal(await link("용병 모집하기").count(), 0);
-  assert.equal(await button("초대 베타 안내").count(), 0);
+  assert.equal(await button("회원 초대 안내").count(), 0);
   console.log("PASS suspended user has an account path and no invitation or create link");
 
   suspended = false;
@@ -541,6 +557,16 @@ try {
     await note.waitFor({state:"detached"});
     assert.equal(await issue.isDisabled(),kind==="host");
   }
+  invitations = "player";
+  reserved = 0;
+  await groupOps.exercise(page);
+  const pulse = page.getByRole("region",{name:"출시 현황"});
+  await pulse.getByText(/사용자가 불편을 알렸어요/).waitFor();
+  await pulse.getByText(/불편 신고 · 초대 1건/).waitFor();
+  await pulse.getByRole("button",{name:"지금 확인"}).click();
+  console.log("PASS operator monitor shows verified totals and manual feedback with automatic visitor counts disabled");
+  invitations = "direct";
+  await groupOps.launch(page);
   invitations=false;
   console.log("PASS private host and player invitations, no code in URL or storage, one host at a time");
   operator=false;

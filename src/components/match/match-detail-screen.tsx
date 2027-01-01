@@ -1,5 +1,6 @@
 "use client";
 
+import { signalLaunch } from "@/lib/launch-events";
 import { unwrapAction } from "@/lib/errors";
 
 import dynamic from "next/dynamic";
@@ -303,6 +304,7 @@ function MatchDetailBody({
       setSuccessRequestId(requestId);
       setSuccessSheetOpen(true);
     } catch (submitError) {
+      signalLaunch("request_error");
       setError(
         getUserFacingErrorMessage(
           submitError,

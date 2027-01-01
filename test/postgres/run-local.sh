@@ -45,4 +45,6 @@ run_suite listings.cjs
 run_suite delivery.mjs
 run_suite contact-retention.mjs
 run_suite venue-budget.mjs
+run_suite group-invites.mjs
+run_suite direct-release.mjs
 if [[ "${FOOTLINK_DB_UI:-0}" == 1 ]]; then run_suite ui-participation.mjs; fi

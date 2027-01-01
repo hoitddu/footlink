@@ -1,5 +1,6 @@
 "use client";
 
+import { signalLaunch } from "@/lib/launch-events";
 import { unwrapAction } from "@/lib/errors";
 
 import dynamic from "next/dynamic";
@@ -566,6 +567,7 @@ function CreateListingFormBody({
         router.replace(`/activity?tab=listings&highlight=${createdMatch.id}`);
       }, 900);
     } catch (createError) {
+      signalLaunch("publish_error");
       setReview(null);
       if (profileCompletionEnabled && requiresProfileSetup(createError)) {
         setProfileSheetOpen(true);
@@ -815,7 +817,7 @@ function CreateListingFormBody({
               <>
                 <div className="rounded-xl bg-[#eef3ff] px-4 py-3 text-sm leading-6 text-[#34466c]">
                   <strong className="block text-[#173dbe]">현장 정산</strong>
-                  경기장에서 참가비를 직접 정산해 주세요. 베타 기간에는 선입금을 받지 않아요.
+                  경기장에서 참가비를 직접 정산해 주세요. 풋링크에서는 선입금을 받지 않아요.
                 </div>
                 <label className="block space-y-2">
                   <span className={FORM_LABEL_CLASS}>참가비 포함 항목</span>

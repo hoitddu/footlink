@@ -6,6 +6,8 @@ import { MailCheck, ShieldCheck } from "lucide-react";
 
 import { requestAccountCaseAction } from "@/app/actions/account";
 import { changeEmailSession, EmailBackoffError, RESEND_SECONDS, resendSeconds, signOutLocally, validEmail } from "@/components/profile/account-auth";
+import { SocialLogin } from "@/components/profile/social-login";
+import type { SocialProvider } from "@/lib/social-config";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -58,7 +60,7 @@ function useResendTimer() {
   return { seconds, remaining, start };
 }
 
-export function AccountPanel({ owner, email, returnTo }: { owner: string | null; email: string | null; returnTo: string }) {
+export function AccountPanel({ owner, email, returnTo, providers }: { providers: SocialProvider[]; owner: string | null; email: string | null; returnTo: string }) {
   const [address, setAddress] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
@@ -114,6 +116,7 @@ export function AccountPanel({ owner, email, returnTo }: { owner: string | null;
   return (
     <>
       <section className="surface-card min-w-0 space-y-4 p-4 sm:p-6">
+        {!owner && !sent && !pending && <SocialLogin providers={providers} returnTo={returnTo} />}
         <h2 className="flex items-center gap-2 text-[19px] font-extrabold tracking-tight">
           <MailCheck aria-hidden size={21} className="shrink-0 text-[#244ff1]" />
           {email ? "이메일 연결 완료" : owner ? "익명 계정에 이메일 연결" : "이메일로 다시 로그인"}
@@ -123,7 +126,7 @@ export function AccountPanel({ owner, email, returnTo }: { owner: string | null;
         ) : (
           <p className="text-sm leading-6 text-[#556277]">
             {owner ? "인증을 마칠 때까지 이 브라우저에서 로그아웃하거나 쿠키를 지우지 마세요. 이미 사용한 초대 코드는 다시 쓸 수 없고 다른 계정과 기록을 합칠 수 없어요."
-              : "이전에 연결한 이메일로만 로그인할 수 있어요. 신규 초대가 열리면 프로필에서 초대 코드를 입력할 수 있어요."}
+              : "인증번호는 이전에 연결한 이메일로만 받을 수 있어요. 단체 초대를 받았다면 공유받은 링크에서 시작하세요."}
           </p>
         )}
         {returnTo !== "/account" && (

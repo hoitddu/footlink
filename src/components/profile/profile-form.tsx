@@ -85,7 +85,7 @@ function ProfileEditor({
     }
 
     if (ageBand < 19) {
-      setError("만 19세 이상만 초대 베타에 참여할 수 있어요. 연령대를 확인해 주세요.");
+      setError("만 19세 이상만 풋링크에 참여할 수 있어요. 연령대를 확인해 주세요.");
       return;
     }
 

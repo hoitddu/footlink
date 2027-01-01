@@ -50,8 +50,8 @@ function Schedule({ ticket, show }: { ticket: EntryTicket; show: (mode: Mode) =>
       />
     ) : (
       <TicketCard
-        heading={<><Ticket size={18} aria-hidden />수원 초대 베타</>}
-        badge={member ? "모집 가능" : restricted ? "이용 제한" : previewOnly ? "초대 준비 중" : ticket.invitesOpen ? "초대 코드 필요" : "미리보기"}
+        heading={<><Ticket size={18} aria-hidden />수원 경기 초대</>}
+        badge={member ? "모집 가능" : restricted ? "이용 제한" : previewOnly ? "초대 준비 중" : ticket.invitesOpen ? "초대 필요" : "미리보기"}
         title={member ? "수원에서 첫 경기를 열어보세요" : restricted ? "계정 상태를 확인해 주세요" : "선수와 총무, 둘 다 체험해 보세요"}
         detail={member ? "7일 내 모집 경기가 없어요. 예약한 구장을 등록해 보세요." : restricted ? "현재 참가 신청과 용병 모집이 제한돼요." : previewOnly ? "지금은 신규 초대를 받지 않아요. 가상 경기에서 신청부터 확정까지 해보세요." : "7일 내 수원에서 모집 중인 경기는 없어요."}
         action={member ? create : restricted ?
@@ -103,7 +103,7 @@ export function EntryFlow() {
         </div>
         <div className={styles.schedule} aria-live="polite" aria-busy={loading}>
           {typeof ticket !== "string" ? <Schedule ticket={ticket} show={setTour} /> : <>
-            <TicketCard heading={<><Ticket size={18} aria-hidden />수원 초대 베타</>}
+            <TicketCard heading={<><Ticket size={18} aria-hidden />수원 경기 초대</>}
               badge={loading ? "조회 중" : "연결 확인"}
               title={loading ? "다음 경기를 찾고 있어요" : "경기를 불러오지 못했어요"}
               detail={loading ? "수원에서 7일 안에 열리는 경기를 확인해요." : "연결 상태를 확인하고 다시 시도해 주세요."}
