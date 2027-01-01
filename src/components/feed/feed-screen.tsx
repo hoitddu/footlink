@@ -239,7 +239,7 @@ function FeedScreenView({
               <MatchCard key={match.id} match={match} showDate={!date} hasPosition={hasPosition || context.sort === "distance"}
                 detailHref={`/match/${match.id}?${query}`} />
             )) : (
-              <FeedEmpty filtered={filtered && hasSupply} onClear={() => selectDate(undefined, true)}
+              <FeedEmpty mapView={mapView} filtered={filtered && hasSupply} onClear={() => selectDate(undefined, true)}
                 suggestion={available ? {
                   label: `${Number(available.slice(5, 7))}월 ${Number(available.slice(8))}일 경기 ${counts.get(available)}건 보기`,
                   select: () => selectDate(available),

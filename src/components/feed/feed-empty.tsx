@@ -1,15 +1,25 @@
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { Plus, RotateCcw } from "lucide-react";
+import { naverMapEnabled } from "@/lib/naver-map-sdk";
 
-export function FeedEmpty({ filtered, onClear, suggestion }: {
+const AreaMap = dynamic(() => import("@/components/maps/naver-map").then(module => module.NaverMap), {
+  loading: () => <p role="status" className="grid h-60 place-items-center text-sm text-muted">수원 지도를 불러오고 있어요.</p>,
+});
+
+export function FeedEmpty({ mapView, filtered, onClear, suggestion }: {
+  mapView: boolean;
   filtered: boolean;
   onClear: () => void;
   suggestion?: { label: string; select: () => void };
 }) {
   const button = "mt-6 inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#101828] px-6 font-bold text-white hover:bg-[#244ff1]";
+  const showMap = mapView && naverMapEnabled;
   return (
-    <section className="surface-card flex flex-col items-center rounded-[20px] px-4 py-9 text-center">
-      <svg viewBox="0 0 154 96" width="136" height="86" fill="none" aria-hidden="true">
+    <section className={`surface-card flex flex-col items-center rounded-[20px] text-center ${showMap ? "p-3 pb-5 sm:p-4" : "px-4 py-9"}`}>
+      {showMap ? (
+        <AreaMap points={[]} label="수원 모집 경기 지도" className="h-[clamp(210px,36dvh,390px)]" />
+      ) : <svg viewBox="0 0 154 96" width="136" height="86" fill="none" aria-hidden="true">
         <g transform="translate(21 11) rotate(-7 55 33)">
           <rect width="112" height="69" rx="7" fill="#e2e9fe" stroke="#244ff1" strokeWidth="2" />
           <path d="M28 1v67M84 1v67" stroke="#c3d1ff" strokeWidth="13" />
@@ -22,9 +32,13 @@ export function FeedEmpty({ filtered, onClear, suggestion }: {
         <circle cx="118" cy="67" r="20" fill="#c4fa35" stroke="#101828" strokeWidth="2" />
         <path d="m118 59 8 6-3 9h-10l-3-9z" fill="#101828" />
         <path d="m118 60V47m-7 19-12-4m26 4 12-4m-23 11-8 10m16-10 8 10" stroke="#101828" strokeWidth="2" />
-      </svg>
+      </svg>}
       <h2 className="mt-3 text-[19px] font-bold">{filtered ? "이 조건에 맞는 경기가 없어요" : "아직 모집 중인 경기가 없어요"}</h2>
-      <p className="mt-2 text-[15px] text-[#556277]">{filtered ? "다른 날짜와 종목도 함께 살펴보세요." : "경기가 잡혔다면 함께 뛸 용병을 구해 보세요."}</p>
+      <p className="mt-2 text-[15px] text-[#556277]">
+        {filtered ? "다른 날짜와 종목도 함께 살펴보세요." : showMap
+          ? "모집이 시작되면 지도에 경기장 위치가 표시돼요."
+          : "경기가 잡혔다면 함께 뛸 용병을 구해 보세요."}
+      </p>
       {suggestion && <button type="button" className={button} onClick={suggestion.select}>{suggestion.label}</button>}
       {filtered
         ? <button type="button" onClick={onClear} className={suggestion ? "mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold" : button}><RotateCcw size={17} />전체 경기 보기</button>
