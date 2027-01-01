@@ -1,5 +1,4 @@
 import { BottomNav } from "@/components/app/bottom-nav";
-import { ActivitySnapshotPrefetch } from "@/components/app/activity-snapshot-prefetch";
 import { MobileShell } from "@/components/app/mobile-shell";
 import { PullToRefreshShell } from "@/components/app/pull-to-refresh-shell";
 import { getAppDataSource } from "@/lib/app-config";
@@ -15,7 +14,6 @@ export default async function AppShellLayout({
   if (getAppDataSource() !== "demo") {
     return (
       <CurrentProfileProvider>
-        <ActivitySnapshotPrefetch />
         <BottomNav />
         <PullToRefreshShell>
           <MobileShell>{children}</MobileShell>
@@ -29,7 +27,7 @@ export default async function AppShellLayout({
 
   return (
     <DemoAppProvider initialState={initialState}>
-      <BottomNav />
+      <BottomNav demo />
       <PullToRefreshShell>
         <MobileShell>{children}</MobileShell>
       </PullToRefreshShell>

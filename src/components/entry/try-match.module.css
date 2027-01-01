@@ -1,0 +1,133 @@
+.sheet.sheet {
+  --gutter: clamp(16px, 5vw, 26px);
+  container-type: inline-size;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+  padding: 0;
+  color: #0d162a;
+}
+
+/* Keep the shared close button and example badge clear of the scrolling content. */
+.sheet > div[aria-hidden] { display: none }
+.sheet > button { top: 8px; right: 8px; width: 44px; height: 44px }
+.sheet > button svg { width: 20px; height: 20px }
+.header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-height: 60px;
+  padding: 12px 56px 12px var(--gutter);
+  border-bottom: 1px solid #e5eaf2;
+}
+.header > span {
+  border-radius: 7px;
+  padding: 4px 8px;
+  background: #c4fa35;
+  font-size: .8125rem;
+  font-weight: 800;
+}
+.header h2 { font-size: 1.125rem; font-weight: 820; line-height: 1.3; letter-spacing: -.04em }
+.body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px var(--gutter) calc(10px + env(safe-area-inset-bottom));
+  scrollbar-width: thin;
+}
+.note { font-size: .9rem; line-height: 1.5; color: #506077 }
+.ticket {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin: 14px 0 18px;
+  padding: 16px;
+  border-radius: 17px;
+  background: radial-gradient(ellipse at 100% 0%, #23447d, transparent 70%), #0d1931;
+  color: white;
+}
+.ticket > svg { z-index: -1; opacity: .65 }
+.summary, .facts, .progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+.summary strong {
+  font-size: 1.8rem;
+  line-height: 1.1;
+  font-weight: 850;
+  letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums;
+  color: #c4fa35;
+}
+.summary span {
+  background: #081329b3;
+  border: 1px solid #ffffff50;
+  border-radius: 99px;
+  padding: 4px 10px;
+  font-size: .8125rem;
+  font-weight: 700;
+}
+.ticket h3, .guide h3 {
+  font-size: 1.25rem;
+  font-weight: 820;
+  line-height: 1.35;
+  letter-spacing: -.04em;
+  margin-top: 6px;
+}
+.facts {
+  border-top: 1px dashed #ffffff55;
+  margin-top: 12px;
+  padding-top: 10px;
+  font-size: .875rem;
+  color: #e8eefb;
+}
+.facts b { color: white }
+.modes, .actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.body button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px;
+  border-radius: 11px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+.body button svg { flex-shrink: 0 }
+.modes { border-radius: 14px; background: #f0f3f8; padding: 4px }
+.modes button { color: #506077 }
+.modes button[aria-pressed="true"] { background: #101d36; color: white }
+.modes button[aria-pressed="true"] svg { color: #c4fa35 }
+.guide { margin-block: 20px 16px; scroll-margin-block: 8px; border-radius: 6px }
+.progress { font-size: .875rem; font-weight: 750; color: #234ac4 }
+.progress span { display: flex; gap: 4px }
+.progress i { background: #dfe6f4; width: 22px; height: 5px; border-radius: 3px }
+.progress i[data-active="true"] { background: #244ff1 }
+.guide p { color: #506077; line-height: 1.55; margin-top: 6px; min-height: 3.1em }
+.actions button { background: #edf1f6; min-height: 50px }
+.actions button:disabled { color: #697589 }
+.actions button:last-child { background: #c4fa35; font-weight: 800 }
+.actions button:last-child:hover { background: #d4ff6a }
+.exit { margin: 6px auto 0; font-size: .9375rem; color: #506077 }
+.exit:hover { text-decoration: underline }
+
+@container (max-width: 18.75rem) {
+  .header h2 { font-size: 1rem }
+  .header h2 span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  .actions button { padding-inline: 3px; font-size: .9375rem }
+  .actions svg { display: none }
+}
+
+@media (max-height: 450px) {
+  .header { min-height: 52px; padding-block: 6px }
+  .sheet > button { top: 4px }
+}

@@ -4,6 +4,7 @@ import { ArrowDown, LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type TouchEvent } from "react";
 
+import { refreshEvent } from "@/components/app/use-visible-refresh";
 import { cn } from "@/lib/utils";
 
 const REFRESH_THRESHOLD = 72;
@@ -141,7 +142,8 @@ export function PullToRefreshShell({
     }, 1600);
 
     startTransition(() => {
-      router.refresh();
+      if (window.location.pathname === "/activity") window.dispatchEvent(new Event(refreshEvent));
+      else router.refresh();
     });
   }
 

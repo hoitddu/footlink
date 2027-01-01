@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getAppDataSource } from "@/lib/app-config";
 import { assertDatabaseId } from "@/lib/listing-validation";
+import { isResolution } from "@/lib/refund";
 import { decisions, gates, reports, validEvidence } from "@/lib/beta-safety";
 import { createServerSupabaseClient, getServerAuthUser } from "@/lib/supabase/server";
 
@@ -11,7 +12,7 @@ const bad = (message: string): Result => ({ ok: false, message });
 const success = (message: string): Result => ({ ok: true, message });
 const field = (data: FormData, name: string) => String(data.get(name) ?? "").trim();
 
-export async function safetyAction(_: Result, form: FormData): Promise<Result> {
+export async function safetyAction(form: FormData): Promise<Result> {
   const action = field(form, "action");
   const kind = field(form, "kind");
   const note = field(form, "note");
@@ -31,7 +32,9 @@ export async function safetyAction(_: Result, form: FormData): Promise<Result> {
     const { data, error } = action === "report"
       ? await client.rpc("beta_case", { ...params, p_kind: kind, p_note: note })
       : await client.rpc("beta_block", { ...params, p_block: action === "block" });
-    if (error?.message === "RATE_LIMIT_HOUR") return bad("요청이 너무 많아요. 한 시간 뒤 다시 시도해 주세요.");
+    if (error?.message === "RATE_LIMIT_HOUR") {
+      return bad("시간당 요청 한도에 도달했어요. 긴급한 상황이면 안전을 확보하고 도움을 요청하세요. 운영 문의 방법은 이 화면에서 확인할 수 있어요.");
+    }
     if (error || !data) return bad("대상과 프로필을 확인해 주세요. 저장하지 못했어요.");
     revalidatePath("/safety");
     revalidatePath("/activity");
@@ -44,7 +47,7 @@ export async function safetyAction(_: Result, form: FormData): Promise<Result> {
   }
 }
 
-export async function opsAction(_: Result, form: FormData): Promise<Result> {
+export async function opsAction(form: FormData): Promise<Result> {
   const op = field(form,"action");
   const value = field(form,"value");
   const text = field(form,"note");
@@ -58,6 +61,12 @@ export async function opsAction(_: Result, form: FormData): Promise<Result> {
       assertDatabaseId(value);
       if (!validEvidence(text,500)) return bad("개인정보를 제외한 답변을 2~500자로 입력하세요.");
       result = await client.rpc("beta_moderate", { p_case:value, p_action:op, p_reply:text });
+    } else if (op === "refund") {
+      assertDatabaseId(value);
+      const resolution = field(form, "resolution");
+      if (!isResolution(resolution)) return bad("정산 내역을 확인한 뒤 환불 상태를 선택하세요.");
+      result = await client.rpc("beta_resolve_refund", { p_request_id: value, p_resolution: resolution });
+      if (!result.error && result.data !== true) return bad("환불 상태를 확인하지 못했어요.");
     } else if (op === "approve") {
       assertDatabaseId(value);
       result = await client.rpc("cancel_match_request_confirmation",{ p_request_id:value, p_host_note:null });
@@ -70,9 +79,12 @@ export async function opsAction(_: Result, form: FormData): Promise<Result> {
     if (result.error) {
       if (result.error.message === "GATE_INCOMPLETE") return bad("필수 확인 항목이나 미해결 중대 신고가 남아 있어요.");
       if (result.error.message === "SUPPLY_INCOMPLETE") return bad("모집자 5명, 3일 이상에 걸친 경기 10건, 한 모집자 비중 40% 이하가 필요해요.");
+      if (result.error.message === "CAPACITY_IN_USE") return bad("등록 회원과 유효한 미사용 코드 수를 합한 값보다 낮게 설정할 수 없어요.");
       if (result.error.message === "CAPACITY") return bad("발급 가능한 초대가 남아 있지 않아요.");
       return bad("현재 상태에서는 처리할 수 없어요. 최신 상태를 확인하세요.");
     }
+    if (op === "refund" || op === "approve") revalidatePath("/attendance");
+    if (op === "approve") revalidatePath("/notifications");
     revalidatePath("/ops");
     revalidatePath("/home");
     revalidatePath("/activity");

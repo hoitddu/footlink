@@ -1,3 +1,4 @@
+import { SupportContact } from "@/components/beta/support-contact";
 import Link from "next/link";
 
 import { ArrowRight, FileText } from "lucide-react";
@@ -36,7 +37,7 @@ const sections = [
     lines: [
       "계정과 활동 기록은 서버에 저장되며 브라우저 데이터를 지워도 서버 기록은 삭제되지 않습니다. 프로필의 선택 연락처를 지워도 이전에 올린 경기의 연락처는 별도로 남을 수 있습니다.",
       "운영자는 신고·문의 내용과 조치 이력을 확인해 안전 문제와 권리 요청을 처리합니다. 모집자는 출석·환불 여부를 기록할 수 있습니다. 삭제는 본인과 처리 대상을 확인한 후 운영자가 진행합니다.",
-      "인증과 데이터 저장에는 Supabase를 사용합니다. 운영 책임자 및 외부 문의처, 항목별 보관·파기 기한, 위탁과 국외 처리 범위는 정식 운영 전에 확정할 사항입니다.",
+      "인증과 데이터 저장에는 Supabase를 사용합니다. 운영 책임자, 항목별 보관·파기 기한, 위탁과 국외 처리 범위는 정식 운영 전에 확정할 사항입니다.",
     ],
   },
 ];
@@ -77,7 +78,8 @@ export default function PrivacyPage() {
           </div>
           <section id="rights" className="scroll-mt-[var(--app-sticky-top,96px)] space-y-2 rounded-[18px] bg-[#101828] p-5 text-white sm:p-7">
             <h2 className="text-[19px] font-extrabold tracking-tight">개인정보 문의와 동의 철회</h2>
-            <p className="text-[15px] leading-[1.7] text-[#e4e9f1]">사용 중인 계정으로 열람·정정·동의 철회·탈퇴 및 삭제를 요청할 수 있습니다. 계정에 접근할 수 없다면 초대한 운영자에게 문의하세요.</p>
+            <p className="text-[15px] leading-[1.7] text-[#e4e9f1]">사용 중인 계정으로 열람·정정·동의 철회·탈퇴 및 삭제를 요청할 수 있습니다.</p>
+            <SupportContact />
             <div className="flex flex-wrap gap-x-5 text-[15px] font-bold text-[#c4fa35] underline underline-offset-4">
               <Link className="min-w-0 py-3" prefetch={false} href="/account">계정 관리에서 요청하기</Link>
               <Link className="min-w-0 py-3" href="/safety">처리 상태 보기</Link>

@@ -57,6 +57,28 @@
 .tear::before { left: -9px; }
 .tear::after { right: -9px; }
 
+.review.review {
+  container-type: inline-size;
+  padding-inline: clamp(16px, 5vw, 28px);
+}
+.review > button { width: 44px; height: 44px }
+.review > button svg { width: 20px; height: 20px }
+.review > header { padding-right: 26px }
+.review > header ~ * { margin-top: 18px }
+
+/* Keep the final actions after the disclosure, even on a short or zoomed screen. */
+.reviewActions {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1.65fr);
+  gap: 8px;
+  border-top: 1px solid #e4e8f0;
+  padding-top: 12px;
+}
+.reviewActions button { min-height: 52px; padding-block: 10px }
+@container (max-width: 16rem) {
+  .reviewActions { grid-template-columns: minmax(0,1fr) }
+}
+
 @media (min-width: 960px) {
   .layout {
     grid-template-columns: minmax(0, 1fr) minmax(310px, 32%);

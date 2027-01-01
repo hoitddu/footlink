@@ -31,10 +31,11 @@ export function nextLifecycleChange(state: DemoAppState, now: number) {
 export function participationHistory(state: DemoAppState, now: number) {
   const starts = new Map(state.matches.map((match) => [match.id, Date.parse(match.start_at)]));
   return state.participationRequests.filter((row) => {
-    if (row.requester_profile_id !== state.currentProfileId) return false;
+    if (row.requester_profile_id !== state.currentProfileId || row.requester_dismissed) return false;
     const start = starts.get(row.match_id);
-    return start !== undefined && (start > now || ["expired", "withdrawn", "rejected"].includes(row.status));
-  }).sort((a, b) => b.created_at.localeCompare(a.created_at));
+    const unresolved = row.status === "confirmed" && Boolean(row.cancellation_requested_at);
+    return start !== undefined && (start > now || unresolved || ["expired", "withdrawn", "rejected"].includes(row.status));
+  }).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 }
 
 // A stale snapshot must lose contact actions on time even while offline.

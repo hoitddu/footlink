@@ -1,4 +1,4 @@
-export type BetaStats = Record<string, number | null>;
+export type BetaStats = Record<string, number | boolean | null>;
 
 export function betaCount(stats: BetaStats, key: string) {
   const value = stats && Object.hasOwn(stats, key) ? stats[key] : null;

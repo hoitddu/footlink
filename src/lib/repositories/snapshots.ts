@@ -126,7 +126,9 @@ export function deriveNotificationsFromRequests(
         kind: approved ? "cancellation_approved" : reminder ? "contact_reminder" : "cancellation_requested",
         title: approved ? "참가 취소가 승인됐어요" : reminder ? "확정 대기 중인 신청이 있어요" : "참가 취소 요청이 있어요",
         body: reminder ? `${match.title} 연락처를 공유한 지 30분이 지났어요. 확정 여부를 확인해 주세요.` : match.title,
-        href: approved ? `/activity?tab=requests&highlight=${request.id}` : `/activity?tab=listings&highlight=${match.id}`,
+        href: approved ? `/activity?tab=requests&highlight=${request.id}`
+          : !reminder && Date.parse(match.start_at) <= Date.now() ? "/attendance"
+          : `/activity?tab=listings&highlight=${match.id}`,
         related_match_id: match.id, related_request_id: request.id,
         created_at: reminder ? new Date(Date.parse(request.shared_at!) + 30 * 60_000).toISOString()
           : (approved ? request.decided_at : request.cancellation_requested_at) ?? request.created_at,

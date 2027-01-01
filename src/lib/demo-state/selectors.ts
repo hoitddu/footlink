@@ -38,7 +38,7 @@ export function getMyParticipationRequests(state: DemoAppState) {
 
   return state.participationRequests
     .filter((request) => {
-      if (request.requester_profile_id !== state.currentProfileId) {
+      if (request.requester_profile_id !== state.currentProfileId || request.requester_dismissed) {
         return false;
       }
 
@@ -46,7 +46,7 @@ export function getMyParticipationRequests(state: DemoAppState) {
 
       return Boolean(match && new Date(match.start_at).getTime() > now);
     })
-    .sort((left, right) => right.created_at.localeCompare(left.created_at));
+    .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at));
 }
 
 export function getInboundRequestsForMatch(
@@ -55,7 +55,7 @@ export function getInboundRequestsForMatch(
 ) {
   return state.participationRequests
     .filter((request) => request.match_id === matchId)
-    .sort((left, right) => right.created_at.localeCompare(left.created_at));
+    .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at));
 }
 
 export function getHostedMatches(state: DemoAppState) {
@@ -67,7 +67,7 @@ export function getHostedMatches(state: DemoAppState) {
         ["open", "matched"].includes(match.status) &&
         new Date(match.start_at).getTime() > now,
     )
-    .sort((left, right) => left.start_at.localeCompare(right.start_at));
+    .sort((left, right) => Date.parse(left.start_at) - Date.parse(right.start_at));
 }
 
 export function getNotificationsForCurrentProfile(state: DemoAppState) {
@@ -75,7 +75,7 @@ export function getNotificationsForCurrentProfile(state: DemoAppState) {
     .filter(
       (notification) => notification.profile_id === state.currentProfileId,
     )
-    .sort((left, right) => right.created_at.localeCompare(left.created_at));
+    .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at));
 }
 
 export function getUnreadNotificationCount(state: DemoAppState) {
@@ -113,7 +113,8 @@ export function getParticipationForMatch(
   return state.participationRequests.find(
     (request) =>
       request.match_id === matchId &&
-      request.requester_profile_id === requesterId,
+      request.requester_profile_id === requesterId &&
+      !(requesterId === state.currentProfileId && request.requester_dismissed),
   );
 }
 

@@ -6,7 +6,7 @@ test.use({ timezoneId: "Asia/Seoul", viewport: { width: 390, height: 844 } });
 
 async function enterDemo(page: Page) {
   await page.goto(origin);
-  await page.getByRole("link", { name: "경기 찾기", exact: true }).click();
+  await page.getByRole("link", { name: "전체 경기 보기", exact: true }).click();
   await expect(page.getByText("미리보기용 예시 경기입니다.")).toBeVisible();
   await expect(page.getByRole("group", { name: "경기 날짜" }).getByRole("button")).toHaveCount(8);
 }
@@ -28,7 +28,7 @@ test("entry needs neither storage nor location and all seven dates fit", async (
   await expect(page.getByText("이 조건에 맞는 경기가 없어요")).toBeVisible();
   await page.getByRole("button", { name: "전체 경기 보기" }).click();
   await expect(page.getByRole("article").first()).toBeVisible();
-  await page.getByLabel("경기 정렬").selectOption("distance");
+  await page.getByRole("combobox", { name: "경기 정렬" }).selectOption("distance");
   await page.getByRole("button", { name: "내 위치 사용" }).click();
   await expect(page.getByText(/위치를 확인하지 못해/)).toBeVisible();
   expect(errors).toEqual([]);
@@ -41,7 +41,7 @@ test("sport selection persists on reload and GPS is not included in links", asyn
   await page.getByRole("button", { name: "축구", exact: true }).click();
   await page.reload();
   await expect(page.getByRole("button", { name: "축구", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await page.getByLabel("경기 정렬").selectOption("distance");
+  await page.getByRole("combobox", { name: "경기 정렬" }).selectOption("distance");
   await page.getByRole("button", { name: "내 위치 사용" }).click();
   await expect(page.getByRole("button", { name: "위치 사용 끄기" })).toBeVisible();
   await page.getByRole("article").first().click();

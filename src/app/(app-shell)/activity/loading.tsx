@@ -1,5 +1,5 @@
 function Shimmer({ className }: { className: string }) {
-  return <div className={`animate-pulse rounded-full bg-[#e7ece7] ${className}`} />;
+  return <div className={`max-w-full animate-pulse rounded-full bg-[#e7ece7] ${className}`} />;
 }
 
 function RequestCard() {

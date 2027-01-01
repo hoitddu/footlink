@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowUpRight, LoaderCircle, TicketCheck } from "lucide-react";
 
-import { enrollAction, getEnrollmentAction, prepareEnrollmentAction } from "@/app/actions/account";
+import { enrollAction, getEnrollmentAction, getInviteWindowAction, prepareEnrollmentAction } from "@/app/actions/account";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { isDemoDataSource } from "@/lib/app-config";
 import { CONSENT_VERSION, type BetaStatus } from "@/lib/current-profile-beta";
 
-type GateState = "checking" | "invite" | "enrolled" | "suspended" | "session" | "error";
+type GateState = "checking" | "closed" | "invite" | "enrolled" | "suspended" | "session" | "error";
 
 function gateState(status: BetaStatus): GateState {
   return status.suspended ? "suspended" : status.enrolled ? "enrolled" : "invite";
@@ -30,14 +30,13 @@ function LiveGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    void getEnrollmentAction().then(
-      (status) => {
-        if (!active) return;
-        owner.current = status.ownerId;
-        setState(gateState(status));
-      },
-      () => { if (active) setState("error"); },
-    );
+    void getEnrollmentAction().then(async (status) => {
+      if (!active) return;
+      owner.current = status.ownerId;
+      const next = gateState(status);
+      const closed = next === "invite" && !await getInviteWindowAction();
+      if (active) setState(closed ? "closed" : next);
+    }).catch(() => { if (active) setState("error"); });
     return () => { active = false; };
   }, []);
 
@@ -57,7 +56,7 @@ function LiveGate({ children }: { children: ReactNode }) {
       };
       const id = await prepareEnrollmentAction(owner.current, input);
       if (!id) {
-        setState("session");
+        setState(await getInviteWindowAction() ? "session" : "closed");
         return;
       }
       owner.current = id;
@@ -71,13 +70,16 @@ function LiveGate({ children }: { children: ReactNode }) {
         return;
       }
       if (result === "invalid") {
+        if (!await getInviteWindowAction()) { setState("closed"); return; }
         setError("초대 코드가 유효하지 않거나 지금은 모집이 마감됐어요. 초대한 분에게 확인해 주세요.");
         return;
       }
       const status = await getEnrollmentAction();
       setState(status.ownerId === id ? gateState(status) : "session");
     } catch {
-      setError("참여 자격을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.");
+      // A failed reply can follow a successful redemption. Recheck the persisted
+      // session before offering another attempt with a single-use code.
+      setState("error");
     } finally {
       lock.current = false;
       setPending(false);
@@ -119,6 +121,12 @@ function LiveGate({ children }: { children: ReactNode }) {
           {error && <p role="alert" className="rounded-xl bg-[#fff0e9] p-3 text-[#923415]">{error}</p>}
           <Button className="w-full whitespace-normal" size="lg" disabled={pending}>{pending ? "확인 중…" : "초대 확인하고 계속하기"}</Button>
         </form>
+      ) : state === "closed" ? (
+        <div className="space-y-3">
+          <p>지금은 신규 초대를 받지 않아요. 기존 회원은 연결한 이메일로 로그인해 주세요.</p>
+          <Link href="/account" prefetch={false} className="block font-bold text-[#244ff1] underline underline-offset-2">기존 회원 로그인</Link>
+          <Link href="/home" prefetch={false} className="block font-bold text-[#244ff1]">전체 경기 보기</Link>
+        </div>
       ) : state === "suspended" ? (
         <Link className="block font-bold text-[#244ff1] underline underline-offset-2" href="/account">계정 관리에서 이의 신청하기</Link>
       ) : (

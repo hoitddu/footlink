@@ -1,5 +1,5 @@
 function Shimmer({ className }: { className: string }) {
-  return <div className={`animate-pulse rounded-full bg-[#e7ece7] ${className}`} />;
+  return <div className={`max-w-full animate-pulse rounded-full bg-[#e7ece7] ${className}`} />;
 }
 
 export default function MatchDetailLoading() {
@@ -34,7 +34,7 @@ export default function MatchDetailLoading() {
       <div className="surface-card rounded-[1.25rem] px-4 py-3">
         <div className="flex items-start gap-2.5">
           <Shimmer className="mt-0.5 h-4 w-4 shrink-0 rounded" />
-          <div>
+          <div className="min-w-0">
             <Shimmer className="h-4 w-40" />
             <Shimmer className="mt-1.5 h-3.5 w-20" />
           </div>
@@ -46,7 +46,7 @@ export default function MatchDetailLoading() {
       <div className="surface-card rounded-[1.25rem] px-4 py-3">
         <div className="flex items-center gap-2.5">
           <div className="h-8 w-8 animate-pulse rounded-full bg-[#eef2ee]" />
-          <div>
+          <div className="min-w-0">
             <Shimmer className="h-4 w-24" />
             <Shimmer className="mt-1 h-3 w-32" />
           </div>

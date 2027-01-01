@@ -3,6 +3,8 @@
 import { unwrapAction } from "@/lib/errors";
 
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
+import { useVisibleRefresh } from "@/components/app/use-visible-refresh";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, Check, MapPin, MessageCircleMore, Phone, UserRound } from "lucide-react";
@@ -118,6 +120,7 @@ function MatchDetailBody({
   initialState,
   onSubmitParticipation,
   profileCompletionEnabled = false,
+  demoReady = true,
   hydratePersonalState = false,
 }: {
   matchId: string;
@@ -126,9 +129,17 @@ function MatchDetailBody({
   initialState: DemoAppState;
   onSubmitParticipation: () => Promise<string>;
   profileCompletionEnabled?: boolean;
+  demoReady?: boolean;
   hydratePersonalState?: boolean;
 }) {
+  const router = useRouter();
   const [snapshot, setState] = useState(initialState);
+  const [source, setSource] = useState(initialState);
+  // A route refresh keeps component state. Replace only the stale server snapshot.
+  if (profileCompletionEnabled && source !== initialState) {
+    setSource(initialState);
+    setState(initialState);
+  }
   const [personalizationReady, setPersonalizationReady] =
     useState(!hydratePersonalState);
   const [profileSheetOpen, setProfileSheetOpen] = useState(false);
@@ -156,6 +167,23 @@ function MatchDetailBody({
   const [successRequestId, setSuccessRequestId] = useState<string | null>(null);
   const [joinSubmitPending, setJoinSubmitPending] = useState(false);
   const [error, setError] = useState("");
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const dialogOpen = inviteOpen || profileSheetOpen || reviewOpen || successSheetOpen;
+  const wasDialogOpen = useRef(false);
+  useEffect(() => {
+    // Enrollment, profile, review and confirmation can replace one another.
+    // Return to the current action only after the last dialog has closed.
+    const closing = wasDialogOpen.current && !dialogOpen;
+    wasDialogOpen.current = dialogOpen;
+    if (!closing) return;
+    // Wait for the outgoing focus trap to release the document before restoring focus.
+    const timer = window.setTimeout(() => {
+      if (!document.querySelector('[role="dialog"][data-state="open"]')) {
+        actionsRef.current?.querySelector<HTMLElement>("a[href], button:not(:disabled)")?.focus();
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [dialogOpen]);
 
   const match = useMemo(
     () => getMatchMetaForState(state, matchId, clock),
@@ -167,6 +195,8 @@ function MatchDetailBody({
   const activeRequest = match
     ? getActiveParticipationForMatch(state, match.id, resolvedProfile?.id ?? "")
     : undefined;
+  useVisibleRefresh(router.refresh,
+    profileCompletionEnabled && !dialogOpen && !joinSubmitPending && !!activeRequest, 60_000);
   const connected = activeRequest?.status === "accepted" || activeRequest?.status === "confirmed";
   const access = useContactAccess(resolvedProfile?.id, activeRequest, match, clock, profileCompletionEnabled);
   const contactActions = access.actions;
@@ -382,7 +412,7 @@ function MatchDetailBody({
                 <h3 className="text-lg font-bold tracking-tight wrap-anywhere">모집자 {match.organizer?.nickname ?? ""}</h3>
                 {requestLabel && <p className="text-sm font-bold text-[#244ff1]">{requestLabel}</p>}
               </div>
-              {!isHost && <Link href={`/safety?match=${match.id}&target=${match.creator_profile_id}`}
+              {!isHost && <Link prefetch={false} href={`/safety?match=${encodeURIComponent(match.id)}&target=${encodeURIComponent(match.creator_profile_id)}`}
                 className="inline-flex min-h-11 items-center text-sm font-medium text-[#556277] underline underline-offset-4">신고·차단</Link>}
             </div>
             {match.note && (
@@ -411,7 +441,7 @@ function MatchDetailBody({
               <p className="text-[13px] font-medium text-[#556277] min-[960px]:text-[15px]">1인 참가비</p>
               <strong className="text-xl font-extrabold tracking-tight tabular-nums min-[960px]:text-2xl">{feeLabel}</strong>
             </div>
-            <div className={cn(
+            <div ref={actionsRef} className={cn(
               "grid min-w-0 gap-2",
               actionCount === 3 ? "grid-cols-2 min-[400px]:grid-cols-3 min-[960px]:grid-cols-2" : actionCount === 2 ? "grid-cols-2" : "grid-cols-1",
             )}>
@@ -441,7 +471,7 @@ function MatchDetailBody({
                 <Button
                   size="lg"
                   type="button"
-                  disabled={checking || joinSubmitPending || !personalizationReady}
+                  disabled={!demoReady || checking || joinSubmitPending || !personalizationReady}
                   aria-haspopup="dialog"
                   onClick={checkEnrollment}
                 >
@@ -505,7 +535,7 @@ function MatchDetailBody({
                   {schedule}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span>참가비 {formatFee(match.fee)}</span>
+                <span>참가비 {feeLabel}</span>
               </div>
             </div>
 
@@ -569,6 +599,7 @@ function DemoMatchDetailScreen(props: {
       {...props}
       key={props.matchId + (hydrated ? "-ready" : "-initial")}
       initialState={state}
+      demoReady={hydrated}
       onSubmitParticipation={async () => {
         const request = actions.submitParticipation({
           matchId: props.matchId,

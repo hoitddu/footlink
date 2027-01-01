@@ -96,7 +96,7 @@ const getCachedPublicProfiles = cache(
   },
 );
 
-export async function getFeedDataSource(context: FeedContext): Promise<FeedDataSource> {
+export async function getVisibleFeed(context: Pick<FeedContext, "regionSlug">) {
   // The seven-day window changes at Korean midnight.
   const [data, user] = await Promise.all([
     getCachedFeedRows(context.regionSlug ?? "suwon", kstStartOfDay(Date.now())),
@@ -105,15 +105,20 @@ export async function getFeedDataSource(context: FeedContext): Promise<FeedDataS
   const blocked = new Set<string>();
   if (user) {
     const { data: ids, error } = await (await createServerSupabaseClient()).rpc("beta_hidden_hosts");
-    if (error) throw error;
-    for (const id of ids ?? []) blocked.add(id);
+    if (error || !Array.isArray(ids)) throw error ?? new Error("HOST_FILTER_UNAVAILABLE");
+    for (const id of ids) blocked.add(id);
   }
 
   return {
     matches: (data ?? []).filter((m) => !blocked.has(m.creator_profile_id)).map(mapMatchRow),
-    participationRequests: [],
-    profiles: [],
-    regions: REGION_OPTIONS,
+    signedIn: Boolean(user),
+  };
+}
+
+export async function getFeedDataSource(context: FeedContext): Promise<FeedDataSource> {
+  const { matches } = await getVisibleFeed(context);
+  return {
+    matches, participationRequests: [], profiles: [], regions: REGION_OPTIONS,
   };
 }
 

@@ -12,7 +12,9 @@ try {
   page.setDefaultTimeout(12000);
   const start = Date.now();
   await page.goto(url.href, { waitUntil: "domcontentloaded" });
-  await page.getByRole("link", { name: "경기 찾기", exact: true }).click();
+  await page.locator('[aria-busy="false"]').first().waitFor();
+  if (await page.getByRole("button", { name: "다시 불러오기", exact: true }).isVisible()) throw new Error();
+  await page.getByRole("link", { name: /^(경기 찾기|전체 경기 보기)$/ }).click();
   step = "경기 목록";
   const count = page.getByText(/^모집 중 [0-9]+건$/);
   await count.or(page.getByRole("heading", { name: /불러오지 못했어요/ })).first().waitFor();

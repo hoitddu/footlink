@@ -41,7 +41,7 @@ export function MatchReviewSheet(props: Review) {
 
   return (
     <Sheet open onOpenChange={(next) => { if (!next && !pending) onCancel(); }}>
-      <SheetContent className="space-y-5">
+      <SheetContent className={styles.review}>
         <header>
           <SheetTitle className="text-[23px] font-extrabold tracking-tight">
             {creating ? "모집 내용 확인" : "참여 내용 확인"}
@@ -69,7 +69,7 @@ export function MatchReviewSheet(props: Review) {
           </div>
           <div className="space-y-3 p-4 sm:px-5">
             {match.address && <p className="text-sm leading-5 text-[#556277]">{match.address}</p>}
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm font-semibold text-[#556277]">1인 참가비</span>
               <strong className="text-xl font-extrabold">{match.fee === 0 ? "무료" : formatFee(match.fee)}</strong>
             </div>
@@ -101,7 +101,7 @@ export function MatchReviewSheet(props: Review) {
           </div>
         )}
 
-        <div className="sticky bottom-0 grid grid-cols-[1fr_1.65fr] gap-2 border-t border-[#e4e8f0] bg-white pt-3">
+        <div className={styles.reviewActions}>
           <Button type="button" size="lg" variant="secondary" className="px-1" disabled={pending} onClick={onCancel}>
             {creating ? "수정하기" : "취소"}
           </Button>

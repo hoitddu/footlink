@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { refreshEvent } from "@/components/app/use-visible-refresh";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { buildContactActions, resolveContactType, type ContactAction } from "@/lib/contact";
 import { nextLifecycleChange, projectLifecycle } from "@/lib/lifecycle";
@@ -86,6 +87,8 @@ export function useContactAccess(
       if (controller.signal.aborted || document.visibilityState !== "visible") return;
       if (!href || !allowed()) {
         setRevoked(request);
+        setError("연락이 종료됐어요. 최신 참가 상태를 확인해 주세요.");
+        window.dispatchEvent(new Event(refreshEvent));
         return;
       }
       // Never put the number or chat link in a reusable live anchor.

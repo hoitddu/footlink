@@ -6,7 +6,7 @@ import {
   caseParams, enrollmentParams, parseBetaStatus, prepareEnrollment, redeemEnrollment,
   type AccountCaseKind, type EnrollmentInput,
 } from "@/lib/current-profile-beta";
-import { createServerSupabaseClient, getServerAuthUser } from "@/lib/supabase/server";
+import { createPublicServerSupabaseClient, createServerSupabaseClient, getServerAuthUser } from "@/lib/supabase/server";
 
 export async function getEnrollmentAction() {
   if (getAppDataSource() !== "supabase") throw new Error("LIVE_ONLY");
@@ -18,9 +18,19 @@ export async function getEnrollmentAction() {
   return { ownerId: user.id, ...parseBetaStatus(data) };
 }
 
+// Availability only. Never return seat counts, invite codes or member records.
+export async function getInviteWindowAction(): Promise<boolean> {
+  if (getAppDataSource() !== "supabase") return false;
+  const { data, error } = await createPublicServerSupabaseClient()
+    .rpc("beta_invites_open").abortSignal(AbortSignal.timeout(4000));
+  if (error || typeof data !== "boolean") throw new Error("INVITE_STATE_UNAVAILABLE");
+  return data;
+}
+
 export async function prepareEnrollmentAction(expectedOwner: string | null, input: EnrollmentInput) {
   if (getAppDataSource() !== "supabase" || !enrollmentParams(input)) return null;
   const user = await getServerAuthUser();
+  if (!await getInviteWindowAction()) return null;
   return prepareEnrollment(expectedOwner, user?.id ?? null, ensureAnonymousSessionAction);
 }
 

@@ -53,14 +53,11 @@ export function validateVenueTerms(input: VenueTerms): string | null {
   if (input.venue_confirmed !== true) {
     return "해당 날짜와 시간에 구장 예약이 확정됐는지 확인해 주세요.";
   }
-  if (input.settlement !== "onsite" && input.settlement !== "advance") {
-    return "참가비를 정산할 시점을 선택해 주세요.";
+  if (input.settlement !== "onsite") {
+    return "초대 베타에서는 현장 정산만 가능해요.";
   }
   if (!validInteger(input.fee, 0, 2_147_483_647)) {
     return "1인 참가비를 0원 이상의 정수로 입력해 주세요.";
-  }
-  if (input.fee === 0 && input.settlement !== "onsite") {
-    return "무료 경기에는 사전 정산을 설정할 수 없어요.";
   }
   if (!validText(input.venue_rules, 200, true)) {
     return "비용과 구장 이용 안내를 200자 이내로 입력해 주세요.";
