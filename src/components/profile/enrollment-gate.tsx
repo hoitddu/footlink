@@ -115,14 +115,14 @@ function LiveGate({ children }: { children: ReactNode }) {
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#edf1ff] text-[#244ff1]">
           <TicketCheck aria-hidden size={22} />
         </span>
-        {state === "suspended" ? "현재 이용이 제한된 계정이에요" : "수원 초대 베타"}
+        {state === "suspended" ? "현재 이용이 제한된 계정이에요" : "수원 경기 초대"}
       </h2>
       {state === "invite" || state === "renew" ? (
         <form onSubmit={enroll} className="space-y-4">
           {state === "renew" ? (
             <p>참가 확정과 연락처 제공 방식이 바뀌었어요. 기존 회원은 초대 코드 없이 새 안내를 확인할 수 있어요.</p>
           ) : <>
-          <p>모집과 신청은 초대받은 만 19세 이상만 가능해요. 이전에 이메일을 연결했다면 먼저 <Link className="font-bold text-[#244ff1] underline underline-offset-2" href={accountHref}>로그인</Link>하세요.</p>
+          <p>단체 초대는 받은 링크를 열어 간편 로그인하세요. 모집과 신청은 초대받은 만 19세 이상만 가능해요. 이전에 이메일을 연결했다면 먼저 <Link className="font-bold text-[#244ff1] underline underline-offset-2" href={accountHref}>로그인</Link>하세요.</p>
           <label className="block space-y-1.5 font-bold text-[#101828]">
             초대 코드
             <Input name="invite" className="uppercase tracking-wider placeholder:tracking-normal" autoComplete="off" spellCheck={false} autoCapitalize="characters" pattern="[A-Za-z0-9]{16}" required placeholder="영문·숫자 16자리" />
@@ -130,14 +130,14 @@ function LiveGate({ children }: { children: ReactNode }) {
           <p>초대 코드는 확인 즉시 한 번 사용돼요. 이메일 인증 전까지 이 브라우저와 쿠키를 유지해 주세요. 인증을 마쳐야 프로필 저장과 모집·신청이 가능해요.</p>
           </> }
           <div className="space-y-1 rounded-2xl bg-[#f4f6fa] p-3 text-[#101828] sm:p-4">
-            <Link className="font-bold text-[#244ff1] underline underline-offset-2" href="/privacy" target="_blank" rel="noopener noreferrer">베타 이용 규칙과 개인정보 처리 안내 보기 <ArrowUpRight className="inline" size={16} aria-hidden /></Link>
+            <Link className="font-bold text-[#244ff1] underline underline-offset-2" href="/privacy" target="_blank" rel="noopener noreferrer">이용 규칙과 개인정보 처리 안내 보기 <ArrowUpRight className="inline" size={16} aria-hidden /></Link>
             <label className="flex min-h-11 cursor-pointer items-center gap-3 py-1.5 font-medium">
               <input className="size-5 shrink-0 accent-[#244ff1]" name="adult" type="checkbox" required />
               저는 만 19세 이상입니다. (필수)
             </label>
             <label className="flex min-h-11 cursor-pointer items-center gap-3 py-1.5 font-medium">
               <input className="size-5 shrink-0 accent-[#244ff1]" name="consent" type="checkbox" required />
-              베타 이용 규칙 및 참여에 필요한 개인정보 수집·이용에 동의합니다. (필수)
+              이용 규칙 및 참여에 필요한 개인정보 수집·이용에 동의합니다. (필수)
             </label>
             <label className="flex min-h-11 cursor-pointer items-center gap-3 py-1.5 font-medium">
               <input className="size-5 shrink-0 accent-[#244ff1]" name="sharing" type="checkbox" required />
@@ -155,7 +155,7 @@ function LiveGate({ children }: { children: ReactNode }) {
         </div>
       ) : state === "operator" ? (
         <div className="space-y-3">
-          <p>운영자 계정은 초대 코드를 사용할 수 없어요. 총무와 선수에게 각자 사용할 코드를 보내 주세요.</p>
+          <p>운영자 계정은 초대 코드를 사용할 수 없어요. 초대 링크 또는 개인 코드를 발급해 주세요.</p>
           <Link href="/ops" prefetch={false} className="block min-h-12 rounded-xl bg-[#244ff1] p-3 text-center font-bold text-white">운영자 도구 열기</Link>
           <Link href="/account" prefetch={false} className="block min-h-11 py-2 font-bold text-[#244ff1] underline underline-offset-2">내 계정 관리</Link>
         </div>

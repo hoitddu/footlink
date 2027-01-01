@@ -14,7 +14,7 @@ const pageTitles: Record<string, string> = {
   "/account": "계정 관리",
   "/privacy": "이용 규칙과 개인정보 처리 안내",
   "/safety": "신고·차단",
-  "/ops": "베타 운영",
+  "/ops": "서비스 운영",
 };
 
 export function ScreenHeader({ href = "/home", ariaLabel = "경기 목록으로 돌아가기" }: {href?: string; ariaLabel?: string}) {

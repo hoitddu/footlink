@@ -15,7 +15,7 @@ export function LaunchReadiness({ model }: { model: Dashboard }) {
   const urgent = count(model.open_critical);
   const missing = incompletePolicy(process.env);
   const seats = control.stage || 5;
-  const required = requiredChecks(seats);
+  const required = requiredChecks(seats, control.direct_release);
   const due = required.filter(key => !checks[key]?.trim());
   const rows = [
     { label: "공개 안내", detail: missing.length ? missing.map(key => policyLabels[key]).join(" · ") + " 확인 필요" : "필수 5개 항목 입력됨", ok: !missing.length },
@@ -25,7 +25,7 @@ export function LaunchReadiness({ model }: { model: Dashboard }) {
   return (
     <section className="surface-card min-w-0 space-y-3 p-4 text-sm leading-6 sm:p-6">
       <h2 className="flex flex-wrap items-center justify-between gap-2 text-[18px] font-extrabold">
-        {seats}인 초대 준비
+        {control.direct_release ? "바로 출시 준비" : seats + "인 초대 준비"}
         <span className="text-[15px] font-bold text-[#1946cc]">필수 증빙 {required.length - due.length} / {required.length}</span>
       </h2>
       <progress className="block h-2 w-full overflow-hidden rounded-full accent-[#244ff1]" aria-label="필수 증빙 완료" value={required.length - due.length} max={required.length} />

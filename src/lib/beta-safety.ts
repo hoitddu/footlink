@@ -22,7 +22,10 @@ export type OpsCase = SafetyCase & {
 export type Inbox = { cases: SafetyCase[]; blocks: { id: string; nickname: string }[] };
 export type Dashboard = {
   verified_operators?: number; open_critical?: number;
-  stats: BetaStats; control: { recruiting: boolean; seats: number; pilot?: boolean; stage?: number; stage_at?: string };
+  stats: BetaStats; control: {
+    recruiting: boolean; seats: number; pilot?: boolean; stage?: number; stage_at?: string;
+    direct_release?: boolean; direct_at?: string | null;
+  };
   games?: { id: string; title: string; start_at: string; remaining_slots: number }[];
   roster?: { id: string; nickname: string | null; since: string }[];
   erased?: string[];
@@ -43,13 +46,14 @@ export const gates = {
 export function validEvidence(text: string, max: number) {
   return text.trim().length >= 2 && text.length <= max && !text.includes("\0") && !containsContact(text);
 }
-export function requiredChecks(seats: number) {
+export function requiredChecks(seats: number, direct = false) {
   return (Object.keys(gates) as Array<keyof typeof gates>).filter(key =>
-    key.startsWith("P") || key === "M01" || (seats > 5 && ["S01","S02","G01"].includes(key)) ||
-    (seats === 30 && key === "G02"));
+    key.startsWith("P") || key === "M01" || (seats > 5 && ["S01","S02"].includes(key)) ||
+    (!direct && ((seats > 5 && key === "G01") || (seats === 30 && key === "G02"))));
 }
-export function canOpen(checks: Record<string, string>, seats: number) {
-  return [5,10,30].includes(seats) && requiredChecks(seats).every(key => Boolean(checks[key]?.trim()));
+export function canOpen(checks: Record<string, string>, seats: number, direct = false) {
+  return (direct ? seats === 30 : [5,10,30].includes(seats)) &&
+    requiredChecks(seats,direct).every(key => Boolean(checks[key]?.trim()));
 }
 export function staffingReady(model: Pick<Dashboard, "verified_operators" | "open_critical">) {
   return typeof model.verified_operators === "number" && Number.isSafeInteger(model.verified_operators) &&

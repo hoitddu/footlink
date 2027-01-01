@@ -19,6 +19,7 @@ export const config = {
     "/notifications/:path*",
     "/profile/:path*",
     "/account/:path*",
+    "/join/:path*",
     "/safety/:path*",
     "/attendance/:path*",
     "/ops/:path*",

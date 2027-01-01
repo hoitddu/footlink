@@ -149,7 +149,7 @@ test("visitor preview is keyboard accessible, local and readable with doubled te
   await expect(guide).toContainText("경기 조건 확인하기");
   await guide.getByRole("button", { name: "첫 화면으로 돌아가기" }).press("Enter");
   await expect(sample).toBeFocused();
-  await page.getByRole("button", { name: "초대 베타 안내" }).click();
+  await page.getByRole("button", { name: "회원 초대 안내" }).click();
   await expect(page.getByRole("dialog")).toContainText("예시 화면에서는");
   await expect(page.getByRole("link", { name: "초대 코드 입력" })).toHaveCount(0);
   await page.keyboard.press("Escape");

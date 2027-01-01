@@ -9,7 +9,7 @@ type PlayerFieldsProps = {
   setNickname: (name: string) => void;
   ageBand: number;
   setAgeBand: (age: number) => void;
-  skillLevel: SkillLevel;
+  skillLevel: SkillLevel | null;
   setSkillLevel: (level: SkillLevel) => void;
 };
 

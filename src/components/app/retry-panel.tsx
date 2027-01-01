@@ -1,9 +1,11 @@
 "use client";
 
+import { ReportTrouble } from "@/components/app/report-trouble";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useRef, useTransition } from "react";
 import { RefreshCw, WifiOff } from "lucide-react";
+import { signalLaunch } from "@/lib/launch-events";
 import { trackBeta } from "@/lib/beta-events";
 import { Wordmark } from "@/components/app/wordmark";
 
@@ -12,9 +14,10 @@ export function RetryPanel({ feed = false, reset }: { feed?: boolean; reset?: ()
   const router = useRouter();
   const reported = useRef(false);
   useEffect(() => {
-    if (!feed || reported.current) return;
+    if (reported.current) return;
     reported.current = true;
-    trackBeta("feed_error");
+    signalLaunch("screen_error");
+    if (feed) trackBeta("feed_error");
   }, [feed]);
 
   return (
@@ -37,6 +40,7 @@ export function RetryPanel({ feed = false, reset }: { feed?: boolean; reset?: ()
           {pending ? "불러오는 중" : "다시 시도"}
         </button>
         <Link href="/" className="mt-3 inline-flex min-h-11 items-center justify-center px-4 text-sm font-semibold text-[#556277] underline underline-offset-4">첫 화면으로 돌아가기</Link>
+        <ReportTrouble area="screen" />
       </section>
     </div>
   );

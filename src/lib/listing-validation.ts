@@ -51,7 +51,7 @@ export function validateVenueTerms(input: VenueTerms): string | null {
     return "해당 날짜와 시간에 구장 예약이 확정됐는지 확인해 주세요.";
   }
   if (input.settlement !== "onsite") {
-    return "초대 베타에서는 현장 정산만 가능해요.";
+    return "풋링크에서는 현장 정산만 가능해요.";
   }
   if (!validInteger(input.fee, 0, 2_147_483_647)) {
     return "1인 참가비를 0원 이상의 정수로 입력해 주세요.";

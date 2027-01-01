@@ -22,6 +22,11 @@ try {
   await db.query(`
     create schema auth;
     create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz, is_anonymous boolean, banned_until timestamptz, deleted_at timestamptz);
+    create table auth.sessions(id uuid primary key, user_id uuid not null, not_after timestamptz);
+    create table auth.identities(user_id uuid not null, provider text not null);
+    create function auth.jwt() returns jsonb language sql stable as $$
+      select nullif(current_setting('request.jwt.claims',true),'')::jsonb
+    $$;
     create function auth.uid() returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
     $$;
