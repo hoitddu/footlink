@@ -9,8 +9,6 @@ import {
   ChevronRight,
   Check,
   LockKeyhole,
-  Minus,
-  Plus,
   MapPin,
   MessageCircleMore,
   Phone,
@@ -50,8 +48,6 @@ import {
   normalizeContactValue,
 } from "@/lib/contact";
 import {
-  getMatchPositionLabel,
-  getMatchPositionOptions,
   getSkillLevelLabel,
   getSportLabel,
   SKILL_LEVELS,
@@ -62,7 +58,9 @@ import { ProfileLoadError } from "@/components/profile/profile-load-error";
 import { useCurrentProfileState } from "@/lib/current-profile-context";
 import { useDemoApp } from "@/lib/demo-state/provider";
 import { KST_DAY_MS, kstDateId } from "@/lib/kst";
-import { isSuwonPlace, MAX_NOTE_LENGTH, validateListing, validateListingStart, validateVenueTerms } from "@/lib/listing-validation";
+import { FeeFields, initialRecruitment, recruitmentInput, RecruitmentFields } from "@/components/create/recruitment-fields";
+import { SERVICE_CITIES, venueRegion } from "@/lib/venue-regions";
+import { MAX_NOTE_LENGTH, validateListing, validateListingStart, validateVenueTerms } from "@/lib/listing-validation";
 import { formatMatchFormatLabel } from "@/lib/match-format";
 import { containsContact } from "@/lib/public-text";
 import { isProfileComplete } from "@/lib/profiles";
@@ -77,7 +75,6 @@ import type {
   CreateMatchInput,
   DirectContactType,
   FutsalFormatOption,
-  MatchPosition,
   Profile,
   SkillLevel,
   SportType,
@@ -145,52 +142,8 @@ function snapDurationMinutes(minutes: number) {
 }
 
 function formatFeeLabel(value: number) {
-  return `${value.toLocaleString("ko-KR")}원`;
-}
-
-function StepperField({
-  label,
-  value,
-  onDecrease,
-  onIncrease,
-  atMin,
-  atMax = false,
-}: {
-  label: string;
-  value: string;
-  onDecrease: () => void;
-  onIncrease: () => void;
-  atMin: boolean;
-  atMax?: boolean;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-1.5">
-      <span className={FORM_LABEL_CLASS}>{label}</span>
-      <div className="flex w-[min(100%,12rem)] min-w-0 items-center gap-[4px] rounded-2xl bg-[#f4f6fa] p-[4px]">
-        <button
-          type="button"
-          aria-label={label + " 줄이기"}
-          onClick={onDecrease}
-          disabled={atMin}
-          className="grid size-[44px] shrink-0 place-items-center rounded-xl border border-[#dce2ec] bg-white disabled:opacity-40"
-        >
-          <Minus aria-hidden="true" className="h-4 w-4" />
-        </button>
-        <output aria-label={label} className="min-w-0 flex-1 text-center font-bold wrap-anywhere tabular-nums">
-          {value}
-        </output>
-        <button
-          type="button"
-          aria-label={label + " 늘리기"}
-          onClick={onIncrease}
-          disabled={atMax}
-          className="grid size-[44px] shrink-0 place-items-center rounded-xl bg-[#244ff1] text-white disabled:opacity-40"
-        >
-          <Plus aria-hidden="true" className="h-4 w-4" />
-        </button>
-      </div>
-    </div>
-  );
+  if (!Number.isFinite(value)) return "금액 미입력";
+  return value ? `${value.toLocaleString("ko-KR")}원` : "무료";
 }
 
 function DurationWheelColumn({
@@ -320,7 +273,12 @@ function CreateListingFormBody({
   const resolvedProfile = completedProfile ?? currentProfile ?? null;
   const original = editing && template ? inKorea(Date.parse(template.start)) : null;
   const [sport, setSport] = useState<SportType>(template?.sport ?? "futsal");
-  const [neededCount, setNeededCount] = useState(template?.slots ?? 1);
+  const [recruitment, setRecruitment] = useState(() => initialRecruitment(template));
+  const recruiting = recruitmentInput(recruitment);
+  const { fee, team_fee: teamFee, total_slots: neededCount } = recruiting;
+  const playersReady = recruitment.audience === "team" || neededCount > 0;
+  const feesReady = Number.isFinite(fee) && (teamFee == null || Number.isFinite(teamFee));
+  const paid = fee > 0 || (teamFee ?? 0) > 0;
   const [date, setDate] = useState(original?.date ?? "");
   const [time, setTime] = useState(original?.time ?? "");
   const [durationMinutes, setDurationMinutes] = useState(template?.duration ?? 120);
@@ -329,10 +287,9 @@ function CreateListingFormBody({
   const [durationPickerHours, setDurationPickerHours] = useState(2);
   const [durationPickerMinutes, setDurationPickerMinutes] = useState(0);
   const [futsalFormat, setFutsalFormat] = useState<FutsalFormatOption>(template?.format ?? "5vs5");
-  const [positionTargets, setPositionTargets] = useState<MatchPosition[]>(template?.positions ?? []);
   const [selectedPlace, setSelectedPlace] = useState<Venue | null>(template?.place ?? null);
   const [isPlacePickerOpen, setIsPlacePickerOpen] = useState(false);
-  const [fee, setFee] = useState(template?.fee ?? 10000);
+  const region = selectedPlace && venueRegion(selectedPlace);
   const [level, setLevel] = useState<SkillLevel>(template?.level ?? "mid");
   const [setting, setSetting] = useState<CreateMatchInput["setting"]>(template?.setting);
   const [inclusions, setInclusions] = useState(template?.inclusions ?? "대관료");
@@ -400,10 +357,16 @@ function CreateListingFormBody({
     setDurationPickerOpen(true);
   }
 
+  function updateRecruitment(patch: Partial<typeof recruitment>) {
+    setRecruitment(current => ({ ...current, ...patch }));
+    setError("");
+  }
+
   function chooseSport(next: SportType) {
-    if (next === "futsal") {
-      setPositionTargets((current) => current.filter((position) => position === "goalkeeper"));
-    }
+    if (sport === next) return;
+    // Changing sports invalidates field/specific-role assignments. Keep the
+    // position picker open so the host explicitly confirms the new counts.
+    updateRecruitment({ slots: {}, legacyTargets: [] });
     setSport(next);
   }
 
@@ -438,25 +401,9 @@ function CreateListingFormBody({
     setDurationPickerOpen(false);
   }
 
-  function adjustFee(delta: number) {
-    setFee((currentFee) => Math.max(0, currentFee + delta));
-  }
-
   function editContact(value: string) {
     setChosenContact(contactType);
     setContactDrafts((drafts) => ({ ...drafts, [contactType]: value }));
-  }
-
-  function togglePositionTarget(position: MatchPosition) {
-    setPositionTargets((current) => {
-      if (sport === "futsal") {
-        return current.includes("goalkeeper") ? [] : ["goalkeeper"];
-      }
-
-      return current.includes(position)
-        ? current.filter((item) => item !== position)
-        : [...current, position];
-    });
   }
 
   function reviewListing(profile = resolvedProfile) {
@@ -476,9 +423,9 @@ function CreateListingFormBody({
       return;
     }
 
-    if (!selectedPlace || !isSuwonPlace(selectedPlace)) {
+    if (!selectedPlace || !region) {
       placeButton.current?.focus();
-      setError(selectedPlace ? "현재는 수원 지역 경기만 등록할 수 있어요." : "경기장을 먼저 선택해 주세요.");
+      setError(selectedPlace ? "지원 지역의 구장 주소와 위치를 확인해 주세요." : "경기장을 먼저 선택해 주세요.");
       return;
     }
 
@@ -492,7 +439,17 @@ function CreateListingFormBody({
       setError("선택한 장소와 시간에 구장 예약이 확정됐는지 확인해 주세요.");
       return;
     }
-    if ((fee > 0 && !inclusions.trim()) || !rules.trim()) {
+    if (!playersReady) {
+      setError("개인 모집 인원을 포지션별로 정해 주세요.");
+      document.getElementById("players")?.focus();
+      return;
+    }
+    if (!feesReady) {
+      setError("참가비를 직접 입력하거나 무료를 선택해 주세요.");
+      document.querySelector<HTMLInputElement>('#terms input[aria-invalid="true"]')?.focus();
+      return;
+    }
+    if ((paid && !inclusions.trim()) || !rules.trim()) {
       setError("참가비 포함 항목과 구장 이용 수칙을 확인해 주세요.");
       return;
     }
@@ -509,24 +466,21 @@ function CreateListingFormBody({
       mode: "solo",
       listing_type: "mercenary",
       title: selectedPlace.name,
-      region_slug: "suwon",
+      region_slug: region,
       address: selectedPlace.address,
       lat: selectedPlace.lat,
       lng: selectedPlace.lng,
       start_at: validStart,
       duration_minutes: durationMinutes,
-      fee,
-      total_slots: neededCount,
-      remaining_slots: neededCount,
+      ...recruiting,
       min_group_size: 1,
       max_group_size: 1,
       skill_level: level,
       setting,
       settlement: "onsite",
       venue_confirmed: venueConfirmed,
-      venue_rules: `참가비 포함 항목 · ${fee > 0 ? inclusions.trim() : "무료"}\n구장 이용 · ${rules.trim()}`,
+      venue_rules: `참가비 포함 항목 · ${paid ? inclusions.trim() : "무료"}\n구장 이용 · ${rules.trim()}`,
       cancel_policy: policy.trim(),
-      position_targets: positionTargets,
       contact_type: contactType,
       contact_link: normalizeContactValue(contactType, contactValue),
       note: note.trim(),
@@ -582,14 +536,14 @@ function CreateListingFormBody({
   }
 
   const scheduleReady = Boolean(validStart && clock && !validateListingStart(validStart, clock));
-  const placeReady = selectedPlace && isSuwonPlace(selectedPlace) &&
+  const placeReady = selectedPlace && region &&
     selectedPlace.name.length <= 120 && !containsContact(selectedPlace.name) && !containsContact(selectedPlace.address);
-  const rulesReady = (!fee || (inclusions.trim() && !containsContact(inclusions))) &&
+  const rulesReady = feesReady && (!paid || (inclusions.trim() && !containsContact(inclusions))) &&
     rules.trim() && policy.trim() && !containsContact(rules) && !containsContact(policy);
   const contactReady = !getContactError(contactType, contactValue);
   const complete = [
     Boolean(scheduleReady && placeReady && setting && venueConfirmed),
-    Boolean(sport && level && neededCount),
+    Boolean(sport && level && playersReady),
     Boolean(rulesReady),
     contactReady && !containsContact(note),
   ];
@@ -597,16 +551,18 @@ function CreateListingFormBody({
     !placeReady ? "경기장을 선택해 주세요" :
     !setting ? "실내 또는 실외를 선택해 주세요" :
     !venueConfirmed ? "구장 예약을 확인해 주세요" :
+    !playersReady ? "포지션별 모집 인원을 추가해 주세요" :
+    !feesReady ? "참가비를 입력하거나 무료를 선택해 주세요" :
     !rulesReady ? "비용과 이용 조건을 확인해 주세요" :
     !contactReady ? "연락처를 확인해 주세요" :
     containsContact(note) ? "메모에서 연락처를 지워 주세요" : null;
-  const missingSection = !complete[0] ? "schedule" : !complete[2] ? "terms" : "contact";
+  const missingSection = !complete[0] ? "schedule" : !complete[1] ? "players" : !complete[2] ? "terms" : "contact";
 
   return (
     <div className="text-[#101828]" onChange={() => setError("")}>
       <p className="mt-1 mb-1.5 text-sm leading-5 text-[#556277] min-[960px]:mb-5">
         {profileCompletionEnabled
-          ? "오늘부터 7일 안에 열리는 수원 경기만 올릴 수 있어요. 신청은 한 명씩 받아요."
+          ? `오늘부터 7일 안에 ${SERVICE_CITIES}에서 열리는 경기를 올릴 수 있어요.`
           : "미리보기용 모집이에요. 실제 연락처는 입력하지 마세요."}
       </p>
       {template && <p className="mb-3 rounded-xl bg-[#e8efff] p-3 text-sm leading-6 text-[#1d3fad]">
@@ -760,16 +716,7 @@ function CreateListingFormBody({
               </fieldset>
             ) : null}
 
-            <div className="space-y-2.5 border-y border-[#e4e8f0] py-3">
-              <StepperField
-                label="모집 인원"
-                value={`${neededCount}명`}
-                onDecrease={() => setNeededCount((count) => Math.max(1, count - 1))}
-                onIncrease={() => setNeededCount((count) => Math.min(9, count + 1))}
-                atMin={neededCount <= 1}
-                atMax={neededCount >= 9}
-              />
-            </div>
+            <RecruitmentFields draft={recruitment} update={updateRecruitment} sport={sport} />
 
             <fieldset>
               <legend className="mb-2 text-sm font-bold">경기 난이도</legend>
@@ -782,44 +729,12 @@ function CreateListingFormBody({
               </div>
               <p className="mt-2 text-sm text-[#556277]">경기 전체의 평균 실력을 골라 주세요.</p>
             </fieldset>
-            <fieldset>
-              <legend className="mb-2 text-sm font-bold">모집 포지션</legend>
-              <div className={cn("grid gap-1.5", sport === "futsal" ? "grid-cols-2" : "grid-cols-2 min-[420px]:grid-cols-4")}>
-                {sport === "futsal" ? (
-                  <ChoiceButton selected={positionTargets.length === 0} onClick={() => setPositionTargets([])}>
-                    포지션 무관
-                  </ChoiceButton>
-                ) : null}
-                {getMatchPositionOptions(sport).map((option) => (
-                  <ChoiceButton
-                    key={option.value}
-                    selected={positionTargets.includes(option.value)}
-                    onClick={() => togglePositionTarget(option.value)}
-                  >
-                    {getMatchPositionLabel(option.value)}
-                  </ChoiceButton>
-                ))}
-              </div>
-              {sport === "soccer" ? (
-                <p className="mt-2 break-keep text-sm text-[#556277]">
-                  여러 개를 고를 수 있어요. 선택하지 않으면 포지션 무관으로 등록돼요.
-                </p>
-              ) : null}
-            </fieldset>
           </section>
 
           <section id="terms" aria-labelledby="terms-title" tabIndex={-1} className={FORM_PANEL_CLASS}>
             <SectionHeading index={2} />
-            <div className="border-b border-[#e4e8f0] pb-4">
-              <StepperField
-                label="1인 참가비"
-                value={fee === 0 ? "무료" : formatFeeLabel(fee)}
-                onDecrease={() => adjustFee(-1000)}
-                onIncrease={() => adjustFee(1000)}
-                atMin={fee === 0}
-              />
-            </div>
-            {fee > 0 ? (
+            <FeeFields draft={recruitment} update={updateRecruitment} />
+            {paid ? (
               <>
                 <div className="rounded-xl bg-[#eef3ff] px-4 py-3 text-sm leading-6 text-[#34466c]">
                   <strong className="block text-[#173dbe]">현장 정산</strong>
@@ -830,9 +745,9 @@ function CreateListingFormBody({
                   <Input value={inclusions} maxLength={50} onChange={(event) => setInclusions(event.target.value)} />
                 </label>
               </>
-            ) : (
+            ) : feesReady ? (
               <p className="text-sm text-[#556277]">무료 경기로 게시돼요.</p>
-            )}
+            ) : null}
             <label className="block space-y-2">
               <span className={FORM_LABEL_CLASS}>구장 이용 및 안전 수칙</span>
               <Textarea className="min-h-20" rows={2} value={rules} maxLength={120}
@@ -881,7 +796,7 @@ function CreateListingFormBody({
                 />
               </div>
               <p className="mt-2 flex items-start gap-1.5 text-sm leading-5 text-[#556277]">
-                <LockKeyhole aria-hidden className="mt-0.5 size-4 shrink-0" />참가가 확정된 선수에게만 경기 시작 전까지 연락처가 보여요.
+                <LockKeyhole aria-hidden className="mt-0.5 size-4 shrink-0" />참가가 확정된 선수와 팀 대표에게만 경기 시작 전까지 연락처가 보여요.
               </p>
             </fieldset>
 
@@ -919,10 +834,14 @@ function CreateListingFormBody({
             </div>
           </div>
           <SectionNavigation current={current} complete={complete} desktop />
-          <p className="mb-4 hidden items-center justify-between font-bold min-[960px]:flex">
-            <span>{neededCount}명 모집</span>
-            <span className="text-xl font-extrabold tabular-nums">{fee ? formatFeeLabel(fee) : "무료"}</span>
-          </p>
+          <div className="mb-4 hidden space-y-2 font-bold min-[960px]:block">
+            {recruitment.audience !== "team" && <p className="flex flex-wrap justify-between gap-1">
+              <span>개인 {neededCount}명</span><span className="tabular-nums">1인 {formatFeeLabel(fee)}</span>
+            </p>}
+            {teamFee != null && <p className="flex flex-wrap justify-between gap-1">
+              <span>상대팀 1팀</span><span className="tabular-nums">팀당 {formatFeeLabel(teamFee)}</span>
+            </p>}
+          </div>
           <div className={cn(styles.submit, "space-y-2")}>
             {!error && !createdId && !isSubmitting && clock != null && (
               missing ? (
@@ -949,7 +868,7 @@ function CreateListingFormBody({
               aria-haspopup="dialog"
               onClick={() => reviewListing()}
             >
-              <span>{createdId ? "저장 완료" : isSubmitting ? "저장 중..." : editing ? "수정 내용 확인" : "용병 모집하기"}</span>
+              <span>{createdId ? "저장 완료" : isSubmitting ? "저장 중..." : editing ? "수정 내용 확인" : recruitment.audience === "team" ? "상대팀 모집하기" : recruitment.audience === "both" ? "개인·상대팀 모집하기" : "용병 모집하기"}</span>
               <ChevronRight aria-hidden="true" className="size-[20px]" />
             </Button>
           </div>

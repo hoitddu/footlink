@@ -57,6 +57,12 @@ const rpc = {
   beta_inbox:["select public.beta_inbox()",[]],
   beta_contact_status:["select public.beta_contact_status($1)",["p_ids"]],
   close_expired_matches:["select public.close_expired_matches()",[]],
+  apply_to_match_role:["select public.apply_to_match_role($1,$2,$3,$4,$5)",
+    ["p_match_id","p_terms_version","p_request_role","p_requested_count","p_message"]],
+  cancel_host_match:["select public.cancel_host_match($1)",["p_match_id"]],
+  reopen_match:["select public.reopen_match($1)",["p_match_id"]],
+  beta_publish:["select public.beta_publish($1)",["p_listing"]],
+  edit_listing:["select public.edit_listing($1,$2,$3)",["p_match_id","p_version","p_listing"]],
   apply_to_match:["select public.apply_to_match($1,$2,$3,$4)",["p_match_id","p_terms_version","p_requested_count","p_message"]],
   confirm_match_request:["select public.confirm_match_request($1,$2)",["p_request_id","p_host_note"]],
   beta_case:["select public.beta_case($1,$2,$3,$4)",["p_kind","p_match_id","p_target_id","p_note"]],
@@ -95,6 +101,19 @@ async function adapter(req) {
   for (const [key,str] of query) {
     if (["select","order","limit"].includes(key)) continue;
     assert.ok(/^[a-z_]+$/.test(key));
+    if (key==="or" && table==="matches") {
+      // Match the two exact PostgREST expressions emitted by the feed. Dynamic
+      // cursor values remain bound, never interpreted as SQL.
+      if (str!=="(remaining_slots.gt.0,team_remaining.eq.true)") {
+        const cursor=/^\(and\(or\(start_at\.gt\.([^,]+),and\(start_at\.eq\.([^,]+),id\.gt\.([a-f0-9-]{36})\)\),or\(remaining_slots\.gt\.0,team_remaining\.eq\.true\)\)\)$/i.exec(str);
+        assert.ok(cursor,"Unexpected feed filter");
+        assert.equal(cursor[1],cursor[2]);
+        args.push(cursor[1],cursor[3]);
+        where.push("(start_at,id)>($"+(args.length-1)+"::timestamptz,$"+args.length+"::uuid)");
+      }
+      where.push("(remaining_slots>0 or team_remaining)");
+      continue;
+    }
     const dot = str.indexOf(".");
     const op = str.slice(0,dot);
     const value = str.slice(dot+1);
@@ -102,13 +121,27 @@ async function adapter(req) {
       args.push(value.slice(1,-1).split(","));
       where.push(key+"::text=any($"+args.length+"::text[])");
     } else {
-      assert.ok(["eq","gt","lt"].includes(op));
+      assert.ok(["eq","neq","gt","lt"].includes(op));
       args.push(value);
-      where.push(key+({eq:"=",gt:">",lt:"<"})[op]+"$"+args.length);
+      where.push(key+({eq:"=",neq:"<>",gt:">",lt:"<"})[op]+"$"+args.length);
     }
   }
+  let suffix="";
+  if (query.has("order")) {
+    const terms=query.get("order").split(",").map(term=>{
+      const parsed=/^([a-z_]+)\.(asc|desc)$/.exec(term);
+      assert.ok(parsed,"Unexpected sort");
+      return parsed[1]+" "+parsed[2];
+    });
+    suffix+=" order by "+terms.join(",");
+  }
+  if (query.has("limit")) {
+    assert.match(query.get("limit"),/^\d+$/);
+    args.push(query.get("limit"));
+    suffix+=" limit $"+args.length;
+  }
   const rows = await read(db,"select "+columns.join(",")+" from public."+table+
-    (where.length?" where "+where.join(" and "):""),args);
+    (where.length?" where "+where.join(" and "):"")+suffix,args);
   if (req.headers.accept?.includes("vnd.pgrst.object")) {
     assert.equal(rows.length,1);
     return rows[0];
@@ -242,6 +275,74 @@ async function liveSession(root,{db,uid}) {
   await root.query("insert into auth.identities values($1,'kakao')",[uid]);
   await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({session_id:sid})]);
 }
+// Run against the real actions, role-scoped PostgREST fixture and disposable DB.
+// The opponent fills only its own seat. Closing and reopening must preserve
+// that decision on the original URL and allow a player to take the last place.
+async function roleFlow(root, host, captain, keeper) {
+  const title="동탄 혼합 모집";
+  const id=await scalar(host.db,"select public.beta_publish($1)",[{
+    ...fixture.listing,title,region_slug:"hwaseong",address:"화성시 동탄대로",lat:37.2,lng:127.1,
+    total_slots:1,position_slots:{goalkeeper:1},team_fee:35000,
+    start_at:new Date(Date.now()+90*60000).toISOString(),
+  }]);
+  const path=appOrigin+"/match/"+id;
+  async function balances(status,individual,team) {
+    assert.deepEqual(await scalar(root,`select jsonb_build_array(status,remaining_slots,
+      (position_remaining->>'goalkeeper')::integer,team_remaining,
+      (select count(*) from public.match_requests where match_id=$1 and status='confirmed'))
+      from public.matches where id=$1`,[id]),[status,individual,individual,team,2-individual-Number(team)]);
+  }
+  const organizer=await pageFor(host), representative=await pageFor(captain), player=await pageFor(keeper);
+  const listing=organizer.locator("article").filter({hasText:title,visible:true}).first();
+  const submissions=async (page,team)=>{
+    await page.goto(path);
+    await button(page,"참여 요청").click();
+    const dialog=page.getByRole("dialog");
+    const send=button(dialog,"참여 요청 보내기");
+    await send.waitFor();
+    if (team) {
+      assert.equal(await send.isDisabled(),true);
+      await button(dialog,"골키퍼").click();
+      await dialog.getByText("10,000원",{exact:true}).waitFor();
+      await button(dialog,"상대팀 대표").click();
+      await dialog.getByText("35,000원",{exact:true}).waitFor();
+      assert.equal(await dialog.getByText("1인 참가비",{exact:true}).count(),0);
+    } else {
+      await dialog.getByText(/골키퍼 신청/).waitFor();
+      assert.equal(await button(dialog,"상대팀 대표").count(),0);
+      await dialog.getByText("10,000원",{exact:true}).waitFor();
+    }
+    await send.click();
+    await page.getByText("참여 요청을 전송했어요").filter({visible:true}).first().waitFor();
+    const request=await scalar(root,"select id from public.match_requests where match_id=$1 and request_role=$2",
+      [id,team?"team":"goalkeeper"]);
+    assert.deepEqual(await scalar(team?captain.db:keeper.db,"select public.beta_contacts($1)",[[request]]),{});
+    await organizer.goto(appOrigin+"/activity?tab=listings");
+    await button(listing,"참가 확정").click();
+    const decision=organizer.getByRole("dialog");
+    await decision.getByText(team?/상대팀 신청입니다/:/골키퍼 신청입니다/).waitFor();
+    await button(decision,"참가 확정하기").click();
+    await decision.waitFor({state:"hidden"});
+    assert.deepEqual(await scalar(team?captain.db:keeper.db,"select public.beta_contacts($1)",[[request]]),
+      {[request]:fixture.listing.contact_link});
+  };
+  await submissions(representative,true);
+  await balances("open",1,false);
+  await button(listing,"모집 마감").click();
+  await button(organizer.getByRole("dialog"),"모집 마감하기").click();
+  await button(listing,"다시 모집하기").waitFor();
+  await balances("matched",1,false);
+  await button(listing,"다시 모집하기").click();
+  await button(organizer.getByRole("dialog"),"다시 모집하기").click();
+  await button(listing,"모집 마감").waitFor();
+  await balances("open",1,false);
+  await submissions(player,false);
+  await balances("matched",0,false);
+  await Promise.all([organizer,representative,player].map(page=>page.context().close()));
+  assert.deepEqual(failures,[]);
+  console.log("PASS authenticated UI + PostgreSQL: opponent price, role choice, manual close/reopen, keeper fills same URL");
+}
+
 async function run() {
   const root = await fixture.open();
   visitor = await fixture.open();
@@ -272,6 +373,7 @@ async function run() {
   for(let i=0;i<100 && !ready && app.exitCode===null;i++) await wait(100);
   assert.ok(ready);
   browser=await chromium.launch({executablePath:process.env.LOCAL_CHROMIUM || undefined});
+  if (process.env.FOOTLINK_PLAIN_SIGNUP === "roles") return roleFlow(root,host,players[1],players[2]);
   if (createOnly) return withSocialFixture(()=>firstHost(root,newcomer.uid));
   const matchUrl=appOrigin+"/match/"+game;
   // Use the actual button (including an operator's own match), then pass
@@ -530,6 +632,7 @@ async function run() {
   assert.equal((await scalar(visitor,"select public.group_invite_info($1)",[opInvite.token])).status,"open");
   console.log("PASS multiple operators require independent review before the owner can invite");
   if (plain) {
+    await roleFlow(root,host,players[1],players[2]);
     // Keep the last organizer's five real reservations. Only pad the roster
     // after all participant and operator journeys in this disposable cluster.
     const guest=await pageFor(null);

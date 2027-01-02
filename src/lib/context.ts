@@ -1,4 +1,5 @@
-import { REGION_OPTIONS, SKILL_LEVELS, getRegionLabel } from "@/lib/constants";
+import { REGION_OPTIONS, SKILL_LEVELS } from "@/lib/constants";
+import { SLOT_ROLES } from "@/lib/recruitment";
 import { normalizeKstDate } from "@/lib/kst";
 import type { FeedContext, FeedSort, FeedSportFilter, FeedTimeWindow } from "@/lib/types";
 
@@ -50,8 +51,11 @@ function normalizeSort(value?: string): FeedSort {
 }
 
 export function parseFeedContext(searchParams: Record<string, string | undefined>) {
-  const regionSlug = REGION_OPTIONS[0].slug;
-  const regionLabel = getRegionLabel(regionSlug);
+  const region = REGION_OPTIONS.find(option => option.slug === searchParams.region);
+  const mode = searchParams.mode === "solo" || searchParams.mode === "team" ? searchParams.mode : undefined;
+  const team = mode === "team";
+  // A two-seat search is never a group application or a team booking.
+  const groupSize = !team && searchParams.groupSize === "2" ? 2 : 1;
   const lat = parseNumber(searchParams.lat);
   const lng = parseNumber(searchParams.lng);
   const selectedDateFrom = normalizeKstDate(searchParams.dateFrom) ?? normalizeKstDate(searchParams.date);
@@ -61,27 +65,23 @@ export function parseFeedContext(searchParams: Record<string, string | undefined
     sport: normalizeSport(searchParams.sport),
     window: normalizeWindow(searchParams.window),
     radiusKm: parseNumber(searchParams.radiusKm),
-    onlyLastSpot: parseBoolean(searchParams.onlyLastSpot),
+    onlyLastSpot: !team && groupSize === 1 && parseBoolean(searchParams.onlyLastSpot),
     evening: parseBoolean(searchParams.evening),
     sort: normalizeSort(searchParams.sort),
-    regionSlug,
-    regionLabel,
+    regionSlug: region?.slug,
+    regionLabel: region?.label ?? "전체 지역",
     lat,
     lng,
-    mode: (searchParams.mode as FeedContext["mode"]) ?? "solo",
-    groupSize: parseNumber(searchParams.groupSize) ?? 1,
+    mode,
+    groupSize,
+    position: team ? undefined : SLOT_ROLES.find(role => role === searchParams.position),
     skillLevel: SKILL_LEVELS.find(value => value === searchParams.skill),
     setting: searchParams.setting === "indoor" || searchParams.setting === "outdoor" ? searchParams.setting : undefined,
-    maxFee: ([0, 10000, 15000] as const).find(value => String(value) === searchParams.maxFee),
+    maxFee: team ? undefined : ([0, 10000, 15000] as const).find(value => String(value) === searchParams.maxFee),
     selectedDateFrom,
     selectedDateTo: selectedDateFrom && dateTo && dateTo >= selectedDateFrom ? dateTo : selectedDateFrom,
     selectedDateLabel: selectedDateFrom ? searchParams.dateLabel : undefined,
   };
-
-  if (!context.regionSlug) {
-    context.regionSlug = REGION_OPTIONS[0].slug;
-    context.regionLabel = REGION_OPTIONS[0].label;
-  }
 
   return context;
 }
@@ -92,6 +92,9 @@ export function buildContextQuery(context: FeedContext) {
     sort: context.sort,
   });
 
+  if (context.mode === "solo" || context.mode === "team") params.set("mode", context.mode);
+  if (context.groupSize === 2) params.set("groupSize", "2");
+  if (context.position) params.set("position", context.position);
   if (context.window !== "all") params.set("window", context.window);
   if (context.skillLevel) params.set("skill", context.skillLevel);
   if (context.maxFee !== undefined) params.set("maxFee", String(context.maxFee));

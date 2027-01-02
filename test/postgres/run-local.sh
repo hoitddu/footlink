@@ -42,6 +42,7 @@ run_suite beta-db.cjs
 run_suite operations.cjs
 run_suite readiness.mjs
 run_suite listings.cjs
+run_suite match-roles.cjs
 run_suite delivery.mjs
 run_suite contact-retention.mjs
 run_suite venue-budget.mjs

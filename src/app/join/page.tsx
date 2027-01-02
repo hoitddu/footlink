@@ -8,12 +8,12 @@ import { publicMailbox } from "@/lib/support-email";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "수원에서 같이 뛰어요 | 풋링크",
-  description: "수원 축구·풋살 경기를 둘러보고 함께 뛰어 보세요.",
+  title: "경기 남부에서 같이 뛰어요 | 풋링크",
+  description: "경기 남부 축구·풋살 경기를 둘러보고 함께 뛰어 보세요.",
   referrer: "same-origin", robots: { index: false, follow: false },
   openGraph: {
     title: "풋링크에서 같이 뛰어요 ⚽",
-    description: "수원 축구·풋살 경기 초대장 · 경기를 먼저 둘러보세요.",
+    description: "경기 남부 축구·풋살 경기 초대장 · 경기를 먼저 둘러보세요.",
     images: ["/og-share-v4.jpg"],
   },
 };
@@ -27,7 +27,7 @@ export default function Join() {
           <div aria-hidden className="absolute inset-0 -z-10 bg-linear-to-r from-[#06152bf5] via-[#081739ab] to-transparent"/>
           <p className="flex items-center gap-2 text-[13px] font-extrabold tracking-wide">
             <span className="text-base font-black italic tracking-tighter text-[#c4fa35]">FOOTLINK</span>
-            <span className="border-l border-white/35 pl-2">수원 · 축구와 풋살</span>
+            <span className="border-l border-white/35 pl-2">경기 남부 · 축구와 풋살</span>
           </p>
           <h1 className="mt-7 text-[29px] font-extrabold leading-tight tracking-tight">같이 뛰어요!</h1>
           <p className="mt-1 text-sm font-medium">친구가 보낸 풋링크 초대장</p>

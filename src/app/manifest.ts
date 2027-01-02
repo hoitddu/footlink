@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "FootLink",
     short_name: "FootLink",
-    description: "수원에서 풋살·축구 경기를 찾고 용병을 모집하세요.",
+    description: "경기 남부에서 풋살·축구 경기를 찾고 용병을 모집하세요.",
     start_url: "/",
     display: "standalone",
     background_color: "#101828",

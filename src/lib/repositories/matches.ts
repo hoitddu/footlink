@@ -27,17 +27,22 @@ const FEED_TIMEOUT_MS = 5_000;
 
 const feedFields = MATCH_FEED_SELECT.split(", ");
 const getCachedFeedRows = cache(
-  async (regionSlug: string, todayKst: number, cursor?: string) => {
+  async (regionSlug: string | undefined, todayKst: number, cursor?: string) => {
     const after = cursor ? parseFeedCursor(cursor) : null;
     if (cursor && !after) throw new Error("FEED_CURSOR_INVALID");
     const end = new Date(todayKst + 7 * KST_DAY_MS);
     // Use the viewer session so a report restricts this listing for that pair.
     // Anonymous readers still get the public policy, with the same projection.
     const query = (await createServerSupabaseClient()).from("matches").select(MATCH_FEED_SELECT)
-      .eq("status", "open").eq("on_hold",false).eq("listing_type", "mercenary").eq("region_slug",regionSlug)
-      .gt("remaining_slots",0).gt("start_at",new Date().toISOString()).lt("start_at",end.toISOString())
+      .eq("status", "open").eq("on_hold",false).eq("listing_type", "mercenary")
+      .in("region_slug", REGION_OPTIONS.filter(r => !regionSlug || regionSlug === r.slug).map(r => r.slug))
+      .gt("start_at",new Date().toISOString()).lt("start_at",end.toISOString())
       .order("start_at").order("id").limit(FEED_PAGE_SIZE + 1);
-    if (after) query.or(`start_at.gt.${after.start},and(start_at.eq.${after.start},id.gt.${after.id})`);
+    // Combine cursor and availability in one expression so proxies cannot drop duplicate or= keys.
+    const vacancies = "remaining_slots.gt.0,team_remaining.eq.true";
+    query.or(after
+      ? `and(or(start_at.gt.${after.start},and(start_at.eq.${after.start},id.gt.${after.id})),or(${vacancies}))`
+      : vacancies);
     const {data,error} = await query.abortSignal(AbortSignal.timeout(FEED_TIMEOUT_MS)).returns<FeedMatchRow[]>();
     if (error || !Array.isArray(data)) throw error ?? new Error("FEED_PAGE_UNAVAILABLE");
     const rows = data.slice(0,FEED_PAGE_SIZE);
@@ -86,7 +91,7 @@ const getCachedPublicProfiles = cache(
 export async function getVisibleFeed(context: Pick<FeedContext, "regionSlug">, cursor?: string) {
   // The seven-day window changes at Korean midnight.
   const [data, user] = await Promise.all([
-    getCachedFeedRows(context.regionSlug ?? "suwon", kstStartOfDay(Date.now()), cursor),
+    getCachedFeedRows(context.regionSlug, kstStartOfDay(Date.now()), cursor),
     getServerAuthUser(),
   ]);
   const blocked = new Set<string>();
@@ -106,8 +111,9 @@ export async function getVisibleFeed(context: Pick<FeedContext, "regionSlug">, c
   };
 }
 
-export async function getFeedDataSource(context: FeedContext): Promise<FeedDataSource> {
-  const { matches, nextCursor } = await getVisibleFeed(context);
+export async function getFeedDataSource(): Promise<FeedDataSource> {
+  // The client can switch cities without a new navigation. Every page must cover the same set.
+  const { matches, nextCursor } = await getVisibleFeed({});
   return {
     matches, nextCursor, participationRequests: [], profiles: [], regions: REGION_OPTIONS,
   };
@@ -118,9 +124,9 @@ export async function listMatchesForFeed(
   preset: Parameters<typeof getFeedMatches>[2],
   referenceNow?: number,
 ) {
-  const source = await getFeedDataSource(context);
+  const source = await getFeedDataSource();
   while (source.nextCursor) {
-    const page=await getVisibleFeed(context,source.nextCursor);
+    const page=await getVisibleFeed({},source.nextCursor);
     source.matches.push(...page.matches);
     source.nextCursor=page.nextCursor;
   }

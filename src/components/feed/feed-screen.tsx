@@ -13,10 +13,10 @@ import { feedQuery } from "@/components/feed/feed-query";
 import { MatchCard } from "@/components/feed/match-card";
 import { MatchFeedback } from "@/components/feed/match-feedback";
 import { trackBeta } from "@/lib/beta-events";
-import { FEED_SPORT_OPTIONS } from "@/lib/constants";
+import { FEED_SPORT_OPTIONS, REGION_OPTIONS } from "@/lib/constants";
 import { parseFeedContext } from "@/lib/context";
 import { useDemoApp } from "@/lib/demo-state/provider";
-import { getFeedMatches } from "@/lib/feed";
+import { getFeedMatches, getTimeRecommendation, inRecommendedTime } from "@/lib/feed";
 import { kstDateId, KST_DAY_MS } from "@/lib/kst";
 import type { FeedContext, FeedDataSource, FeedSort } from "@/lib/types";
 import { DesktopFilters, MobileFilters, noOptions, optionLabels } from "@/components/feed/match-filters";
@@ -29,6 +29,26 @@ const sortOptions: Record<FeedSort, string> = {
   distance: "거리순",
   closing: "남은 자리 적은순",
 };
+
+const recruitmentOptions = [
+  { value: "all", label: "모두" },
+  { value: "solo", label: "용병" },
+  { value: "friends", label: "친구와 2자리+" },
+  { value: "team", label: "상대팀" },
+] as const;
+
+function RegionPicker({ context, change }: { context: FeedContext; change: (slug?: string) => void }) {
+  return (
+    <label className={styles.region}>
+      <MapPin size={16} aria-hidden />{context.regionLabel}<ChevronDown size={15} aria-hidden />
+      <select aria-label="경기 지역" value={context.regionSlug ?? ""}
+        onChange={event => change(event.currentTarget.value || undefined)}>
+        <option value="">전체 지역</option>
+        {REGION_OPTIONS.map(region => <option key={region.slug} value={region.slug}>{region.label}</option>)}
+      </select>
+    </label>
+  );
+}
 
 type FeedProps = { initialContext: FeedContext; initialReferenceNow: number };
 
@@ -76,13 +96,23 @@ function FeedScreenView({
   const date = context.selectedDateFrom;
   const outsideWeek = Boolean(date && (date < first || date > last));
   const hasPosition = Boolean(position || (context.lat !== undefined && context.lng !== undefined));
-  const filters = { setting: context.setting, maxFee: context.maxFee, onlyLastSpot: context.onlyLastSpot, skillLevel: context.skillLevel };
+  const team = context.mode === "team";
+  const friends = context.groupSize === 2;
+  const category = friends ? "friends" : context.mode ?? "all";
+  const filters = { setting: context.setting, maxFee: context.maxFee, onlyLastSpot: context.onlyLastSpot,
+    skillLevel: context.skillLevel, position: context.position };
   const active = optionLabels(filters);
-  const filtered = active.length > 0 || Boolean(context.evening) || context.sport !== "all" || Boolean(date) || context.window !== "all";
+  const filtered = active.length > 0 || category !== "all" || Boolean(context.regionSlug) ||
+    Boolean(context.evening) || context.sport !== "all" || Boolean(date) || context.window !== "all";
+  const distanceOrigin = context.regionSlug ? context.regionLabel.replace("(동탄)", "") + "시청" : "수원시청";
+  const feeSortByUnit = context.sort === "fee" && category === "all";
   const items = useMemo(
     () => getFeedMatches(source, { ...context, ...position }, context.sort, now),
     [source, context, position, now],
   );
+  const recommendation = context.sort === "recommended" && !date && context.window === "all" && !context.evening
+    ? getTimeRecommendation(now) : undefined;
+  const priority = recommendation && items.some(match => inRecommendedTime(match.start_at, recommendation));
   const counts = useMemo(() => {
     const week = getFeedMatches(source, { ...context, window: "all", selectedDateFrom: undefined }, "time", now);
     const days = new Map<string, number>();
@@ -95,9 +125,7 @@ function FeedScreenView({
   const available = date && !items.length
     ? [...counts.keys()].sort((a, b) => Math.abs(Date.parse(a) - Date.parse(date)) - Math.abs(Date.parse(b) - Date.parse(date)))[0]
     : undefined;
-  const hasSupply = items.length > 0 || counts.size > 0 || (filtered && getFeedMatches(source, {
-    ...context, ...noOptions, sport: "all", evening: false, window: "all", selectedDateFrom: undefined, selectedDateTo: undefined,
-  }, "time", now).length > 0);
+  const hasSupply = items.length > 0 || counts.size > 0 || (filtered && getFeedMatches(source, parseFeedContext({}), "time", now).length > 0);
   const query = feedQuery(context);
   const emptyReason = items.length ? undefined : hasSupply ? "filters" : "no_supply";
   const lastView = useRef("");
@@ -128,11 +156,20 @@ function FeedScreenView({
     window.history.replaceState(null, "", `/home?${feedQuery(updated, map)}`);
   }
 
-  function selectDate(id?: string, clearSport = false) {
+  function selectCategory(category: typeof recruitmentOptions[number]["value"]) {
+    const toTeam = category === "team";
     apply({
-      ...(clearSport ? noOptions : {}),
-      sport: clearSport ? "all" : context.sport,
-      evening: clearSport ? false : context.evening,
+      mode: category === "all" ? undefined : toTeam ? "team" : "solo",
+      groupSize: category === "friends" ? 2 : 1,
+      ...((toTeam || category === "friends") && { onlyLastSpot: false }),
+      ...(toTeam && { maxFee: undefined, position: undefined }),
+    });
+  }
+
+  function selectDate(id?: string, clearFilters = false) {
+    apply({
+      ...(clearFilters && { ...noOptions, sport: "all" as const, evening: false, regionSlug: undefined,
+        mode: undefined, groupSize: 1 }),
       window: "all",
       selectedDateFrom: id,
       selectedDateTo: id,
@@ -171,7 +208,7 @@ function FeedScreenView({
     <div className={styles.board}>
       <header className={styles.mobileBrand}>
         <Link href="/" aria-label="풋링크 첫 화면"><Wordmark /></Link>
-        <span><MapPin size={16} />수원</span>
+        <RegionPicker context={context} change={regionSlug => apply({ regionSlug })} />
         <Link href="/notifications" aria-label="알림 보기" className="fl-bell"><Bell size={21} /></Link>
       </header>
 
@@ -181,6 +218,7 @@ function FeedScreenView({
           onClick={() => startRefresh(() => router.refresh())}>
           <RefreshCw size={17} className={refreshing ? "animate-spin" : ""} />
         </button>
+        <RegionPicker context={context} change={regionSlug => apply({ regionSlug })} />
         <div role="group" aria-label="종목" className={styles.sports}>
           {FEED_SPORT_OPTIONS.map(({ value, label }) => (
             <button type="button" key={value} disabled={!ready} aria-pressed={context.sport === value}
@@ -191,8 +229,16 @@ function FeedScreenView({
       {demo && <p className={styles.demo}>미리보기용 예시 경기입니다.</p>}
 
       <div className={styles.layout}>
-        <DesktopFilters value={filters} change={apply} />
+        <DesktopFilters value={filters} change={apply} team={team} friends={friends} />
         <div className="min-w-0">
+          <div className={styles.categories} role="group" aria-label="모집 유형">
+            {recruitmentOptions.map(option => (
+              <button type="button" key={option.value} aria-pressed={category === option.value}
+                onClick={() => selectCategory(option.value)}>{option.label}</button>
+            ))}
+          </div>
+          {friends && <p className={styles.info}>2자리 이상 남은 경기예요. 친구와 각각 신청하고 확정받아 주세요.</p>}
+          {team && <p className={styles.info}>상대팀을 찾는 경기예요. 팀 대표 한 명이 신청해 주세요.</p>}
           <div className={styles.picker}>
             <DateFilterBar counts={counts} referenceNow={now} selected={date} onSelect={selectDate} />
             <div className={styles.controls}>
@@ -209,16 +255,16 @@ function FeedScreenView({
                   </button>
                 </div>
               </div>
-              <MobileFilters value={filters} change={apply}
+              <MobileFilters value={filters} change={apply} team={team} friends={friends}
                 count={draft => getFeedMatches(source, { ...context, ...draft }, "time", now).length}/>
               <button type="button" className={styles.evening} aria-pressed={Boolean(context.evening)}
                 onClick={() => apply({ evening: !context.evening })}>
                 <Moon size={15} aria-hidden />18시 이후
               </button>
               <div className={styles.sort}>
-                <label>{sortOptions[context.sort]}<ChevronDown size={15} aria-hidden />
+                <label>{team && context.sort === "fee" ? "팀비 낮은순" : sortOptions[context.sort]}<ChevronDown size={15} aria-hidden />
                   <select aria-label="경기 정렬" value={context.sort} onChange={(event) => apply({ sort: event.currentTarget.value as FeedSort })}>
-                    {Object.entries(sortOptions).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                    {Object.entries(sortOptions).map(([key, label]) => <option key={key} value={key}>{team && key === "fee" ? "팀비 낮은순" : label}</option>)}
                   </select>
                 </label>
               </div>
@@ -227,15 +273,18 @@ function FeedScreenView({
           {active.length > 0 && <button type="button" className={styles.applied} onClick={() => apply(noOptions)}>
             {active.join(" · ")} <X size={15}/><span className="sr-only">상세 필터 해제</span>
           </button>}
+          {feeSortByUnit && items.some(match => !match.remaining_slots) && items.some(match => match.remaining_slots > 0) &&
+            <p className={styles.info}>1인 참가비 순으로 정렬하고, 상대팀만 구하는 경기는 그 아래에 팀비 순으로 표시해요.</p>}
+          {priority && <p className={styles.info}>{recommendation.label} 경기와 곧 시작할 경기를 우선 추천해요.</p>}
           {context.sort === "distance" && (
             <div className="mb-3 rounded-xl bg-[#e8eeff] px-3 py-1.5 text-sm text-[#1d3fad]">
               <div className="flex flex-wrap items-center justify-between gap-x-1">
-                <span>{hasPosition ? "내 위치" : "수원시청"} 기준 · 직선거리순</span>
+                <span>{hasPosition ? "내 위치" : distanceOrigin} 기준 · 직선거리순</span>
                 <button type="button" onClick={toggleLocation} disabled={locating} className="inline-flex min-h-11 items-center gap-1 font-bold">
                   <LocateFixed size={16} />{locating ? "확인 중" : hasPosition ? "위치 사용 끄기" : "내 위치 사용"}
                 </button>
               </div>
-              {locationError && <p role="status" className="pb-2">위치를 확인하지 못해 수원시청 기준으로 보여드려요.</p>}
+              {locationError && <p role="status" className="pb-2">위치를 확인하지 못해 {distanceOrigin} 기준으로 보여드려요.</p>}
             </div>
           )}
           {outsideWeek && <p className="mb-3 text-sm text-muted">오늘부터 7일 이내의 경기만 볼 수 있어요.</p>}
@@ -244,10 +293,10 @@ function FeedScreenView({
               <FeedMap items={items} context={context} selected={params?.get("venue")}
                 onSelect={id => changeView(true, id)} hasPosition={hasPosition || context.sort === "distance"} />
             ) : items.length ? items.slice(0,limit).map(match => (
-              <MatchCard key={match.id} match={match} showDate={!date} hasPosition={hasPosition || context.sort === "distance"}
+              <MatchCard key={match.id} match={match} teamSearch={context.mode === "team"} showDate={!date} hasPosition={hasPosition || context.sort === "distance"}
                 detailHref={`/match/${match.id}?${query}`} />
             )) : paging ? null : (
-              <FeedEmpty mapView={mapView} filtered={filtered && hasSupply} onClear={() => selectDate(undefined, true)}
+              <FeedEmpty regionSlug={context.regionSlug} mapView={mapView} filtered={filtered && hasSupply} onClear={() => selectDate(undefined, true)}
                 suggestion={available ? {
                   label: `${Number(available.slice(5, 7))}월 ${Number(available.slice(8))}일 경기 ${counts.get(available)}건 보기`,
                   select: () => selectDate(available),

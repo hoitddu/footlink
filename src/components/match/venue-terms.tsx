@@ -2,7 +2,7 @@ import { CalendarDays, ShieldCheck, TriangleAlert } from "lucide-react";
 
 import type { Match } from "@/lib/types";
 
-export function VenueTerms({ match }: { match: Pick<Match, "venue_confirmed" | "venue_verified" | "venue_self_verified" | "setting" | "settlement" | "cancel_policy" | "venue_rules" | "fee"> }) {
+export function VenueTerms({ match }: { match: Pick<Match, "venue_confirmed" | "venue_verified" | "venue_self_verified" | "setting" | "settlement" | "cancel_policy" | "venue_rules" | "fee" | "team_fee"> }) {
   if (!match.venue_confirmed) return null;
 
   return (
@@ -16,7 +16,7 @@ export function VenueTerms({ match }: { match: Pick<Match, "venue_confirmed" | "
           <><CalendarDays aria-hidden className="size-4" />모집자가 예약 확인 · 운영자 대조 전</>
         )}
         <span className="text-[#556277]">· {match.setting === "indoor" ? "실내" : "실외"}</span>
-        {match.fee > 0 && <span className="text-[#556277]">· {match.settlement === "onsite" ? "현장 정산" : "사전 정산"}</span>}
+        {(match.fee > 0 || (match.team_fee ?? 0) > 0) && <span className="text-[#556277]">· {match.settlement === "onsite" ? "현장 정산" : "사전 정산"}</span>}
       </p>
       <div className="rounded-xl bg-[#f4f6fa] px-3.5 py-3 text-[#38465d]">
         <p className="whitespace-pre-line">{match.venue_rules}</p>
@@ -24,7 +24,7 @@ export function VenueTerms({ match }: { match: Pick<Match, "venue_confirmed" | "
           <strong className="mr-2 text-[#101828]">취소·환불</strong>{match.cancel_policy}
         </p>
       </div>
-      {match.settlement === "advance" && match.fee > 0 && (
+      {match.settlement === "advance" && (match.fee > 0 || (match.team_fee ?? 0) > 0) && (
         <p className="flex gap-2 rounded-xl bg-[#fff5e8] p-3 font-medium text-[#84400c]">
           <TriangleAlert aria-hidden className="mt-1 size-4 shrink-0" />
           송금 전 예약과 환불 조건을 확인하세요. 풋링크는 결제나 환불을 대행하지 않아요.

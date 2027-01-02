@@ -16,6 +16,7 @@ type Props = {
   onPick?: (lat: number, lng: number) => void;
   className?: string;
   label?: string;
+  regionSlug?: string;
 };
 
 function makePin(index: number, selected: boolean) {
@@ -30,7 +31,7 @@ function makePin(index: number, selected: boolean) {
 
 type Scene = { sdk: NaverMaps; map: InstanceType<NaverMaps["Map"]> };
 
-export function NaverMap({ points, onSelect, onPick, selectedId, className, label = "경기장 지도" }: Props) {
+export function NaverMap({ points, onSelect, onPick, selectedId, className, regionSlug, label = "경기장 지도" }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const framingRef = useRef<string | undefined>(undefined);
   const selectionRef = useRef<string | undefined>(undefined);
@@ -58,7 +59,7 @@ export function NaverMap({ points, onSelect, onPick, selectedId, className, labe
       try {
         const sdk = await loadNaverMaps();
         if (disposed || mapAccessDenied()) return;
-        const { lat, lng } = REGION_OPTIONS[0];
+        const { lat, lng } = REGION_OPTIONS.find(region => region.slug === regionSlug) ?? REGION_OPTIONS[0];
         const map = new sdk.Map(element, {
           center: new sdk.LatLng(lat, lng), zoom: 12, zoomControl: true, scrollWheel: false,
         });
@@ -88,7 +89,7 @@ export function NaverMap({ points, onSelect, onPick, selectedId, className, labe
       selectionRef.current = undefined;
       active?.map.destroy();
     };
-  }, [failed]);
+  }, [failed, regionSlug]);
 
   // Keep the same map instance when results change, preserving the user's pan/zoom on rerender.
   useEffect(() => {

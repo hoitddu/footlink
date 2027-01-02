@@ -23,11 +23,14 @@ export type SkillLevel = "beginner" | "low" | "mid" | "high";
 export type SportType = "futsal" | "soccer";
 export type FutsalFormatOption = "4vs4" | "5vs5" | "6vs6";
 export type MatchPosition = "attack" | "midfielder" | "defense" | "goalkeeper";
+export type SlotRole = MatchPosition | "field";
+export type RequestRole = SlotRole | "team";
+export type PositionSlots = Partial<Record<SlotRole, number>>;
 export type FeedSportFilter = "all" | SportType;
 export type FeedTimeWindow = "all" | "now" | "today" | "tomorrow" | "weekend";
 export type FeedSort = "recommended" | "time" | "distance" | "fee" | "closing";
 export type FeedPreset = FeedSort;
-export type RegionSlug = "suwon";
+export type RegionSlug = "suwon" | "hwaseong" | "osan" | "pyeongtaek" | "anyang" | "yongin" | "ansan";
 export type UserRole = "player" | "captain";
 
 export interface FeedDateFilterItem {
@@ -71,6 +74,10 @@ export interface Match {
   settlement?: "onsite" | "advance";
   venue_rules?: string;
   position_targets: MatchPosition[];
+  position_slots?: PositionSlots;
+  position_remaining?: PositionSlots;
+  team_fee?: number | null;
+  team_remaining?: boolean;
   title: string;
   region_slug: RegionSlug;
   address: string;
@@ -101,6 +108,7 @@ export interface ParticipationRequest {
   shared_at?: string | null;
   cancellation_requested_at?: string | null;
   entry_channel: ContactType;
+  request_role?: RequestRole | null;
   requested_count: number;
   message: string;
   status: ParticipationStatus;
@@ -153,6 +161,7 @@ export interface FeedContext {
   lng?: number;
   mode?: EntryMode;
   groupSize?: number;
+  position?: SlotRole;
   selectedDateFrom?: string;
   selectedDateTo?: string;
   selectedDateLabel?: string;
@@ -208,6 +217,7 @@ export type CreateMatchInput = Omit<
 export interface SubmitParticipationInput {
   termsVersion?: number;
   matchId: string;
+  requestRole?: RequestRole | null;
   requestedCount: number;
   message: string;
 }
@@ -229,6 +239,7 @@ export interface DemoAppActions {
   updateCurrentProfile: (updates: Partial<UpdateProfileInput>) => void;
   createMatch: (input: CreateMatchInput, edit?: { id: string; version: number }) => Match;
   cancelMatch: (matchId: string) => Match;
+  reopenMatch: (matchId: string) => Match;
   requestCancellation: (requestId: string) => ParticipationRequest;
   cancelEntireMatch: (matchId: string) => Match;
   submitParticipation: (input: SubmitParticipationInput) => ParticipationRequest;

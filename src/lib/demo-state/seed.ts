@@ -113,6 +113,6 @@ export function normalizeDemoState(candidate: DemoAppState): DemoAppState {
     profiles: seed.profiles.map((seedProfile) =>
       normalizeProfile(candidate.profiles.find((profile) => profile.id === seedProfile.id), seedProfile),
     ),
-    regions: Array.isArray(candidate.regions) ? candidate.regions.map((region) => ({ ...region })) : seed.regions,
+    regions: seed.regions,
   };
 }

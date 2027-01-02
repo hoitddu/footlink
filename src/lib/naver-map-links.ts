@@ -1,15 +1,9 @@
-import { REGION_OPTIONS } from "@/lib/constants";
-import { haversineDistance } from "@/lib/utils";
+import { inVenueArea } from "@/lib/venue-regions";
 
 export type MapDestination = { name: string; address: string; lat: number; lng: number };
 
-// Old manual listings used the city centre as a placeholder, not the field's location.
 export function isMappableCoordinate(lat: number, lng: number) {
-  const center = REGION_OPTIONS[0];
-  return Number.isFinite(lat) && Number.isFinite(lng) &&
-    Math.abs(lat) <= 90 && Math.abs(lng) <= 180 &&
-    (lat !== center.lat || lng !== center.lng) &&
-    haversineDistance(center.lat, center.lng, lat, lng) <= 18;
+  return inVenueArea(lat, lng);
 }
 
 export function naverLinks(venue: MapDestination, platform: "ios" | "android" | "web", origin: string) {

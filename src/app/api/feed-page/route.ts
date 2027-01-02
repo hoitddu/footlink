@@ -7,7 +7,7 @@ export async function GET(request:Request) {
   const cursor = new URL(request.url).searchParams.get("cursor");
   if (isDemoDataSource() || !cursor || !parseFeedCursor(cursor)) return new Response(null,{status:400,headers});
   try {
-    const {matches,nextCursor} = await getVisibleFeed({regionSlug:"suwon"},cursor);
+    const {matches,nextCursor} = await getVisibleFeed({},cursor);
     return Response.json({matches,nextCursor},{headers});
   } catch {
     return new Response(null,{status:503,headers});

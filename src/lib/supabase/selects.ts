@@ -7,6 +7,7 @@ function joinColumns(columns: string[]) {
 type PartialRow<T, K extends keyof T> = Pick<T, K> & Partial<Omit<T, K>>;
 
 export const MATCH_FEED_SELECT = joinColumns([
+  "total_slots",
   "id",
   "creator_profile_id", "on_hold",
   "mode",
@@ -14,7 +15,7 @@ export const MATCH_FEED_SELECT = joinColumns([
   "setting",
   "sport_type",
   "futsal_format",
-  "position_targets",
+  "position_targets", "position_slots", "position_remaining", "team_fee", "team_remaining",
   "title",
   "region_slug",
   "address",
@@ -38,7 +39,7 @@ export const MATCH_DETAIL_SELECT = joinColumns([
   "listing_type",
   "sport_type",
   "futsal_format",
-  "position_targets",
+  "position_targets", "position_slots", "position_remaining", "team_fee", "team_remaining",
   "title",
   "region_slug",
   "address",
@@ -58,13 +59,14 @@ export const MATCH_DETAIL_SELECT = joinColumns([
 ]);
 
 export const MATCH_ACTIVITY_SELECT = joinColumns([
+  "total_slots",
   "id",
   "creator_profile_id", "on_hold",
   "mode",
   "listing_type",
   "sport_type",
   "futsal_format",
-  "position_targets",
+  "position_targets", "position_slots", "position_remaining", "team_fee", "team_remaining",
   "title",
   "region_slug",
   "address",
@@ -83,7 +85,7 @@ export const MATCH_CREATE_RETURN_SELECT = joinColumns([
   "listing_type",
   "sport_type",
   "futsal_format",
-  "position_targets",
+  "position_targets", "position_slots", "position_remaining", "team_fee", "team_remaining",
   "title",
   "region_slug",
   "address",
@@ -140,7 +142,7 @@ export const MATCH_REQUEST_ACTIVITY_SELECT = joinColumns([
   "match_id",
   "requester_profile_id",
   "host_profile_id",
-  "requested_count",
+  "requested_count", "request_role",
   "message",
   "entry_channel",
   "status",
@@ -161,7 +163,7 @@ export const MATCH_REQUEST_PERSONALIZATION_SELECT = joinColumns([
   "match_id",
   "requester_profile_id",
   "host_profile_id",
-  "requested_count",
+  "requested_count", "request_role",
   "entry_channel",
   "status",
   "single_step", "shared_at",

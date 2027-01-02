@@ -2,6 +2,7 @@ import Link from "next/link";
 import { isDemoDataSource } from "@/lib/app-config";
 import { getCurrentProfile } from "@/lib/repositories/profiles";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { hasVacancy } from "@/lib/recruitment";
 import { formatTimeRange } from "@/lib/utils";
 import { VenueIdentity } from "@/components/match/venue-identity";
 import { RevokeHostGameLink } from "@/components/app/host-game-link";
@@ -14,7 +15,7 @@ export async function VenueChecks() {
   // eslint-disable-next-line react-hooks/purity -- current window for this private server render
   const cutoff = new Date(Date.now()).toISOString();
   const { data, error } = await supabase.from("matches")
-    .select("id,creator_profile_id,status,remaining_slots,terms_version,title,address,lat,lng,venue_verified,venue_self_verified,start_at,duration_minutes")
+    .select("id,creator_profile_id,status,remaining_slots,team_remaining,terms_version,title,address,lat,lng,venue_verified,venue_self_verified,start_at,duration_minutes")
     .eq("venue_confirmed", true).eq("on_hold", false).in("status", ["open", "matched"])
     .gt("start_at", cutoff).order("venue_verified").order("start_at").limit(100)
     .abortSignal(AbortSignal.timeout(5000));
@@ -35,7 +36,7 @@ export async function VenueChecks() {
       {error || !data || profileId === undefined ? <p role="alert">예약 대조 목록을 불러오지 못했어요. 새로고침해 주세요.</p>
         : !data.length ? <p>진행 예정인 경기가 없어요.</p> : data.map(row => {
           const own = profileId !== null && row.creator_profile_id === profileId;
-          const ownClosed = own && (row.status !== "open" || !(row.remaining_slots > 0));
+          const ownClosed = own && (row.status !== "open" || !hasVacancy(row));
           const label = !row.venue_verified ? "대조 전" : row.venue_self_verified ? "모집자인 운영자가 직접 확인" : "대조 완료";
           return (
             <details key={row.id + "-" + row.terms_version + "-" + row.venue_verified} className="border-t border-[#dce3ef] pt-2 wrap-anywhere">

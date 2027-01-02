@@ -1,3 +1,4 @@
+import { canReopen, hasRoleSpace, hasVacancy } from "@/lib/recruitment";
 import { contactWindow, projectLifecycle } from "@/lib/lifecycle";
 import { createDemoSeed } from "@/lib/demo-state/seed";
 import { normalizeContactValue } from "@/lib/contact";
@@ -137,11 +138,12 @@ function closeOpenRequests(state: DemoAppState, matchId: string, keptRequestId: 
     }
 
     const match = state.matches.find((item) => item.id === matchId);
+    if (match && hasRoleSpace(match, request.request_role, request.requested_count)) return request;
     pushNotification(state, {
       profile_id: request.requester_profile_id,
       kind: "request_expired",
       title: "참가 신청이 종료됐어요",
-      body: `${match?.title ?? "경기"} 모집이 끝나 자리가 확정되지 않았어요.`,
+      body: `${match?.title ?? "경기"} 신청한 자리가 마감됐어요.`,
       href: `/activity?tab=requests&highlight=${request.id}`,
       related_match_id: matchId,
       related_request_id: request.id,
@@ -231,6 +233,8 @@ export function createMatch(state: DemoAppState, input: CreateMatchInput, edit?:
       (row.status === "open" || row.status === "matched"))) throw new Error("LISTING_DUPLICATE");
   const createdMatch: Match = {
     ...input,
+    position_remaining: { ...input.position_slots },
+    team_remaining: input.team_fee != null,
     venue_verified: false,
     terms_version: (edit?.version ?? 0) + 1,
     contact_link: normalizedContactValue,
@@ -262,16 +266,13 @@ export function cancelMatch(state: DemoAppState, matchId: string) {
   const hasAcceptedRequest = next.participationRequests.some(
     (request) => request.match_id === match.id && request.status === "accepted",
   );
-  const hasConfirmedRequest = next.participationRequests.some(
-    (request) => request.match_id === match.id && request.status === "confirmed",
-  );
 
   if (hasAcceptedRequest) {
     throw new Error("이미 수락된 참가자가 있는 모집은 마감할 수 없습니다.");
   }
 
   const now = new Date().toISOString();
-  match.status = hasConfirmedRequest ? "matched" : "cancelled";
+  match.status = "matched";
   match.updated_at = now;
 
   next.participationRequests = next.participationRequests.map((request) => {
@@ -297,6 +298,17 @@ export function cancelMatch(state: DemoAppState, matchId: string) {
     };
   });
 
+  return { state: next, match };
+}
+
+export function reopenMatch(state: DemoAppState, matchId: string) {
+  const next = cloneState(projectLifecycle(state, Date.now()));
+  const match = getMatch(next, matchId);
+  if (next.currentProfileId !== match.creator_profile_id || !canReopen(match, Date.now())) {
+    throw new Error("재모집할 수 없는 경기입니다.");
+  }
+  match.status = "open";
+  match.updated_at = new Date().toISOString();
   return { state: next, match };
 }
 
@@ -327,7 +339,7 @@ export function submitParticipation(state: DemoAppState, input: SubmitParticipat
     throw new Error("요청 가능한 인원 수가 아닙니다.");
   }
 
-  if (requestedCount > match.remaining_slots) {
+  if (!hasRoleSpace(match, input.requestRole, requestedCount)) {
     throw new Error("남은 자리보다 많은 인원을 요청할 수 없습니다.");
   }
 
@@ -338,6 +350,7 @@ export function submitParticipation(state: DemoAppState, input: SubmitParticipat
     requester_profile_id: currentProfile.id,
     host_profile_id: match.creator_profile_id,
     entry_channel: match.contact_type,
+    request_role: input.requestRole ?? null,
     requested_count: requestedCount,
     message: input.message.trim(),
     status: "pending",
@@ -384,7 +397,7 @@ export function acceptParticipation(state: DemoAppState, requestId: string, host
     throw new Error("이미 마감된 매치입니다.");
   }
 
-  if (match.remaining_slots < request.requested_count) {
+  if (!hasRoleSpace(match, request.request_role, request.requested_count)) {
     throw new Error("남은 자리가 부족합니다.");
   }
 
@@ -429,7 +442,7 @@ export function confirmParticipation(state: DemoAppState, requestId: string, hos
     throw new Error("이미 마감된 매치입니다.");
   }
 
-  if (match.remaining_slots < request.requested_count) {
+  if (!hasRoleSpace(match, request.request_role, request.requested_count)) {
     throw new Error("남은 자리가 부족합니다.");
   }
 
@@ -437,14 +450,18 @@ export function confirmParticipation(state: DemoAppState, requestId: string, hos
   if (!contactValue) throw new Error("CONTACT_LINK_REQUIRED");
   request.accepted_contact_link = contactValue;
   request.shared_at = now;
-  match.remaining_slots -= request.requested_count;
-  match.updated_at = now;
-
-  if (match.remaining_slots <= 0) {
-    match.remaining_slots = 0;
-    match.status = "matched";
-    closeOpenRequests(next, match.id, request.id);
+  const role = request.request_role;
+  if (role === "team") {
+    match.team_remaining = false;
+  } else {
+    match.remaining_slots -= request.requested_count;
+    if (role) match.position_remaining = {
+      ...match.position_remaining, [role]: (match.position_remaining?.[role] ?? 0) - request.requested_count,
+    };
   }
+  match.updated_at = now;
+  if (!hasVacancy(match)) match.status = "matched";
+  closeOpenRequests(next, match.id, request.id);
 
   request.status = "confirmed";
   request.decided_at = now;
@@ -490,7 +507,7 @@ export function cancelParticipationConfirmation(state: DemoAppState, requestId: 
   if (request.host_profile_id !== next.currentProfileId || match.creator_profile_id !== next.currentProfileId ||
       request.status !== "confirmed" || !request.cancellation_requested_at ||
       !["open", "matched"].includes(match.status) ||
-      match.remaining_slots + request.requested_count > match.total_slots) {
+      (request.request_role === "team" ? match.team_remaining : match.remaining_slots + request.requested_count > match.total_slots)) {
     throw new Error("취소 요청과 현재 경기 상태를 확인해 주세요.");
   }
   const now = new Date().toISOString();
@@ -500,8 +517,17 @@ export function cancelParticipationConfirmation(state: DemoAppState, requestId: 
   request.host_note = hostNote?.trim() || "참가 취소가 승인됐어요.";
   request.accepted_contact_link = null;
   request.shared_at = null;
-  if (match.remaining_slots === 0) match.status = "open";
-  match.remaining_slots += request.requested_count;
+  // Only a capacity-driven closure reopens automatically.
+  if (!hasVacancy(match)) match.status = "open";
+  const role = request.request_role;
+  if (role === "team") {
+    match.team_remaining = true;
+  } else {
+    match.remaining_slots += request.requested_count;
+    if (role) match.position_remaining = {
+      ...match.position_remaining, [role]: (match.position_remaining?.[role] ?? 0) + request.requested_count,
+    };
+  }
   match.updated_at = now;
   pushNotification(next, {
     profile_id: request.requester_profile_id, kind: "cancellation_approved", title: "참가 취소 승인",

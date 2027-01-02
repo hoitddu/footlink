@@ -5,7 +5,9 @@ import grounds from "./suwon-grounds.json";
 
 export const publicGrounds = grounds;
 const compact = (s: string) => s.normalize("NFKC").replace(/\s/g, "");
-const street = (s: string) => compact(s).replace(/^(대한민국)?(경기도?)?수원시?/, "수원").replace(/번지$/, "");
+const street = (s: string) => compact(s)
+  .replace(/^(대한민국)?(경기도?)?(수원|화성|오산|평택|안양|용인|안산)시?/, "$3")
+  .replace(/번지$/, "");
 type Reference = Venue & { roadAddress?: string; category?: string };
 
 function sameLocation(venue: Venue, ref: Reference) {

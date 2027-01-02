@@ -8,12 +8,12 @@ export function InvitationCard({ code, path, dismiss }: { code: string; path: st
   const host = path === "/create";
   const player = path.startsWith("/match/");
   const message = [
-    host ? "풋링크 수원 경기에 첫 모집자로 초대합니다." : player ? "풋링크 수원 경기에 선수로 초대합니다." : "풋링크 수원 경기에 초대합니다.",
+    host ? "풋링크 경기에 첫 모집자로 초대합니다." : player ? "풋링크 경기에 선수로 초대합니다." : "풋링크 경기에 초대합니다.",
     window.location.origin + path,
     "개인 초대 코드 " + code,
     "만 19세 이상만 참여할 수 있습니다. 코드는 발급 후 최대 7일간 한 번만 쓸 수 있으니 전달하지 마세요.",
     "Safari나 Chrome에서 열고 같은 브라우저에서 약관 확인과 이메일 인증을 마쳐 주세요.",
-    host ? "예약한 수원 구장의 경기 정보를 등록해 주세요. 대관 확인 후 선수를 초대합니다."
+    host ? "예약한 구장의 경기 정보를 등록해 주세요. 대관 확인 후 선수를 초대합니다."
       : player ? "경기 페이지에서 따로 신청해 주세요. 초대만으로 자리가 확정되지 않습니다."
       : "프로필을 작성한 뒤 모집하거나 경기에 신청해 주세요.",
   ].join("\n");

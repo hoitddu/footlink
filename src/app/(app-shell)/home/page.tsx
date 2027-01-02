@@ -18,7 +18,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const context = parseFeedContext(normalized);
   const isSupabase = getAppDataSource() === "supabase";
   // A failed live query must never fall through to the demo provider or a false empty state.
-  const source = isSupabase ? await getFeedDataSource(context).catch((error: unknown) => {
+  const source = isSupabase ? await getFeedDataSource().catch((error: unknown) => {
     const code = error && typeof error === "object" && "code" in error ? error.code : null;
     console.error("[footlink] match feed unavailable", typeof code === "string" ? code : "unknown");
     return null;

@@ -4,10 +4,12 @@ import { KST_DAY_MS, kstStartOfDay, normalizeKstDate } from "@/lib/kst";
 import type { CreateMatchInput, SubmitParticipationInput, UpdateProfileInput } from "@/lib/types";
 import { containsContact } from "@/lib/public-text";
 import { publicGroundStatus } from "@/lib/venue-identity";
-import { isMappableCoordinate } from "@/lib/naver-map-links";
+import { SLOT_ROLES } from "@/lib/recruitment";
+import { venueRegion } from "@/lib/venue-regions";
 
 export const MAX_NICKNAME_LENGTH = 30;
 export const MAX_NOTE_LENGTH = 500;
+export const MAX_LISTING_FEE = 2_147_483_647;
 
 function validText(value: unknown, limit: number, required = false): value is string {
   return typeof value === "string" && value.length <= limit &&
@@ -19,9 +21,7 @@ function validInteger(value: number, min: number, max: number) {
 }
 
 export function isSuwonPlace(place: Pick<CreateMatchInput, "address" | "lat" | "lng">): boolean {
-  return validText(place.address, 255, true) &&
-    /^(?:대한민국\s*)?(?:경기(?:도)?\s*)?수원(?:시|\s|$)/.test(place.address.trim()) &&
-    isMappableCoordinate(place.lat, place.lng);
+  return venueRegion(place) === "suwon";
 }
 
 export function validateListingStart(startAt: string, now = Date.now()): string | null {
@@ -42,7 +42,15 @@ export function validateListingStart(startAt: string, now = Date.now()): string 
   return null;
 }
 
-type VenueTerms = Pick<CreateMatchInput, "venue_confirmed" | "setting" | "settlement" | "venue_rules" | "cancel_policy" | "fee">;
+type VenueTerms = Pick<CreateMatchInput, "venue_confirmed" | "setting" | "settlement" | "venue_rules" | "cancel_policy" | "fee" | "team_fee">;
+
+function validateFees(input: Pick<CreateMatchInput, "fee" | "team_fee">) {
+  if (!validInteger(input.fee, 0, MAX_LISTING_FEE)) return "1인 참가비를 0원 이상의 정수로 입력해 주세요.";
+  if (input.team_fee != null && !validInteger(input.team_fee, 0, MAX_LISTING_FEE)) {
+    return "상대팀 참가비를 0원 이상의 정수로 입력해 주세요.";
+  }
+  return null;
+}
 
 export function validateVenueTerms(input: VenueTerms): string | null {
   if (input.setting !== "indoor" && input.setting !== "outdoor") {
@@ -54,9 +62,8 @@ export function validateVenueTerms(input: VenueTerms): string | null {
   if (input.settlement !== "onsite") {
     return "풋링크에서는 현장 정산만 가능해요.";
   }
-  if (!validInteger(input.fee, 0, 2_147_483_647)) {
-    return "1인 참가비를 0원 이상의 정수로 입력해 주세요.";
-  }
+  const feeError = validateFees(input);
+  if (feeError) return feeError;
   if (!validText(input.venue_rules, 200, true)) {
     return "비용과 구장 이용 안내를 200자 이내로 입력해 주세요.";
   }
@@ -72,7 +79,7 @@ export function validateVenueTerms(input: VenueTerms): string | null {
 export function validateListing(input: CreateMatchInput, now = Date.now()): string | null {
   if (!input || input.mode !== "solo" || input.listing_type !== "mercenary" ||
     input.min_group_size !== 1 || input.max_group_size !== 1) {
-    return "현재는 한 명씩 신청하는 용병 모집만 등록할 수 있어요.";
+    return "개인 또는 상대팀별로 한 건씩 신청을 받는 모집만 등록할 수 있어요.";
   }
   if (input.sport_type !== "soccer" && input.sport_type !== "futsal") {
     return "풋살 또는 축구를 선택해 주세요.";
@@ -91,12 +98,35 @@ export function validateListing(input: CreateMatchInput, now = Date.now()): stri
   if (!SKILL_LEVELS.includes(input.skill_level)) {
     return "경기 난이도를 선택해 주세요.";
   }
-  if (!validInteger(input.total_slots, 1, 9) || input.total_slots !== input.remaining_slots) {
-    return "모집 인원은 1명부터 9명까지 선택할 수 있어요.";
+  const withTeam = input.team_fee != null;
+  if (!validInteger(input.total_slots, withTeam ? 0 : 1, 9) || input.total_slots !== input.remaining_slots) {
+    return "개인은 1~9명, 상대팀은 한 팀까지 모집할 수 있어요.";
   }
-  if (!validInteger(input.fee, 0, 2_147_483_647)) {
-    return "1인 참가비를 0원 이상의 정수로 입력해 주세요.";
+  if (input.team_remaining !== undefined && input.team_remaining !== withTeam) {
+    return "상대팀 모집 여부와 참가비를 확인해 주세요.";
   }
+  if (!input.total_slots && (input.fee !== 0 || input.position_targets.length)) {
+    return "상대팀만 모집할 때는 개인 참가비와 포지션을 설정할 수 없어요.";
+  }
+  const slots = input.position_slots === undefined ? {} : input.position_slots;
+  if (!slots || typeof slots !== "object" || Array.isArray(slots)) return "포지션별 인원을 확인해 주세요.";
+  const counts = Object.entries(slots);
+  if (counts.length) {
+    const allowed = input.sport_type === "futsal" ? ["goalkeeper", "field"] : positions.map(option => String(option.value));
+    if (counts.some(([role, count]) => !allowed.includes(role) || !validInteger(count, 1, 9)) ||
+        counts.reduce((total, [, count]) => total + count, 0) !== input.total_slots ||
+        input.position_targets.some(role => !Object.hasOwn(slots, role))) {
+      return "포지션별 인원 합계가 개인 모집 인원과 맞는지 확인해 주세요.";
+    }
+  }
+  const remaining = input.position_remaining;
+  if (remaining !== undefined && (!remaining || typeof remaining !== "object" || Array.isArray(remaining) ||
+      Object.keys(remaining).length !== counts.length ||
+      Object.entries(remaining).some(([role, count]) => !counts.some(([key, n]) => role === key && n === count)))) {
+    return "처음 등록할 때는 포지션별로 모든 자리가 비어 있어야 해요.";
+  }
+  const feeError = validateFees(input);
+  if (feeError) return feeError;
   if (!validInteger(input.duration_minutes, 30, 330) || input.duration_minutes % 30 !== 0) {
     return "경기 시간은 30분부터 5시간 30분까지 30분 단위로 선택해 주세요.";
   }
@@ -104,8 +134,9 @@ export function validateListing(input: CreateMatchInput, now = Date.now()): stri
   if (dateError) {
     return dateError;
   }
-  if (!validText(input.title, 120, true) || input.region_slug !== "suwon" || !isSuwonPlace(input)) {
-    return "수원시 경기장 이름과 주소를 확인해 주세요.";
+  const region = venueRegion(input);
+  if (!validText(input.title, 120, true) || !region || input.region_slug !== region) {
+    return "경기장 이름과 주소, 지도 위치가 선택한 지역과 일치하는지 확인해 주세요.";
   }
   if (publicGroundStatus({name:input.title, address:input.address, lat:input.lat, lng:input.lng}) === "conflict") {
     return "수원시 구장 목록의 주소·위치와 달라요. 경기장 찾기에서 다시 선택하세요.";
@@ -156,7 +187,10 @@ export function validateParticipation(input: SubmitParticipationInput): string |
     return "신청할 경기를 다시 선택해 주세요.";
   }
   if (input.requestedCount !== 1) {
-    return "용병은 한 명씩 신청할 수 있어요.";
+    return "개인은 한 명씩, 상대팀은 한 팀씩 신청할 수 있어요.";
+  }
+  if (input.requestRole != null && input.requestRole !== "team" && !SLOT_ROLES.includes(input.requestRole)) {
+    return "신청할 포지션이나 상대팀을 선택해 주세요.";
   }
   if (!validText(input.message, MAX_NOTE_LENGTH)) {
     return `참가 메시지는 ${MAX_NOTE_LENGTH}자 이내로 입력해 주세요.`;

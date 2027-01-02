@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { cleanVenue, venueKey, type Venue } from "@/lib/favorite-venues";
 import { isMappableCoordinate } from "@/lib/naver-map-links";
+import { regionForAddress, SERVICE_CITIES } from "@/lib/venue-regions";
 import { naverMapEnabled as mapsEnabled } from "@/lib/naver-map-sdk";
 import { publicGrounds, publicGroundStatus } from "@/lib/venue-identity";
 import { containsContact } from "@/lib/public-text";
@@ -23,7 +24,8 @@ function coordinate(value: string) {
 }
 
 function venueError(venue: Venue) {
-  if (!venue.name || !venue.address) return "경기장 이름과 수원시 주소를 모두 입력해 주세요.";
+  if (!venue.name || !venue.address) return "경기장 이름과 주소를 모두 입력해 주세요.";
+  if (!regionForAddress(venue.address)) return `${SERVICE_CITIES} 중 시 이름부터 주소를 입력해 주세요.`;
   if (containsContact(venue.name) || containsContact(venue.address)) {
     return "경기장 이름과 주소를 확인해 주세요. 연락처나 링크는 입력할 수 없어요.";
   }
@@ -32,7 +34,7 @@ function venueError(venue: Venue) {
       ? "지도에서 경기장 위치를 찍거나 실제 위도와 경도를 입력해 주세요."
       : "경기장의 정확한 위도와 경도를 입력해 주세요.";
   }
-  if (!cleanVenue(venue)) return "수원시 주소와 경기장 좌표가 맞는지 확인해 주세요.";
+  if (!cleanVenue(venue)) return "주소에 입력한 지역과 경기장 좌표가 맞는지 확인해 주세요.";
   return "";
 }
 
@@ -85,7 +87,7 @@ export function NaverPlacePicker({
   const mapRegion = useRef<HTMLDivElement>(null);
   const venue = { name: name.trim(), address: address.trim(), lat: coordinate(latitude), lng: coordinate(longitude) };
   const point = preview ?? (isMappableCoordinate(venue.lat, venue.lng) ? venue : null);
-  const query = venue.address || venue.name || "수원 풋살장";
+  const query = venue.address || venue.name || "풋살장";
   useEffect(() => () => {
     request.current?.abort();
     request.current = null;
@@ -110,6 +112,10 @@ export function NaverPlacePicker({
       setMessage("연락처나 링크가 없는 경기장 이름 또는 주소를 입력해 주세요.");
       return;
     }
+    if (kind === "address" && !regionForAddress(term)) {
+      setMessage("지원 지역의 시 이름부터 주소를 입력해 주세요.");
+      return;
+    }
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
@@ -127,7 +133,7 @@ export function NaverPlacePicker({
       if (!response.ok || !Array.isArray(data.places)) {
         setMessage(typeof data.error === "string" ? data.error : "검색이 어려워요. 직접 입력해 주세요.");
       } else if (data.places.length === 0) {
-        setMessage("일치하는 장소가 없어요. 동 이름이나 도로명과 건물번호를 확인해 주세요.");
+        setMessage("지원 지역에서 찾지 못했어요. 시 이름과 도로명, 건물번호를 확인해 주세요.");
       } else {
         setResults(data.places);
       }
@@ -148,7 +154,7 @@ export function NaverPlacePicker({
     if (!isMappableCoordinate(lat, lng)) {
       setLatitude("");
       setLongitude("");
-      setError("수원시 경기장의 실제 위치를 다시 선택해 주세요.");
+      setError("지원 지역 안에서 경기장의 실제 위치를 다시 선택해 주세요.");
       return;
     }
     setLatitude(lat.toString());
@@ -168,7 +174,7 @@ export function NaverPlacePicker({
 
   function chooseResult(place: Result) {
     if (!isMappableCoordinate(place.lat, place.lng)) {
-      setMessage("수원시 안에 있는 구장을 선택해 주세요.");
+      setMessage("지원 지역 안에 있는 구장을 선택해 주세요.");
       return;
     }
     setMessage("");
@@ -210,7 +216,7 @@ export function NaverPlacePicker({
             value={value}
             maxLength={searching ? 120 : 255}
             autoComplete="off"
-            placeholder={searching ? "구장명 또는 코트명" : "수원시 도로명과 건물번호"}
+            placeholder={searching ? "구장명 또는 코트명" : "시 이름, 도로명과 건물번호"}
             onChange={(event) => {
               if (searching) setName(event.target.value);
               else {
@@ -293,7 +299,7 @@ export function NaverPlacePicker({
           <MapPin aria-hidden className="size-5 text-[#244ff1]" />경기장 찾기
         </SheetTitle>
         <SheetDescription className="mt-1 text-sm leading-6 text-[#556277]">
-          수원에서 예약한 구장의 이름과 주소는 공개돼요.
+          {SERVICE_CITIES}의 구장을 선택할 수 있어요. 구장 이름과 주소는 공개돼요.
           {(searchEnabled || mapsEnabled) && " 검색할 때 입력한 검색어는 네이버에 전달돼요."}
         </SheetDescription>
         <details className="my-3 rounded-xl bg-[#f3f6fb] px-3 text-sm">

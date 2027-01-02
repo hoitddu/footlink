@@ -21,7 +21,7 @@ test("host-confirmed public venue fields only, stale values and center placehold
   expect(isSuwonPlace({ ...profile, lat:37.2636, lng:127.0286 })).toBe(false);
 });
 
-test("venue requests exclude contacts, controls, empty, very long and non-Suwon addresses", () => {
+test("venue requests exclude contacts, controls, empty, very long and unsupported addresses", () => {
   expect(parseLookup({kind:"address", query:profile.address})).toEqual({kind:"address", query:profile.address});
   for (const query of ["", "1", "010-1234-5678", "test@example.org", "https://test.com", "문자\n스팸", "가".repeat(161)]) {
     expect(parseLookup({kind:"search", query})).toBeNull();

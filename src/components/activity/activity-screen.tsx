@@ -7,7 +7,8 @@ import { RefreshCw, AlarmClock, ArrowUpRight, CalendarCheck2, CheckCircle2, Chev
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { cancelMatchAction } from "@/app/actions/matches";
+import { canReopen, hasRoleSpace, hasVacancy, roleLabel, roleSummary, vacancyLabel } from "@/lib/recruitment";
+import { cancelMatchAction, reopenMatchAction } from "@/app/actions/matches";
 import {
   acceptParticipationAction,
   requestCancellationAction,
@@ -75,6 +76,7 @@ const actionResults = {
   withdraw: "참가 신청을 취소했어요.",
   dismiss: "내 활동에서 기록을 삭제했어요.",
   delete: "모집을 마감했어요.",
+  reopen: "기존 경기 링크로 다시 모집해요.",
 };
 
 function isOpenRequest(request: ParticipationRequest) {
@@ -187,7 +189,7 @@ function MyJoinCard({
           {formatSportType(match.sport_type ?? "futsal")}
         </span>
         <span className="ml-auto text-sm font-bold text-[#101828]">
-          {match.fee ? formatFee(match.fee) : "무료"}
+          {requestCost(match, request)}
         </span>
       </div>
       <MatchTicket match={match} />
@@ -293,7 +295,7 @@ function ClosedRequestRow({
             {match.title}
           </p>
           <p className="mt-1 text-[13px] text-[#556277]">
-            {formatStartAt(match.start_at)} · {formatFee(match.fee)}
+            {formatStartAt(match.start_at)} · {requestCost(match, request)}
           </p>
           {match.status === "cancelled" && request.status === "expired" && (
             <p className="mt-2 text-sm font-semibold text-[#a32d26]">경기가 취소됐어요. 경기장에 방문하지 마세요.</p>
@@ -491,6 +493,7 @@ function HostSpotCard({
   onConfirm,
   onReject,
   onDelete,
+  onReopen,
   onCancelGame,
   onApprove,
   live,
@@ -508,6 +511,7 @@ function HostSpotCard({
   onAccept: (requestId: string) => void;
   onConfirm: (requestId: string) => void;
   onReject: (requestId: string) => void;
+  onReopen: () => void;
   onDelete: () => void;
 }) {
   const pendingRequests = requests.filter(
@@ -537,11 +541,14 @@ function HostSpotCard({
       <div className="flex min-h-11 flex-wrap items-center gap-2">
         <span className={cn("rounded-lg px-2.5 py-1.5 text-[14px] font-extrabold tabular-nums",
           isRecruitmentClosed ? "bg-[#e9edf5] text-[#556277]" : "bg-[#c4fa35] text-[#101828]")}>
-          {match.on_hold ? "운영 확인 중" : isRecruitmentClosed ? "모집 마감" : <><span>{match.remaining_slots}자리</span> 남음</>}
+          {match.on_hold ? "운영 확인 중" : isRecruitmentClosed ? "모집 마감" : match.team_remaining ? vacancyLabel(match) : <><span>{match.remaining_slots}자리</span> 남음</>}
         </span>
         <span className="text-[13px] font-semibold text-[#556277]">
           {formatSportType(match.sport_type ?? "futsal")}
         </span>
+        {canReopen(match, now) && (
+          <Button className="ml-auto" size="sm" type="button" onClick={onReopen} disabled={Boolean(pendingAction)}>다시 모집하기</Button>
+        )}
         {canDelete ? (
           <Button
             className="ml-auto min-h-11 px-2 text-sm font-semibold"
@@ -567,11 +574,18 @@ function HostSpotCard({
           <Link prefetch={false} className="inline-flex min-h-11 items-center" href={"/create?copy=" + encodeURIComponent(match.id)}>복사해서 새 모집</Link>
         </nav>
       )}
-      {live && !isRecruitmentClosed && match.remaining_slots > 0 && <HostGameLink matchId={match.id} />}
-      {!isRecruitmentClosed && match.remaining_slots > 0 ? (
+      {(roleSummary(match) || match.team_fee != null) && (
+        <div className="space-y-1 text-sm font-semibold">
+          {match.total_slots > 0 && <p>개인 {match.remaining_slots}/{match.total_slots}자리 · 1인 {match.fee ? formatFee(match.fee) : "무료"}</p>}
+          {roleSummary(match) && <p className="text-[#556277]">{roleSummary(match)}</p>}
+          {match.team_fee != null && <p>상대팀 {match.team_remaining ? "1팀 남음" : "마감"} · 팀당 {match.team_fee ? formatFee(match.team_fee) : "무료"}</p>}
+        </div>
+      )}
+      {live && !isRecruitmentClosed && hasVacancy(match) && <HostGameLink matchId={match.id} />}
+      {!isRecruitmentClosed && hasVacancy(match) ? (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 border-t border-dashed border-[#d1d8e4] pt-2">
-          <span className="text-[13px] text-[#556277]">1인 <strong className="ml-1 text-[15px] text-[#101828]">{match.fee ? formatFee(match.fee) : "무료"}</strong></span>
-          {!match.on_hold && <ShareMatch matchId={match.id} title={match.title} />}
+          {!roleSummary(match) && match.team_fee == null && <span className="text-[13px] text-[#556277]">1인 <strong className="ml-1 text-[15px] text-[#101828]">{match.fee ? formatFee(match.fee) : "무료"}</strong></span>}
+          {!match.on_hold && <ShareMatch match={match} />}
         </div>
       ) : null}
 
@@ -611,12 +625,12 @@ function HostSpotCard({
               <PendingRequestRow
                 key={request.id}
                 request={request}
-                requesterName={requester?.nickname ?? "참가자"}
+                requesterName={[requester?.nickname ?? "참가자", request.request_role && roleLabel(request.request_role)].filter(Boolean).join(" · ")}
                 requesterMeta={requesterMeta}
                 pendingAction={pendingAction}
                 disabled={
                   Boolean(pendingAction) || isRecruitmentClosed ||
-                  match.remaining_slots < request.requested_count
+                  !hasRoleSpace(match, request.request_role, request.requested_count)
                 }
                 live={live}
                 onAccept={() => request.single_step === false ? onAccept(request.id) : onConfirm(request.id)}
@@ -651,10 +665,10 @@ function HostSpotCard({
               <ConnectedRequestRow
                 key={request.id}
                 request={request}
-                requesterName={requester?.nickname ?? "참가자"}
+                requesterName={[requester?.nickname ?? "참가자", request.request_role && roleLabel(request.request_role)].filter(Boolean).join(" · ")}
                 requesterMeta={requesterMeta}
                 pendingAction={pendingAction}
-                canConfirm={!isRecruitmentClosed && match.remaining_slots >= request.requested_count}
+                canConfirm={!isRecruitmentClosed && hasRoleSpace(match, request.request_role, request.requested_count)}
                 onApprove={() => onApprove(request.id)}
                 match={match}
                 live={live}
@@ -695,6 +709,7 @@ function ActivityScreenBody({
   onReject,
   onDismiss,
   onDelete,
+  onReopen,
   onRequestCancel,
   onApproveCancel,
   onCancelGame,
@@ -711,6 +726,7 @@ function ActivityScreenBody({
   onConfirm: (requestId: string) => Promise<void>;
   onReject: (requestId: string) => Promise<void>;
   onDismiss: (requestId: string) => Promise<void>;
+  onReopen: (matchId: string) => Promise<void>;
   onDelete: (matchId: string) => Promise<void>;
   onRequestCancel: (id: string) => Promise<void>;
   onApproveCancel: (id: string) => Promise<void>;
@@ -780,6 +796,7 @@ function ActivityScreenBody({
       reject: onReject,
       withdraw: onWithdraw,
       delete: onDelete,
+      reopen: onReopen,
       dismiss: onDismiss,
     };
     const { kind, targetId } = review;
@@ -987,6 +1004,7 @@ function ActivityScreenBody({
                 live={!showDemoIdentitySwitcher}
                 onApprove={(targetId) => ask({ kind: "approveCancel", targetId })}
                 onCancelGame={() => ask({ kind: "cancelGame", targetId: match.id })}
+                onReopen={() => ask({ kind: "reopen", targetId: match.id })}
                 onDelete={() => ask({ kind: "delete", targetId: match.id })}
               />
             ))
@@ -1084,6 +1102,10 @@ function SupabaseActivityScreen({
         unwrapAction(await dismissParticipationRequestAction(requestId));
         await loadSnapshot();
       }}
+      onReopen={async (matchId) => {
+        unwrapAction(await reopenMatchAction(matchId));
+        await loadSnapshot();
+      }}
       onDelete={async (matchId) => {
         unwrapAction(await cancelMatchAction(matchId));
         await loadSnapshot();
@@ -1132,6 +1154,7 @@ function DemoActivityScreen(props: {
       onDismiss={async (requestId) => {
         actions.dismissParticipationRequest(requestId);
       }}
+      onReopen={async (matchId) => { actions.reopenMatch(matchId); }}
       onDelete={async (matchId) => {
         actions.cancelMatch(matchId);
       }}
@@ -1180,4 +1203,10 @@ export function ActivityScreen({
       initialTab={initialTab}
     />
   );
+}
+
+
+function requestCost(match: Match, request: ParticipationRequest) {
+  const fee = request.request_role === "team" ? match.team_fee ?? 0 : match.fee;
+  return [request.request_role && roleLabel(request.request_role), fee ? formatFee(fee) : "무료"].filter(Boolean).join(" · ");
 }
