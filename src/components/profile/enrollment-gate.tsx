@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { getSignupWindowAction } from "@/app/actions/open-signup";
+import { signupFailures, signupPath, type SignupWindow } from "@/lib/open-signup";
 import { accountReturn } from "@/lib/account-return";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowUpRight, LoaderCircle, TicketCheck } from "lucide-react";
@@ -28,7 +30,9 @@ export function EnrollmentGate({ children }: { children: ReactNode }) {
 }
 
 function LiveGate({ children }: { children: ReactNode }) {
-  const accountHref = "/account?returnTo=" + encodeURIComponent(accountReturn(usePathname()));
+  const path = accountReturn(usePathname());
+  const accountHref = "/account?returnTo=" + encodeURIComponent(path);
+  const [signup, setSignup] = useState<SignupWindow>("closed");
   const [state, setState] = useState<GateState>("checking");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -41,8 +45,15 @@ function LiveGate({ children }: { children: ReactNode }) {
       if (!active) return;
       owner.current = status.ownerId;
       const next = gateState(status);
-      const closed = next === "invite" && !await getInviteWindowAction();
-      if (active) setState(closed ? "closed" : next);
+      if (next !== "invite") { setState(next); return; }
+      const [availability, codes] = await Promise.all([
+        getSignupWindowAction(), getInviteWindowAction().catch(() => null),
+      ]);
+      if (active) {
+        setSignup(availability);
+        if (codes === null && availability === "closed") setState("error");
+        else setState(codes && availability !== "full" ? "invite" : "closed");
+      }
     }).catch(() => { if (active) setState("error"); });
     return () => { active = false; };
   }, []);
@@ -106,7 +117,7 @@ function LiveGate({ children }: { children: ReactNode }) {
 
   if (state === "enrolled") return children;
   if (state === "checking") return <p role="status" className="mx-auto flex w-full max-w-[630px] items-center justify-center gap-2 p-4 text-sm text-[#556277]">
-    <LoaderCircle aria-hidden size={18} className="motion-safe:animate-spin" />초대 상태를 확인하고 있어요.
+    <LoaderCircle aria-hidden size={18} className="motion-safe:animate-spin" />회원 상태를 확인하고 있어요.
   </p>;
 
   return (
@@ -115,14 +126,22 @@ function LiveGate({ children }: { children: ReactNode }) {
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#edf1ff] text-[#244ff1]">
           <TicketCheck aria-hidden size={22} />
         </span>
-        {state === "suspended" ? "현재 이용이 제한된 계정이에요" : "수원 경기 초대"}
+        {state === "suspended" ? "현재 이용이 제한된 계정이에요" : signup === "open" ? "풋링크 회원가입" : "수원 경기 초대"}
       </h2>
+      {(state === "invite" || state === "closed") && signup === "open" && <div className="space-y-3">
+        <p>만 19세 이상이면 한 계정으로 모집도 신청도 할 수 있어요.</p>
+        <Button asChild className="w-full"><Link href={signupPath(path)} prefetch={false}>초대 코드 없이 회원가입</Link></Button>
+        <Link href={accountHref} prefetch={false} className="block font-bold text-[#244ff1] underline">기존 회원 로그인</Link>
+      </div>}
+      {state === "invite" && signup === "reserved" && <p>{signupFailures.reserved}</p>}
       {state === "invite" || state === "renew" ? (
+        <details open={state === "renew" || signup !== "open"}>
+        <summary className={signup === "open" ? "cursor-pointer py-2 font-semibold" : "hidden"}>개인 초대 코드가 있어요</summary>
         <form onSubmit={enroll} className="space-y-4">
           {state === "renew" ? (
             <p>참가 확정과 연락처 제공 방식이 바뀌었어요. 기존 회원은 초대 코드 없이 새 안내를 확인할 수 있어요.</p>
           ) : <>
-          <p>단체 초대는 받은 링크를 열어 간편 로그인하세요. 모집과 신청은 초대받은 만 19세 이상만 가능해요. 이전에 이메일을 연결했다면 먼저 <Link className="font-bold text-[#244ff1] underline underline-offset-2" href={accountHref}>로그인</Link>하세요.</p>
+          <p>단체 초대는 받은 링크를 열어 간편 로그인하세요. 모집과 신청은 만 19세 이상 회원만 가능해요. 이전에 이메일을 연결했다면 먼저 <Link className="font-bold text-[#244ff1] underline underline-offset-2" href={accountHref}>로그인</Link>하세요.</p>
           <label className="block space-y-1.5 font-bold text-[#101828]">
             초대 코드
             <Input name="invite" className="uppercase tracking-wider placeholder:tracking-normal" autoComplete="off" spellCheck={false} autoCapitalize="characters" pattern="[A-Za-z0-9]{16}" required placeholder="영문·숫자 16자리" />
@@ -148,6 +167,7 @@ function LiveGate({ children }: { children: ReactNode }) {
           {error && <p role="alert" className="rounded-xl bg-[#fff0e9] p-3 text-[#923415]">{error}</p>}
           <Button className="w-full whitespace-normal" size="lg" disabled={pending}>{pending ? "확인 중…" : state === "renew" ? "변경 내용에 동의하기" : "초대 확인하고 계속하기"}</Button>
         </form>
+        </details>
       ) : state === "recovery" ? (
         <div className="space-y-3">
           <p>초대 확인을 마쳤어요. 다른 기기에서도 내 경기를 찾을 수 있도록 이메일을 인증해 주세요. 메일이 늦거나 인증에 실패해도 새 초대 코드 없이 이 브라우저에서 이어갈 수 있어요.</p>
@@ -160,9 +180,9 @@ function LiveGate({ children }: { children: ReactNode }) {
           <Link href="/ops" prefetch={false} className="block min-h-12 rounded-xl bg-[#244ff1] p-3 text-center font-bold text-white">운영자 도구 열기</Link>
           <Link href="/account" prefetch={false} className="block min-h-11 py-2 font-bold text-[#244ff1] underline underline-offset-2">내 계정 관리</Link>
         </div>
-      ) : state === "closed" ? (
+      ) : state === "closed" ? (signup === "open" ? null :
         <div className="space-y-3">
-          <p>지금은 신규 초대를 받지 않아요. 기존 회원은 연결한 이메일로 로그인해 주세요.</p>
+          <p>{signup === "closed" ? "지금은 신규 초대를 받지 않아요. 기존 회원은 로그인해 주세요." : signupFailures[signup]}</p>
           <Link href={accountHref} prefetch={false} className="block font-bold text-[#244ff1] underline underline-offset-2">기존 회원 로그인</Link>
           <Link href="/home" prefetch={false} className="block font-bold text-[#244ff1]">전체 경기 보기</Link>
         </div>

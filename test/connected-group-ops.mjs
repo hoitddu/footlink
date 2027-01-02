@@ -76,9 +76,15 @@ export function createGroupOpsFixture(origin, matchId, onReserved) {
     console.log("PASS operator group invite, fragment-only URL, copy controls, quota, aggregate list and scoped revocation");
   }
   let active = false;
+  let members = 0;
   const decisions = [];
   let saved = null;
   let permissions = true;
+  function signupStatus() {
+    if (!active || !permissions) return "closed";
+    if (members >= 100) return "full";
+    return members + (link?.remaining ?? 0) >= 100 ? "reserved" : "open";
+  }
   function direct(rpc, req, reply) {
     if (rpc === "launch_readiness") {
       return reply(200, {
@@ -92,7 +98,7 @@ export function createGroupOpsFixture(origin, matchId, onReserved) {
         verified_operators: 1, open_critical: 0,
         control:{seats:active?100:10,stage:active?100:0,pilot:false,recruiting:active,direct_release:active},
         checks:Object.fromEntries(["M01","S01","S02",...Array.from({length:15},(_,i)=>"P"+String(i+1).padStart(2,"0"))].map(k=>[k,"모의 확인"])),
-        stats: { invited:0, reserved:link?.remaining ?? 0, supply_ready:false }, games:[], cases:[], cancellations:[], refunds:[],
+        stats: { invited:members, reserved:link?.remaining ?? 0, supply_ready:false }, games:[], cases:[], cancellations:[], refunds:[],
       });
     }
     let body = "";
@@ -119,9 +125,16 @@ export function createGroupOpsFixture(origin, matchId, onReserved) {
 
   async function launch(page) {
     await page.goto(origin + "/ops");
-    const card = page.getByRole("region", { name: "출시 전 확인" });
-    const approval = card.getByRole("button", { name:"100명 초대 열기" });
+    const expectStatus = value => page.getByText(value, {exact:true}).filter({visible:true}).waitFor();
+    const signup = page.getByRole("region", { name: "신규 가입 관리" });
+    const card = signup.getByRole("region", { name: "출시 전 확인" });
+    const approval = card.getByRole("button", { name:"가입 열기", exact:true });
+    const pause = signup.getByRole("button", { name:"가입 닫기", exact:true });
     const save = card.getByRole("button", { name:"확인 내용 저장" });
+    await expectStatus("가입 닫힘");
+    await signup.getByText("가입 0 / 100명 · 초대 예약 0명 · 미예약 100명").waitFor();
+    await signup.getByText(/홈이나 경기 링크에서 초대 코드 없이 가입할 수 있어요/).waitFor();
+    assert.equal(await pause.count(),0);
     await card.getByText("저장 0 / 4").waitFor();
     await card.getByText(/자동 점검 8 \/ 8/).waitFor();
     assert.equal(await card.getByRole("checkbox").count(),4);
@@ -151,12 +164,32 @@ export function createGroupOpsFixture(origin, matchId, onReserved) {
     permissions = true;
     await card.getByRole("button", {name:"다시 점검"}).click();
     await approval.waitFor();
+    page.once("dialog", async dialog => {
+      assert.match(dialog.message(),/초대 코드 없이 가입.+최대 100명/);
+      await dialog.dismiss();
+    });
+    await approval.click();
+    await expectStatus("가입 닫힘");
     assert.deepEqual(decisions,[]);
     page.once("dialog", dialog => dialog.accept());
     await approval.click();
-    await page.getByText("바로 출시 · 초대 진행 중").filter({visible:true}).waitFor();
+    await expectStatus("바로 출시 · 가입 열림");
     assert.deepEqual(decisions,[{p_evidence:"운영자 네 항목 확인 및 자동 점검 통과"}]);
     await card.getByText("저장 4 / 4").waitFor();
+    await pause.waitFor();
+    assert.equal(await approval.count(),0);
+    members = 99;
+    await page.reload();
+    await signup.getByText("가입 99 / 100명 · 초대 예약 0명 · 미예약 1명").waitFor();
+    await expectStatus("바로 출시 · 가입 열림");
+    members = 100;
+    await page.reload();
+    await signup.getByText("가입 100 / 100명 · 초대 예약 0명 · 미예약 0명").waitFor();
+    await expectStatus("바로 출시 · 가입 마감 · 100명 도달");
+    await pause.waitFor();
+    assert.equal(await approval.count(),0);
+    members = 0;
+    await page.reload();
     const panel = page.getByRole("region", { name: "단톡방 초대 링크" });
     await panel.getByRole("button", { name:"단톡방 링크 만들기" }).waitFor();
     assert.equal(await panel.locator("[name=limit] option").count(), 100);
@@ -170,16 +203,27 @@ export function createGroupOpsFixture(origin, matchId, onReserved) {
     await panel.getByRole("button", { name:"초대장 닫기" }).click();
     await panel.getByText(/가입 0 \/ 100명 · 잔여 100명/).waitFor();
     await panel.getByText(/남은 정원이 없어요/).waitFor();
+    await expectStatus("바로 출시 · 일반 가입 마감 · 남은 자리 모두 예약됨");
+    await signup.getByText("가입 0 / 100명 · 초대 예약 100명 · 미예약 0명").waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-    await page.getByText("모든 신규 초대 중지", { exact:true }).filter({visible:true}).click();
-    const pause = page.getByRole("button", { name:"신규 초대 중지", exact:true });
-    await page.locator("form").filter({has:pause}).getByRole("checkbox").check();
+    const confirmation = signup.getByRole("checkbox", {name:/미사용 개인 코드와 단톡방·경기 가입 링크를 모두 만료/});
+    await pause.click();
+    assert.equal(await confirmation.evaluate(input => input.validity.valueMissing), true);
+    assert.equal(decisions.length,1);
+    await confirmation.check();
     await pause.click();
     await approval.waitFor();
+    await expectStatus("가입 닫힘");
+    await signup.getByText("가입 0 / 100명 · 초대 예약 0명 · 미예약 100명").waitFor();
     assert.equal(decisions[1].p_action,"pause");
     assert.equal(await panel.locator("[name=limit]").count(),0);
-    console.log("PASS solo operator launch, 100-seat group link and pause, no legacy trial approvals, no fictitious games");
+    page.once("dialog", dialog => dialog.accept());
+    await approval.click();
+    await expectStatus("바로 출시 · 가입 열림");
+    await panel.getByText(/가입 0 \/ 100명 · 사용 중지/).waitFor();
+    assert.deepEqual(decisions[2], decisions[0]);
+    console.log("PASS solo operator launch, 100-member cap, reserved group link, pause and reopen, no legacy trial approvals, no fictitious games");
   }
 
-  return { handle, exercise, direct, launch };
+  return { handle, exercise, direct, launch, signupStatus };
 }

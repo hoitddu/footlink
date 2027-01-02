@@ -48,7 +48,7 @@ export function MatchFeedback({ demo, host = false }: { demo: boolean; host?: bo
         ))}
         {state === "error" && (
           <p role="alert" className="text-sm text-red-800">
-            의견을 보내지 못했어요. 초대받은 계정으로 로그인했는지 확인한 뒤 다시 시도해 주세요.
+            의견을 보내지 못했어요. 가입한 계정으로 로그인했는지 확인한 뒤 다시 시도해 주세요.
           </p>
         )}
         <Button size="sm" className="w-full" disabled={!choice || state === "sending"} onClick={send}>

@@ -47,10 +47,14 @@ run_suite contact-retention.mjs
 run_suite venue-budget.mjs
 run_suite group-invites.mjs
 run_suite direct-release.mjs
+run_suite open-signup.mjs
 run_suite operator-host.mjs
 run_suite web-push.mjs
 run_suite scoped-reports.mjs
 run_suite host-game-links.mjs
 run_suite trust-summary.mjs
 run_suite backup-drill.mjs
-if [[ "${FOOTLINK_DB_UI:-0}" == 1 ]]; then run_suite ui-participation.mjs; fi
+if [[ "${FOOTLINK_DB_UI:-0}" == 1 ]]; then
+  FOOTLINK_PLAIN_SIGNUP=0 run_suite ui-participation.mjs
+  FOOTLINK_PLAIN_SIGNUP=1 run_suite ui-participation.mjs
+fi

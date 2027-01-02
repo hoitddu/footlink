@@ -39,7 +39,7 @@ export function InviteGuide() {
       <SheetContent>
         <SheetTitle className="text-xl font-extrabold">회원 초대 안내</SheetTitle>
         <SheetDescription className="mt-2 mb-5 leading-relaxed text-muted">
-          단톡방에서 초대 링크를 받았다면 그 링크를 열고 간편 로그인하세요. 코드를 따로 입력할 필요가 없어요. 누구나 경기를 둘러볼 수 있어요. 참가 신청과 용병 모집은 초대 인증을 마친 만 19세 이상 회원만 가능해요.
+          단톡방에서 초대 링크를 받았다면 그 링크를 열고 간편 로그인하세요. 코드를 따로 입력할 필요가 없어요. 누구나 경기를 둘러볼 수 있어요. 일반 가입이 열리면 초대 코드 없이도 가입할 수 있어요. 참가 신청과 용병 모집은 만 19세 이상 회원만 가능해요.
         </SheetDescription>
         <div className="rounded-2xl bg-surface-muted p-4 font-semibold"><Availability /></div>
         {!isDemoDataSource() &&

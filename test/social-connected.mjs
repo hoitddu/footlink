@@ -91,6 +91,12 @@ export async function checkSocial(app, api) {
     assert.equal(path(await start("/join","github")),"/join?social=failed");
     assert.equal(path(await finish("")),"/account?social=failed");
     assert.equal(path(await finish(await begin("/join","google"),"error=access_denied&error_description=private")),"/join?social=cancelled");
+    const matchSignup = "/signup?returnTo=%2Fmatch%2F10101010-1010-1010-1010-101010101010";
+    assert.equal(path(await finish(await begin(matchSignup),"error=access_denied")),matchSignup+"&social=cancelled");
+    for (const badPath of ["/signup?returnTo=%2F%2Fexample.invalid", "/signup?returnTo=%2Fops",
+      matchSignup+"&extra=value", matchSignup+"%23invite%3Duntrusted", "/signup?returnTo=%2Fmatch%2Finvalid"]) {
+      assert.equal(path(await finish(await begin(badPath),"error=access_denied")),"/account?social=cancelled");
+    }
     const guest = "sb-127-auth-token=base64-"+encode({...session,access_token:"anonymous",expires_at:Math.floor(Date.now()/1000)+3600});
     assert.equal(path(await start("/join","kakao",app,guest)),"/join?social=session");
     assert.equal(path(await finish(await begin("/join")+"; "+guest)),"/join?social=session");
@@ -112,6 +118,10 @@ export async function checkSocial(app, api) {
       assert.ok(!data.provider_token && !data.provider_refresh_token);
     }
     assert.equal(exchanges,7);
+    for (const signup of ["/signup", matchSignup, "/signup?returnTo=%2Fcreate"]) {
+      assert.equal(path(await finish(await begin(signup))),signup);
+    }
+    assert.equal(exchanges,10);
     console.log("PASS social login origin, PKCE, account preservation, consent cancellation, verified identity and token isolation");
   } finally {
     active = false;

@@ -12,7 +12,7 @@ function response(s: Snapshot) {
   if (s.critical) return "미처리 중대 신고가 있어요. 해당 경기의 제한 여부를 확인하고 신고를 검토하세요.";
   if (v.feedback_join || v.feedback_account || v.feedback_screen) return "사용자가 불편을 알렸어요. 아래 단계별 신고 건수를 확인하고 휴대폰에서 직접 재현하세요.";
   if (!enabled) return "";
-  if (v.signup_error || v.lookup_error) return "초대 확인 또는 가입 오류가 감지됐어요. 원본 링크로 재현하고 반복되면 신규 초대를 중지하세요.";
+  if (v.signup_error || v.lookup_error) return "초대 확인 또는 가입 오류가 감지됐어요. 원본 링크로 재현하고 반복되면 신규 가입을 중지하세요.";
   if (v.login_error || (v.login >= 3 && !v.form && !s.signups)) return "로그인 복귀를 점검하세요. 카카오 인증과 외부 브라우저에서 같은 링크를 테스트하세요.";
   if (v.screen_error || v.publish_error || v.request_error)
     return "화면·모집·신청 중 문제가 보고됐어요. 해당 흐름을 확인하고 최근 배포와 대조하세요.";
@@ -54,7 +54,7 @@ export function LaunchMonitor() {
     {issue && <p role="alert" className="rounded-xl bg-[#fff0e9] p-3 font-bold text-[#8e3210]">{issue}</p>}
     {snapshot === undefined && <p role="status">운영 상태를 확인하고 있어요.</p>}
     {snapshot && v && <>
-      <p className="font-semibold">{snapshot.open ? "가입 조건 충족 · 링크 유효 여부는 별도 확인" : snapshot.recruiting ? "정원 또는 운영 조건으로 보류" : "신규 초대 중지"} · 미처리 중대 신고 {snapshot.critical}건</p>
+      <p className="font-semibold">{snapshot.open ? "초대 가입 허용 · 링크 유효 여부는 별도 확인" : snapshot.recruiting ? "정원 또는 운영 조건으로 보류" : "신규 가입 중지"} · 미처리 중대 신고 {snapshot.critical}건</p>
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[["로그인 화면", number(v.link)], ["로그인 시도", number(v.login)], ["프로필 진입", number(v.form)], ["단체 가입", snapshot.signups+"명"]].map(([name,value]) =>
           <div key={name} className="rounded-xl bg-[#f3f6fa] p-3"><dt>{name}</dt><dd className="text-xl font-extrabold tabular-nums">{value}</dd></div>)}

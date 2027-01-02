@@ -30,7 +30,8 @@ const env = {
 const sessions = new Map();
 const failures = [];
 let visitor;
-let signupCalls = 0;
+const plain = process.env.FOOTLINK_PLAIN_SIGNUP === "1";
+const signupCalls = { group_signup: 0, open_signup: 0 };
 const read = async (db, sql, args=[]) => (await db.query(sql,args)).rows;
 const scalar = async (db,sql,args=[]) => Object.values((await read(db,sql,args))[0])[0];
 const rpc = {
@@ -41,6 +42,9 @@ const rpc = {
   group_invite_info:["select public.group_invite_info($1)",["p_token"]],
   group_signup:["select public.group_signup($1,$2,$3,$4,$5,$6,$7,$8)",
     ["p_token","p_adult","p_consent_version","p_consent","p_sharing","p_nickname","p_age","p_skill"]],
+  open_signup_status:["select public.open_signup_status()",[]],
+  open_signup:["select public.open_signup($1,$2,$3,$4,$5,$6,$7)",
+    ["p_adult","p_consent_version","p_consent","p_sharing","p_nickname","p_age","p_skill"]],
   solo_venue_review_available:["select public.solo_venue_review_available()",[]],
   review_venue:["select public.review_venue($1,$2,$3)",["p_match_id","p_version","p_verified"]],
   match_invite_link:["select public.match_invite_link($1,$2,$3,$4)",["p_action","p_match","p_limit","p_revision"]],
@@ -71,7 +75,7 @@ async function adapter(req) {
   if (pathname.startsWith("/rest/v1/rpc/")) {
     const name = pathname.split("/").at(-1);
     assert.ok(Object.hasOwn(rpc,name), "Unexpected RPC "+name);
-    if (name === "group_signup") signupCalls++;
+    if (Object.hasOwn(signupCalls,name)) signupCalls[name]++;
     const [sql,keys] = rpc[name];
     let input = "";
     for await (const chunk of req) input += chunk;
@@ -96,9 +100,9 @@ async function adapter(req) {
       args.push(value.slice(1,-1).split(","));
       where.push(key+"::text=any($"+args.length+"::text[])");
     } else {
-      assert.ok(["eq","gt"].includes(op));
+      assert.ok(["eq","gt","lt"].includes(op));
       args.push(value);
-      where.push(key+(op==="gt"?">":"=")+"$"+args.length);
+      where.push(key+({eq:"=",gt:">",lt:"<"})[op]+"$"+args.length);
     }
   }
   const rows = await read(db,"select "+columns.join(",")+" from public."+table+
@@ -219,11 +223,12 @@ try {
     return {token,revision:summary.revision,url};
   }
   const invitation=await issueFromMatch(host,op,game);
-  const href=invitation.url;
+  const href=plain ? matchUrl : invitation.url;
   const player = await pageFor(null,invitation.token);
   const review = page => page.getByText(/모집자가 수락하면 참석이 확정됩니다/).filter({visible:true}).first().waitFor();
   async function assertEnrollment(n) {
-    assert.equal(signupCalls,n);
+    const used = plain ? 0 : n;
+    assert.deepEqual(signupCalls,{group_signup:used,open_signup:plain ? n : 0});
     assert.deepEqual(await scalar(root,`select jsonb_build_array(
       (select joined from footlink_private.group_links where id=$1),footlink_private.reserved_invites(),
       (select count(*) from footlink_private.invites where group_id=$1 and consumed_by=$2),
@@ -232,9 +237,28 @@ try {
       (select count(*) from public.profiles where auth_user_id=$2 and nickname='선수0'),
       (select count(*) from public.match_requests where match_id=$3),
       (select remaining_slots from public.matches where id=$3))`,[invitation.revision,newcomer.uid,game]),
-    [n,5-n,n,n,n,n,0,1]);
+    [used,5-used,used,n,n,n,0,1]);
   }
   await withSocialFixture(async()=>{
+    if (plain) {
+      await player.goto(appOrigin+"/");
+      await player.getByRole("link",{name:"회원가입",exact:true}).click();
+      await player.waitForURL(appOrigin+"/signup");
+      await button(player,"카카오로 계속하기").waitFor();
+      await player.goto(appOrigin+"/create");
+      const register=player.getByRole("link",{name:"초대 코드 없이 회원가입",exact:true});
+      await register.waitFor();
+      assert.equal(await register.getAttribute("href"),"/signup?returnTo=%2Fcreate");
+      const code=player.locator('input[name="invite"]');
+      assert.equal(await code.count(),1);
+      assert.equal(await code.isVisible(),false);
+      await register.click();
+      await player.waitForURL(appOrigin+"/signup?returnTo=%2Fcreate");
+      await button(player,"카카오로 계속하기").waitFor();
+      assert.equal(await player.locator('input[name="invite"]').count(),0);
+      await assertEnrollment(0);
+      console.log("PASS home and create offer signup without requiring an invitation code");
+    }
     await player.goto(href);
     await player.waitForURL(matchUrl);
     await assertEnrollment(0);
@@ -242,7 +266,7 @@ try {
     assert.equal(player.url(),matchUrl);
     await assertEnrollment(0);
     await button(player,"참여 요청").click();
-    await player.waitForURL(appOrigin+"/join");
+    await player.waitForURL(plain ? appOrigin+"/signup?returnTo="+encodeURIComponent("/match/"+game) : appOrigin+"/join");
     await button(player,"카카오로 계속하기").click();
     await player.getByRole("heading",{name:"어떤 선수인가요?"}).waitFor();
     await assertEnrollment(0);
@@ -253,7 +277,7 @@ try {
     const checks=await player.getByRole("checkbox").all();
     assert.equal(checks.length,3);
     for (const checkbox of checks) await checkbox.check();
-    await button(player,"가입하고 초대 경기 보기").click();
+    await button(player,plain ? "가입하고 참여 내용 확인" : "가입하고 초대 경기 보기").click();
     await player.waitForURL(matchUrl);
     await review(player);
     await assertEnrollment(1);
@@ -268,7 +292,9 @@ try {
   assert.equal(returning.url(),matchUrl);
   await assertEnrollment(1);
   await returning.close();
-  console.log("PASS guest match link, simulated Kakao PKCE, one consent and membership, automatic same-game review, returning member with no extra seat");
+  console.log(plain
+    ? "PASS signup from home and ordinary match URL, simulated Kakao PKCE, consent, same-game review, all five reservations preserved"
+    : "PASS guest match link, simulated Kakao PKCE, one consent and membership, automatic same-game review, returning member with no extra seat");
   await button(player,"참여 요청 보내기").click();
   await player.getByText("참여 요청을 전송했어요").filter({visible:true}).first().waitFor();
   await Promise.all(players.slice(1).map(p=>scalar(p.db,"select public.apply_to_match($1,1)",[game])));
@@ -357,11 +383,24 @@ try {
   await ack.check();
   await checkBooking.click();
   await dialog.getByText("내 경기의 대관 확인을 저장했어요.").waitFor();
-  const setup=dialog.getByRole("link",{name:"운영자 도구에서 초대 설정 확인"});
+  const setup=dialog.getByRole("link",{name:"운영자 도구에서 가입 설정 확인",exact:true});
   assert.equal(await setup.getAttribute("href"),"/ops#launch-checks");
   assert.equal(await button(soloPage,"가입 링크 만들기").count(),0);
   assert.equal(await scalar(visitor,"select public.beta_invites_open()"),false);
+  const signupPage = plain ? await pageFor(null) : null;
+  if (signupPage) {
+    await signupPage.goto(appOrigin+"/signup");
+    await signupPage.getByText("지금은 신규 가입을 받지 않아요. 기존 회원은 계속 이용할 수 있어요.",{exact:true}).waitFor();
+    await signupPage.getByRole("link",{name:"기존 회원 로그인",exact:true}).waitFor();
+    assert.equal(await button(signupPage,"카카오로 계속하기").count(),0);
+  }
   assert.equal(await scalar(op.db,"select public.direct_open('격리 브라우저 재개')"),true);
+  if (signupPage) {
+    await signupPage.reload();
+    await button(signupPage,"카카오로 계속하기").waitFor();
+    await signupPage.context().close();
+    console.log("PASS operator pause blocks ordinary signup and retains member login, reopening restores signup");
+  }
   await button(soloPage,"다시 조회").click();
   await button(soloPage,"가입 링크 만들기").waitFor();
   assert.equal(await scalar(root,"select venue_verified and venue_self_verified from public.matches where id=$1",[soloGame]),true);
@@ -395,6 +434,32 @@ try {
   const opInvite=await issueFromMatch(op,secondOp,opGame);
   assert.equal((await scalar(visitor,"select public.group_invite_info($1)",[opInvite.token])).status,"open");
   console.log("PASS multiple operators require independent review before the owner can invite");
+  if (plain) {
+    // Keep the last organizer's five real reservations. Only pad the roster
+    // after all participant and operator journeys in this disposable cluster.
+    const guest=await pageFor(null);
+    async function checkLimit(count,state,headline,details) {
+      await root.query(`insert into footlink_private.members(user_id,consent_version)
+        select gen_random_uuid(),'2027-01-01.v2' from generate_series(1,$1::bigint-footlink_private.active_members())`,[count]);
+      assert.deepEqual(await scalar(root,`select jsonb_build_array(footlink_private.active_members(),
+        footlink_private.reserved_invites())`),[count,100-count]);
+      assert.equal(await scalar(visitor,"select public.open_signup_status()"),state);
+      await guest.goto(appOrigin+"/");
+      await guest.getByText(headline).waitFor();
+      assert.equal(await guest.getByRole("link",{name:"회원가입",exact:true}).count(),0);
+      await guest.getByRole("link",{name:"로그인",exact:true}).waitFor();
+      await guest.goto(appOrigin+"/signup");
+      await guest.getByText(headline+". "+details,{exact:true}).waitFor();
+      await guest.getByRole("link",{name:"기존 회원 로그인",exact:true}).waitFor();
+      assert.equal(await button(guest,"카카오로 계속하기").count(),0);
+    }
+    await checkLimit(95,"reserved","남은 가입 자리는 초대용으로 예약돼 있어요","받은 초대 링크가 있다면 그 링크로 가입해 주세요.");
+    assert.equal((await scalar(op.db,"select public.match_invite_link('revoke',$1)",[opGame])).status,"revoked");
+    await checkLimit(100,"full","회원 정원 100명이 찼어요","기존 회원은 계속 이용할 수 있어요.");
+    await guest.context().close();
+    assert.deepEqual(signupCalls,{group_signup:0,open_signup:1});
+    console.log("PASS home and signup distinguish 95 members plus 5 reserved seats from 100 members, retaining existing login");
+  }
   assert.deepEqual(failures,[]);
   console.log("PASS browser + isolated PostgreSQL: release, kickoff revocation, attendance dispute and verified correction");
 } finally {

@@ -1,3 +1,4 @@
+import type { SignupWindow } from "@/lib/open-signup";
 import { getSkillLevelLabel } from "@/lib/constants";
 import { KST_DAY_MS, kstStartOfDay } from "@/lib/kst";
 import { containsContact } from "@/lib/public-text";
@@ -11,6 +12,7 @@ export type EntryTicket = {
   access: "member" | "guest" | "suspended";
   match: TicketMatch | null;
   invitesOpen?: boolean;
+  signup?: SignupWindow;
   asOf: number;
 };
 

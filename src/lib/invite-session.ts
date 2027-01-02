@@ -87,10 +87,14 @@ export function recoverGroupInvite() {
 
 export function finishGroupInvite(invite: Invitation | null, href: string) {
   forgetInvite();
-  if (invite?.matchId && href === "/match/"+invite.matchId) {
+  finishWithReview(href, invite?.matchId);
+}
+
+export function finishWithReview(href: string, matchId?: string) {
+  if (matchId && href === "/match/"+matchId) {
     // Only an intent to review comes back. Never submit an application automatically.
     try {
-      sessionStorage.setItem(returnKey, JSON.stringify({matchId:invite.matchId, until:Date.now()+60_000}));
+      sessionStorage.setItem(returnKey, JSON.stringify({matchId, until:Date.now()+60_000}));
     } catch { /* user can still open the review manually */ }
   }
   location.replace(href);
