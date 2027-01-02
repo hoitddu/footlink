@@ -33,7 +33,7 @@ function groupLocations(items: MatchWithMeta[]) {
   return { groups: [...locations, ...unmapped], points };
 }
 
-const stepClass = "grid size-11 shrink-0 place-items-center rounded-xl border border-border text-[#243047] hover:bg-accent-soft";
+const stepClass = "grid size-11 shrink-0 place-items-center rounded-full border border-border text-foreground hover:bg-accent-soft";
 
 export function FeedMap({ items, context, selected, onSelect, hasPosition }: {
   items: MatchWithMeta[];
@@ -57,8 +57,8 @@ export function FeedMap({ items, context, selected, onSelect, hasPosition }: {
   }
 
   return (
-    <section aria-label="경기장별 모집 경기" className="space-y-3">
-      <div className="surface-card space-y-3 rounded-[18px] p-3 sm:p-4">
+    <section aria-label="경기장별 모집 경기" className="pt-2">
+      <div className="space-y-3 border-b border-border pb-4">
         {points.length > 0 && (
           <NaverMap points={points} selectedId={mapped ? place.id : undefined} onSelect={onSelect}
             className="h-[clamp(210px,36dvh,390px)]" label={`${mapRegion} 모집 경기 지도`} />
@@ -73,7 +73,7 @@ export function FeedMap({ items, context, selected, onSelect, hasPosition }: {
           </button>}
           <div className="relative min-w-0 flex-1">
             <select aria-label="경기장 선택" value={place.id} onChange={e => onSelect(e.currentTarget.value)}
-              className="min-h-11 w-full appearance-none truncate rounded-xl bg-[#eef2fe] py-2 pr-8 pl-3 text-base font-bold text-[#1c3fb6]">
+              className="min-h-11 w-full appearance-none truncate rounded-xl bg-accent-soft py-2 pr-8 pl-3 text-base font-bold text-accent">
               {groups.map(([first, ...rest], i) => (
                 <option key={first.id} value={first.id}>
                   {i + 1}. {first.title}{rest.length > 0 && ` 외 ${rest.length}경기`}

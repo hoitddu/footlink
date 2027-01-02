@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
 const backButtonClassName =
-  "flex size-[44px] shrink-0 items-center justify-center rounded-full border border-[#dfe5f0] bg-white hover:bg-[#edf1ff] text-[#101828] shadow-xs transition active:scale-95";
+  "flex size-[44px] shrink-0 items-center justify-center rounded-full hover:bg-accent-soft text-foreground transition active:scale-95";
 
 export function BackButton({
   href,
@@ -19,7 +19,7 @@ export function BackButton({
   ariaLabel?: string;
   className?: string;
 }) {
-  const icon = <ChevronLeft className="size-[20px]" style={{ color: "#101828", stroke: "#101828" }} />;
+  const icon = <ArrowLeft className="size-[20px]" aria-hidden />;
 
   if (href) {
     return (

@@ -6,7 +6,7 @@ self.addEventListener("push", event => {
     try { test = event.data?.text() === "footlink:test:v1"; } catch { /* generic notification */ }
     await self.registration.showNotification("풋링크", {
       body: test ? "이 기기의 알림을 확인하는 테스트예요." : "새 알림이 있어요. 풋링크에서 확인해 주세요.",
-      icon: "/footlink-192-v4.png",
+      icon: "/motion/icon-192.png",
     });
     if (!test) return;
     // /account is outside this push-only worker's scope.

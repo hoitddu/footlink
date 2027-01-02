@@ -13,30 +13,24 @@
   transition:color .18s, background-color .18s;
 }
 .item span,.post span {display:grid; place-items:center; height:30px; width:42px; border-radius:11px}
-.post span {background:#101828; color:#c4fa35}
-.item[aria-current], .item:hover {color:#244ff1; font-weight:800}
-.item[aria-current]::after {
-  content:"";position:absolute; top:-1px; height:3px; width:30%; border-radius:0 0 4px 4px; background:currentColor;
-}
+.item[aria-current], .item:hover, .post:hover {color:var(--accent); font-weight:800}
 .bell,.city,.brand {display:none}
 @media (max-width:959px) {
   .frame[data-focused="true"] {display:none}
 }
 @media(min-width:960px) {
-  .frame {top:0; bottom:auto; background:#0d162a; color:white; padding:0; border:0; box-shadow:none}
+  .frame {top:0; bottom:auto; background:white; color:var(--foreground); padding:0; border:0; border-bottom:1px solid var(--border);box-shadow:none}
   .nav {padding-inline:24px; height:72px; align-items:center; gap:clamp(10px,2vw,32px)}
-  .nav a:focus-visible {outline-color: #c4fa35}
   .brand,.bell,.city,.post {display:flex;align-items:center;justify-content:center;min-height:44px}
   .brand {margin-right:16px}
-  .city {gap:6px;font-size:15px;margin-left:auto;color:#f4f7fe;font-weight:650}
-  .city svg {color:#c4fa35}
-  .bell {width:44px; border-radius:100%; margin-inline:-10px; color:white}
-  .bell:hover,.bell[aria-current] {background:#ffffff1c}
-  .item,.post {flex:none; flex-direction:row; padding-inline:5px; font-size:16px; height:72px; color:#c3cbdb}
+  .city {gap:6px;font-size:15px;margin-left:auto;color:var(--muted);font-weight:650}
+  .city svg {color:var(--accent)}
+  .bell {width:44px; border-radius:100%; margin-inline:-10px; color:var(--foreground)}
+  .bell:hover,.bell[aria-current] {background:var(--accent-soft)}
+  .item,.post {flex:none; flex-direction:row; padding-inline:5px; font-size:16px; height:72px; color:var(--muted)}
   .item span {display:none}
-  .item[aria-current],.item:hover {color:white}
-  .item[aria-current]::after {top:auto;bottom:0; border-radius:3px 3px 0 0; width:100%;background:#c4fa35}
-  .post {order:1; background:#c4fa35;color:#0d162a; border-radius:11px;padding-inline:18px; gap:5px; height:44px; font-weight:800}
-  .post:hover {background:#d5ff78}
+  .item[aria-current]::after {content:"";position:absolute;bottom:0;height:3px;border-radius:3px 3px 0 0;width:100%;background:currentColor}
+  .post {order:1;background:var(--foreground);color:white;border-radius:99px;padding-inline:18px;gap:5px;height:44px;font-weight:800}
+  .post:hover,.post[aria-current] {background:var(--accent);color:white}
   .post span {width:20px;color:inherit;background:none}
 }

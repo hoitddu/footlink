@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getActionAccess } from "@/app/actions/open-signup";
 import { ActionStep, MemberReturn } from "@/components/profile/open-signup";
+import { Wordmark } from "@/components/app/wordmark";
 import { Button } from "@/components/ui/button";
 import { isDemoDataSource } from "@/lib/app-config";
 import { signupFailures, signupReturn } from "@/lib/open-signup";
@@ -37,8 +38,8 @@ export default async function Signup({ searchParams }: { searchParams: Promise<{
   return <main className="min-h-dvh bg-[#f0f4fa] px-3 pb-10 pt-3 text-[#101828] sm:pt-12">
     <div className="mx-auto max-w-[456px]">
       <article className="overflow-hidden rounded-[26px] bg-white shadow-lg">
-        <header className="flex items-center justify-between bg-[#0b1932] px-5 py-4 text-white sm:px-7">
-          <Link href="/home" className="font-black italic tracking-tight text-[#c4fa35]">FOOTLINK</Link>
+        <header className="flex items-center justify-between border-b border-border bg-white px-5 py-5 sm:px-7">
+          <Link href="/home" aria-label="경기 찾기"><Wordmark /></Link>
           <h1 className="font-bold">{match ? "경기 신청" : "용병 모집"}</h1>
         </header>
         <section className="space-y-4 break-keep px-5 py-6 text-sm leading-6 sm:px-7">

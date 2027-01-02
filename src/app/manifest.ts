@@ -1,26 +1,33 @@
+import { brand } from "@/lib/brand";
 import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "FootLink",
-    short_name: "FootLink",
-    description: "경기 남부에서 풋살·축구 경기를 찾고 용병을 모집하세요.",
+    name: "풋링크",
+    short_name: "풋링크",
+    description: brand.description,
     start_url: "/",
     display: "standalone",
-    background_color: "#101828",
-    theme_color: "#101828",
+    background_color: "#ffffff",
+    theme_color: "#ffffff",
     icons: [
       {
-        src: "/footlink-192-v4.png",
+        src: "/motion/icon-192.png",
         sizes: "192x192",
         type: "image/png",
         purpose: "any",
       },
       {
-        src: "/footlink-512-v4.png",
+        src: "/motion/icon-512.png",
         sizes: "512x512",
         type: "image/png",
         purpose: "any",
+      },
+      {
+        src: "/motion/maskable-512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
       },
     ],
   };

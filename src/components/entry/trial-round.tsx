@@ -2,7 +2,6 @@
 
 import { useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Megaphone, RotateCcw, UserRound } from "lucide-react";
-import { PitchArt } from "@/components/match/pitch-art";
 import { SheetClose } from "@/components/ui/sheet";
 import styles from "./try-match.module.css";
 
@@ -118,8 +117,7 @@ export default function TrialRound({ initial, closeLabel = "첫 화면으로 돌
   return (
     <div className={styles.body}>
       <p className={styles.note}>가입이나 전송 없이 이 화면에서만 진행돼요. 나가거나 새로고침하면 체험이 초기화돼요.</p>
-      <section aria-label="예시 경기 정보" className={styles.ticket}>
-        <PitchArt />
+      <section aria-label="예시 경기 정보" className={`fl-motion-hero ${styles.ticket}`}>
         <div className={styles.summary}>
           <strong>20:00</strong>
           <span>{vacant}자리 남음</span>

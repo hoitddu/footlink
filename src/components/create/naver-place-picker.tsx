@@ -51,7 +51,7 @@ function SavedVenues({ profileId, choose }: { profileId: string | null; choose: 
           <div key={venueKey(v)} className="flex items-center gap-2">
             <button type="button" onClick={() => choose(v)} className="min-h-11 min-w-0 flex-1 py-2 text-left wrap-anywhere">
               <span className="block font-bold">{v.name}</span>
-              <span className="block text-sm text-[#556277]">{v.address}</span>
+              <span className="block text-sm text-muted">{v.address}</span>
             </button>
             <Button type="button" variant="ghost" size="icon" aria-label={v.name + " 즐겨찾기 삭제"} onClick={() => remove(v)}>
               <X aria-hidden className="size-4" />
@@ -266,14 +266,14 @@ export function NaverPlacePicker({
                         aria-pressed={searching && mapsEnabled ? preview?.id === place.id : undefined}
                         onClick={() => chooseResult(place)}>
                         <span className="min-w-0 flex-1">
-                          {searching && <span className="block font-bold">{place.name} <span className="text-xs font-medium text-[#556277]">{place.category}</span></span>}
+                          {searching && <span className="block font-bold">{place.name} <span className="text-xs font-medium text-muted">{place.category}</span></span>}
                           <span className="block">{place.roadAddress || place.address}</span>
-                          {place.roadAddress && place.address !== place.roadAddress && <span className="block text-xs text-[#556277]">{place.address}</span>}
+                          {place.roadAddress && place.address !== place.roadAddress && <span className="block text-xs text-muted">{place.address}</span>}
                         </span>
                         {!searching || mapsEnabled ? <ChevronRight aria-hidden className="size-4 shrink-0" /> : null}
                       </button>
                       {searching && place.link?.startsWith("https://") && (
-                        <a className="grid size-11 place-items-center text-[#244ff1]" target="_blank" rel="noopener noreferrer"
+                        <a className="grid size-11 place-items-center text-accent" target="_blank" rel="noopener noreferrer"
                           aria-label={place.name + " 원문 보기"} href={place.link}><ArrowUpRight aria-hidden className="size-4" /></a>
                       )}
                     </li>
@@ -282,7 +282,7 @@ export function NaverPlacePicker({
               </div>
             )}
             {searching && results.length > 0 && (
-              <p className="mt-2 text-[#556277]">
+              <p className="mt-2 text-muted">
                 {mapsEnabled && "검색 결과를 누르면 지도에서 미리 볼 수 있어요. "}예약 내역에 적힌 주소를 직접 입력해 주세요.
               </p>
             )}
@@ -296,9 +296,9 @@ export function NaverPlacePicker({
     <Sheet open onOpenChange={onOpenChange}>
       <SheetContent>
         <SheetTitle className="flex items-center gap-2 text-[23px] font-extrabold tracking-tight">
-          <MapPin aria-hidden className="size-5 text-[#244ff1]" />경기장 찾기
+          <MapPin aria-hidden className="size-5 text-accent" />경기장 찾기
         </SheetTitle>
-        <SheetDescription className="mt-1 text-sm leading-6 text-[#556277]">
+        <SheetDescription className="mt-1 text-sm leading-6 text-muted">
           {SERVICE_CITIES}의 구장을 선택할 수 있어요. 구장 이름과 주소는 공개돼요.
           {(searchEnabled || mapsEnabled) && " 검색할 때 입력한 검색어는 네이버에 전달돼요."}
         </SheetDescription>
@@ -326,7 +326,7 @@ export function NaverPlacePicker({
               : "예약 주소와 위치를 직접 입력하세요."}
           </p>}
           {field("search")}
-          {preview && <p className="text-sm leading-5 text-[#556277] wrap-anywhere">
+          {preview && <p className="text-sm leading-5 text-muted wrap-anywhere">
             참고 주소 · {preview.roadAddress || preview.address}<br />
             예약 내역과 비교한 뒤 아래에 직접 적어 주세요.
           </p>}
@@ -342,7 +342,7 @@ export function NaverPlacePicker({
             </div>
           )}
           <div>
-            <p className="mb-2 text-sm text-[#556277]">검색이나 지도를 사용할 수 없다면 좌표를 직접 입력하세요. 위도와 경도를 쉼표로 구분해 한 번에 붙여넣어도 돼요.</p>
+            <p className="mb-2 text-sm text-muted">검색이나 지도를 사용할 수 없다면 좌표를 직접 입력하세요. 위도와 경도를 쉼표로 구분해 한 번에 붙여넣어도 돼요.</p>
             <div className="grid grid-cols-2 gap-2">
               <label className="min-w-0 space-y-1.5 text-sm font-bold">
                 <span className="block">위도</span>
@@ -356,7 +356,7 @@ export function NaverPlacePicker({
               </label>
             </div>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-x-2 text-[13px] text-[#556277]">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 text-[13px] text-muted">
             <span>실제 구장 좌표로 거리를 계산해요.</span>
             {!containsContact(query) && (
               <a className="inline-flex min-h-11 items-center gap-0.5 font-bold text-[#067443]"

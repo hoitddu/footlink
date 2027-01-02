@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { useVisibleRefresh } from "@/components/app/use-visible-refresh";
 import Link from "next/link";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, Check, Map as MapIcon, MapPin, MessageCircleMore, Phone, UserRound } from "lucide-react";
+import { Clock3, Info, Map as MapIcon, MapPin, MessageCircleMore, Phone, UserRound } from "lucide-react";
 
 import { captureMatchInvite, clearPendingInvite, startMatchInvite, takeReviewIntent } from "@/lib/invite-session";
 import { inviteFailures } from "@/lib/group-entry";
@@ -17,7 +17,7 @@ import { EnrollmentGate } from "@/components/profile/enrollment-gate";
 import { feedQuery } from "@/components/feed/feed-query";
 import { FavoriteVenue } from "@/components/maps/favorite-venue";
 import { NaverDirections } from "@/components/maps/naver-directions";
-import { PitchArt } from "@/components/match/pitch-art";
+import { MatchSummary, matchStyle } from "@/components/activity/match-ticket";
 import styles from "@/components/match/match-layout.module.css";
 import { VenueIdentity } from "@/components/match/venue-identity";
 import { VenueTerms } from "@/components/match/venue-terms";
@@ -50,14 +50,12 @@ import {
 } from "@/lib/demo-state/selectors";
 import { ContactButton, useContactAccess, useLifecycleClock } from "@/components/activity/contact-access";
 import { getUserFacingErrorMessage } from "@/lib/errors";
-import { getMatchFormatLabel } from "@/lib/match-format";
 import { isMappableCoordinate } from "@/lib/naver-map-links";
 import { isProfileComplete } from "@/lib/profiles";
 import {
   formatDurationMinutes,
   formatDistanceValue,
   formatFee,
-  formatSportType,
   formatRelativeStart,
   cn,
   formatTimeRange,
@@ -118,8 +116,8 @@ function MissingMatch({ href }: { href: string }) {
     <div className="space-y-4">
       <ScreenHeader href={href} />
       <section className="surface-card rounded-[20px] p-5">
-        <h2 className="text-lg font-bold text-[#101828]">경기를 찾을 수 없어요.</h2>
-        <p className="mt-1 text-sm text-[#556277]">모집이 끝났거나 삭제된 경기일 수 있어요.</p>
+        <h2 className="text-lg font-bold text-foreground">경기를 찾을 수 없어요.</h2>
+        <p className="mt-1 text-sm text-muted">모집이 끝났거나 삭제된 경기일 수 있어요.</p>
         <Button asChild className="mt-4 w-full">
           <Link href={href}>다른 공석 보기</Link>
         </Button>
@@ -396,7 +394,6 @@ function MatchDetailBody({
   const successDateLabel = matchDay.format(startTime);
   const direct = !searchParams.region && !searchParams.sort && !searchParams.sport;
   const schedule = formatTimeRange(match.start_at, match.duration_minutes);
-  const formatLabel = getMatchFormatLabel(match);
   const requestLabel = activeRequest?.status === "confirmed"
     ? "참가 확정"
     : activeRequest?.status === "accepted"
@@ -408,16 +405,21 @@ function MatchDetailBody({
   const forTeam = activeRequest ? activeRequest.request_role === "team" :
     (match.total_slots === 0 || (match.team_remaining && (!match.remaining_slots || backContext.mode === "team")));
   const fee = forTeam ? (match.team_fee ?? 0) : match.fee;
+  const feeTitle = forTeam ? "팀당 참가비" : "1인 참가비";
   const feeLabel = fee === 0 ? "무료" : formatFee(fee);
   const kind = match.team_fee == null ? "개인 용병 모집" : match.total_slots ? "개인 용병 · 상대팀 모집" : "상대팀 모집";
   const position = assignedRoles(match).map(roleLabel).join(" · ") ||
     match.position_targets.map(getMatchPositionLabel).join(" · ") || "포지션 무관";
-  const summary = [formatSportType(match.sport_type ?? "futsal"), formatLabel, getSkillLevelLabel(match.skill_level)].filter(Boolean).join(" · ");
+  const openRoles = !isClosed && roleSummary(match);
+  const setting = match.setting === "indoor" ? "실내" : match.setting === "outdoor" ? "실외" : null;
+  const groupNotice = backContext.groupSize === 2 && !isClosed
+    ? match.remaining_slots >= 2 ? "친구와 한 명씩 따로 신청해 주세요. 확정도 각각 진행돼요." : "현재 개인 자리가 두 자리 미만이에요."
+    : null;
   return (
-    <div className="space-y-3 text-[#101828] min-[960px]:space-y-5">
+    <div className="space-y-3 text-foreground min-[960px]:space-y-5">
       <ScreenHeader href={backHref} ariaLabel="홈으로 돌아가기" />
       {(direct || !profileCompletionEnabled || isClosed) && (
-        <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-[#556277]">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-muted">
           <p className="min-w-0 leading-5">
             {match.on_hold ? "운영 확인 중이에요. 재개 안내 전에는 방문하지 마세요." :
               match.status === "cancelled" ? "경기가 취소됐어요. 방문하지 마세요." :
@@ -426,72 +428,78 @@ function MatchDetailBody({
                 isClosed ? "이 경기는 모집이 끝났어요." :
                   !profileCompletionEnabled ? "미리보기용 예시 경기입니다." : match.region_label + " · " + kind}
           </p>
-          {direct && <Link className="inline-flex min-h-11 items-center font-bold text-[#244ff1]" href="/home">경기 목록 보기</Link>}
+          {direct && <Link className="inline-flex min-h-11 items-center font-bold text-accent" href="/home">경기 목록 보기</Link>}
         </div>
       )}
       <div className={cn(styles.layout, actionCount > 1 && "max-[959px]:!pb-56")}>
         <div className="min-w-0 space-y-4">
-          <section className={styles.ticket} aria-labelledby="match-title">
-            <div className={cn(styles.ink, "p-5 sm:p-7")}>
-              <PitchArt />
-              <div className="relative">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className={cn("rounded-lg px-2.5 py-1 text-[13px] font-extrabold",
-                    isClosed ? "bg-[#e6ebf3] text-[#344361]" : "bg-[#c4fa35] text-[#101828]")}>
-                    {spotLabel}
-                  </span>
-                  <span className="text-sm font-semibold text-[#e4ebff]">{summary}</span>
-                </div>
-                <h2 id="match-title" className="mt-4 text-[27px] leading-tight font-extrabold tracking-[-0.04em] wrap-anywhere sm:text-[36px]">
-                  {match.title}
-                </h2>
-                <div className="mt-7 flex flex-wrap items-center gap-2 text-sm font-semibold text-[#ecf1ff]">
-                  <CalendarDays aria-hidden className="size-4" />
-                  {successDateLabel}
-                  {!isClosed && match.minutesUntilStart <= 120 && (
-                    <span className="ml-1 text-[#c4fa35]">{formatRelativeStart(match.minutesUntilStart)} 시작</span>
-                  )}
-                </div>
-                <time dateTime={match.start_at}
-                  className="mt-1 block text-[clamp(1.5rem,7vw,2.375rem)] leading-tight font-extrabold tracking-tight tabular-nums">
-                  {schedule}
-                </time>
-              </div>
+          <section className={cn("fl-motion-hero", styles.ticket)} aria-labelledby="match-title">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className={cn("rounded-lg px-2 py-1 text-[13px] leading-4 font-extrabold",
+                isClosed ? "bg-white/90 text-muted" : "bg-[var(--volt)] text-foreground")}>
+                {spotLabel}
+              </span>
+              {!isClosed && match.minutesUntilStart <= 120 && (
+                <span className="text-sm font-semibold text-[var(--volt)]">{formatRelativeStart(match.minutesUntilStart)} 시작</span>
+              )}
             </div>
-            {backContext.groupSize === 2 && !isClosed && (
-              <p className="px-4 pt-3 text-center text-sm font-semibold text-[#2044d4]">
-                {match.remaining_slots >= 2 ? "친구와 한 명씩 따로 신청해 주세요. 확정도 각각 진행돼요." : "현재 개인 자리가 두 자리 미만이에요."}
-              </p>
-            )}
-            <dl className={cn(styles.tear, "grid grid-cols-3 divide-x divide-[#e4e8f0] py-4 text-center sm:py-5")}>
-              {[
-                ["경기 시간", formatDurationMinutes(match.duration_minutes)],
-                match.total_slots === 0 ? ["모집 대상", "상대팀 1팀"] : ["모집 포지션", position],
-                ["연락 방식", getContactBadgeLabel(match.contact_type)],
-              ].map(([label, value]) => (
-                <div key={label} className="space-y-1 px-1.5">
-                  <dt className="text-xs font-medium text-[#556277] sm:text-sm">{label}</dt>
-                  <dd className="text-sm font-bold tracking-tight sm:text-base">{value}</dd>
-                </div>
-              ))}
+            <time dateTime={match.start_at} className="mt-4 block font-bold">
+              <span className="text-[15px] text-[#ecf1ff]">{successDateLabel}</span>
+              <span className="mt-1 block text-[clamp(1.625rem,8vw,2.375rem)] leading-tight font-extrabold tracking-[-0.045em] tabular-nums">
+                {schedule}
+              </span>
+            </time>
+            <h2 id="match-title" className="mt-1.5 text-xl leading-snug font-bold tracking-tight wrap-anywhere sm:text-2xl">
+              {match.title}
+            </h2>
+            <dl className={styles.tear}>
+              <div><dt>경기 방식</dt><dd>{matchStyle(match)}</dd></div>
+              <div><dt>실력</dt><dd>{getSkillLevelLabel(match.skill_level)}</dd></div>
+              <div><dt>{feeTitle}</dt><dd>{feeLabel}</dd></div>
             </dl>
-            {(roleSummary(match) || match.team_fee != null) && (
-              <div className="space-y-1 border-t border-[#e4e8f0] px-5 py-4 text-sm font-semibold">
-                {match.total_slots > 0 && <p>개인 {isClosed ? "마감" : match.remaining_slots + "/" + match.total_slots + "자리 남음"} · 1인 {match.fee ? formatFee(match.fee) : "무료"}</p>}
-                {!isClosed && roleSummary(match) && <p className="text-[#556277]">{roleSummary(match)}</p>}
-                {match.team_fee != null && <p>상대팀 {!isClosed && match.team_remaining ? "1팀 모집" : "마감"} · 팀당 {match.team_fee ? formatFee(match.team_fee) : "무료"}</p>}
-              </div>
+          </section>
+
+          <section className="surface-card p-5 sm:p-6">
+            <h3 className="mb-3 text-lg font-extrabold tracking-tight">모집 정보</h3>
+            <dl className={styles.facts}>
+              {match.total_slots > 0 && (
+                <>
+                  <div>
+                    <dt>개인 용병</dt>
+                    <dd>
+                      {isClosed || !match.remaining_slots ? "마감" : match.remaining_slots + "자리 남음 · 전체 " + match.total_slots + "자리"}
+                      {match.team_fee != null && (" · 1인 " + (match.fee ? formatFee(match.fee) : "무료"))}
+                    </dd>
+                  </div>
+                  <div><dt>모집 포지션</dt><dd>{openRoles || position}</dd></div>
+                </>
+              )}
+              {match.team_fee != null && (
+                <div>
+                  <dt>상대팀</dt>
+                  <dd>{!isClosed && match.team_remaining ? "1팀 모집" : "마감"} · 팀당 {match.team_fee ? formatFee(match.team_fee) : "무료"}</dd>
+                </div>
+              )}
+              {setting && <div><dt>구장</dt><dd>{setting}</dd></div>}
+              <div><dt>경기 시간</dt><dd>{formatDurationMinutes(match.duration_minutes)}</dd></div>
+              <div><dt>연락 방식</dt><dd>{getContactBadgeLabel(match.contact_type)}</dd></div>
+            </dl>
+            {groupNotice && (
+              <p className="mt-3 flex items-start gap-2 rounded-[14px] bg-surface-strong p-4 text-sm leading-6 text-muted">
+                <Info aria-hidden className="mt-1 size-4 shrink-0" />
+                {groupNotice}
+              </p>
             )}
           </section>
 
-          <section className="surface-card space-y-4 rounded-[18px] p-5 sm:p-6">
+          <section className="surface-card space-y-4 p-5 sm:p-6">
             <div className="flex gap-3">
-              <MapPin className="mt-0.5 size-5 shrink-0 text-[#244ff1]" aria-hidden />
+              <MapPin className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden />
               <div className="min-w-0">
                 <h3 className="text-lg font-extrabold tracking-tight">경기장 안내</h3>
                 <p className="mt-1 text-[15px] leading-6 font-medium">{match.address || match.region_label}</p>
                 {mappable && match.region_slug === "suwon" && match.distanceKm > 0 && (
-                  <p className="mt-1 text-sm text-[#556277]">수원시청에서 직선 {formatDistanceValue(match.distanceKm)}</p>
+                  <p className="mt-1 text-sm text-muted">수원시청에서 직선 {formatDistanceValue(match.distanceKm)}</p>
                 )}
               </div>
             </div>
@@ -499,7 +507,7 @@ function MatchDetailBody({
               <>
                 <div className="flex flex-wrap items-center gap-2">
                   <button type="button" aria-expanded={mapOpen} onClick={() => setMapOpen(open => !open)}
-                    className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#edf1ff] px-3 py-2 text-sm font-bold text-[#2044d4] hover:bg-[#e2e9ff]">
+                    className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-accent-soft px-3 py-2 text-sm font-bold text-accent hover:bg-[#e2e9ff]">
                     <MapIcon size={17} aria-hidden />경기장 지도 {mapOpen ? "접기" : "보기"}
                   </button>
                   <FavoriteVenue venue={venue} profileId={resolvedProfile?.id ?? null} />
@@ -513,29 +521,29 @@ function MatchDetailBody({
             <VenueTerms match={match} />
             {profileCompletionEnabled && resolvedProfile && !isHost && !isClosed && <TrustSummary matchId={match.id} />}
             {!isClosed && (
-              <div className="space-y-1 border-t border-[#e4e8f0] pt-2 empty:hidden">
+              <div className="space-y-1 border-t border-border pt-2 empty:hidden">
                 {profileCompletionEnabled && isHost && <HostGameLink matchId={match.id} />}
                 {!match.on_hold && <ShareMatch match={match} />}
               </div>
             )}
           </section>
 
-          <section className="surface-card rounded-[18px] p-5 sm:p-6">
+          <section className="surface-card p-5 sm:p-6">
             <div className="flex flex-wrap items-center gap-2.5">
-              <div className="grid size-10 shrink-0 place-items-center rounded-full bg-[#edf1ff] text-[#244ff1]">
+              <div className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-soft text-accent">
                 <UserRound aria-hidden className="size-5" />
               </div>
               <div className="min-w-0 flex-1">
                 <h3 className="text-lg font-bold tracking-tight wrap-anywhere">모집자 {match.organizer?.nickname ?? ""}</h3>
-                {requestLabel && <p className="text-sm font-bold text-[#244ff1]">{requestLabel}</p>}
+                {requestLabel && <p className="text-sm font-bold text-accent">{requestLabel}</p>}
               </div>
               {!isHost && <Link prefetch={false} href={`/safety?match=${encodeURIComponent(match.id)}&target=${encodeURIComponent(match.creator_profile_id)}`}
-                className="inline-flex min-h-11 items-center text-sm font-medium text-[#556277] underline underline-offset-4">신고·차단</Link>}
+                className="inline-flex min-h-11 items-center text-sm font-medium text-muted underline underline-offset-4">신고·차단</Link>}
             </div>
             {match.note && (
-              <p className="mt-4 rounded-xl bg-[#f4f6fa] p-4 text-[15px] leading-6 whitespace-pre-wrap wrap-anywhere">{match.note}</p>
+              <p className="mt-4 rounded-xl bg-surface-strong p-4 text-[15px] leading-6 whitespace-pre-wrap wrap-anywhere">{match.note}</p>
             )}
-            <p className="mt-3 text-sm leading-6 text-[#556277]">
+            <p className="mt-3 text-sm leading-6 text-muted">
               {isHost ? "내가 올린 경기예요. 내 활동에서 참여 요청을 확인하세요."
                 : isClosed && !activeRequest ? "다른 경기의 모집 정보를 확인해 주세요." : contactDescription}
             </p>
@@ -543,10 +551,10 @@ function MatchDetailBody({
         </div>
 
         <aside aria-label="경기 참여" className={styles.dock}>
-          <div className="mb-5 hidden space-y-3 border-b border-[#e4e8f0] pb-5 min-[960px]:block">
-            <p className="text-sm font-semibold text-[#244ff1]">{isHost ? "내 모집" : requestLabel ?? "참여 정보"}</p>
+          <div className="mb-5 hidden space-y-3 border-b border-border pb-5 min-[960px]:block">
+            <p className="text-sm font-semibold text-accent">{isHost ? "내 모집" : requestLabel ?? "참여 정보"}</p>
             <p className="text-xl font-extrabold tracking-tight wrap-anywhere">{match.title}</p>
-            <p className="text-sm leading-6 font-medium text-[#556277] tabular-nums">{successDateLabel} · {schedule}</p>
+            <p className="text-sm leading-6 font-medium text-muted tabular-nums">{successDateLabel} · {schedule}</p>
           </div>
           {error || access.error ? (
             <p role="alert" className="mb-2 rounded-xl bg-[#fff0e9] px-3 py-2 text-sm font-semibold text-[#923415]">
@@ -555,8 +563,8 @@ function MatchDetailBody({
           ) : null}
           <div className={cn("grid items-center gap-3 min-[960px]:gap-5", actionCount === 1 && styles.singleAction)}>
             <div className="flex flex-wrap items-center justify-between">
-              <p className="text-[13px] font-medium text-[#556277] min-[960px]:text-[15px]">{forTeam ? "팀당 참가비" : "1인 참가비"}</p>
-              <strong className="text-xl font-extrabold tracking-tight tabular-nums min-[960px]:text-2xl">{feeLabel}</strong>
+              <p className="text-[13px] font-medium text-muted min-[960px]:text-[15px]">{feeTitle}</p>
+              <strong className="text-xl font-extrabold tracking-tight whitespace-nowrap tabular-nums min-[960px]:text-2xl">{feeLabel}</strong>
             </div>
             <div ref={actionsRef} className={cn(
               "grid min-w-0 gap-2",
@@ -598,7 +606,7 @@ function MatchDetailBody({
             </div>
           </div>
           {!isHost && !isClosed && !activeRequest && (
-            <p className="mt-3 hidden text-center text-[13px] font-medium text-[#556277] min-[960px]:block">
+            <p className="mt-3 hidden text-center text-[13px] font-medium text-muted min-[960px]:block">
               모집자가 자리를 확정하면 참가할 수 있어요.
             </p>
           )}
@@ -609,7 +617,7 @@ function MatchDetailBody({
         <Sheet open onOpenChange={open => { if (!open) setEntryAccess(null); }}>
           <SheetContent>
             <SheetTitle className="text-lg font-bold">경기 신청</SheetTitle>
-            <SheetDescription className="mt-1 mb-3 break-keep text-sm text-[#556277]">{match.title}</SheetDescription>
+            <SheetDescription className="mt-1 mb-3 break-keep text-sm text-muted">{match.title}</SheetDescription>
             <EnrollmentGate initialAccess={entryAccess}>
               <Button className="w-full" onClick={() => { setEntryAccess(null); void trackBeta("detail_open", matchId); reviewJoin(); }}>참여 정보 확인하기</Button>
             </EnrollmentGate>
@@ -631,30 +639,23 @@ function MatchDetailBody({
       <Sheet open={successSheetOpen} onOpenChange={setSuccessSheetOpen}>
         <SheetContent>
           <div className="space-y-5">
-            <div>
-              <div className="mb-4 grid size-12 place-items-center rounded-full bg-[#c4fa35] text-[#101828]">
-                <Check aria-hidden className="size-6" strokeWidth={3} />
+            <div className="text-center">
+              <div className="mx-auto mb-4 grid size-16 place-items-center rounded-full bg-accent-soft text-accent">
+                <Clock3 aria-hidden className="size-8" strokeWidth={1.8} />
               </div>
-              <SheetTitle className="text-[1.35rem] font-bold tracking-[-0.04em] text-[#101828]">
+              <SheetTitle className="text-[1.35rem] font-extrabold tracking-tight">
                 참여 요청을 전송했어요
               </SheetTitle>
-              <SheetDescription className="mt-2 text-sm leading-6 text-[#556277]">
+              <SheetDescription className="mx-auto mt-2 max-w-[30ch] text-[15px] leading-6 text-muted">
                 모집자가 수락하면 참가가 확정되고 연락처를 볼 수 있어요. 내 활동에서 결과를 확인하세요.
               </SheetDescription>
             </div>
 
-            <div className="rounded-xl bg-[#f4f6fa] p-4">
-              <p className="text-sm font-bold text-[#101828]">{match.title}</p>
-              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#556277]">
-                <span>{successDateLabel}</span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  {schedule}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>{activeRequest?.request_role && roleLabel(activeRequest.request_role) + " · "}참가비 {feeLabel}</span>
-              </div>
-            </div>
+            <MatchSummary match={match} />
+            <dl className={styles.facts}>
+              {activeRequest?.request_role && <div><dt>신청 내용</dt><dd>{roleLabel(activeRequest.request_role)}</dd></div>}
+              <div><dt>{feeTitle}</dt><dd>{feeLabel}</dd></div>
+            </dl>
 
             <div className="flex gap-2">
               <Button

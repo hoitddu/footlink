@@ -167,16 +167,16 @@ export function ActivityDecision({
   return (
     <Sheet open onOpenChange={(open) => { if (!open && !pending) onCancel(); }}>
       <SheetContent className={pending ? "[&>button]:hidden" : undefined}>
-        <SheetTitle className="text-[21px] font-extrabold tracking-tight text-[#101828] break-keep wrap-anywhere">
+        <SheetTitle className="text-[21px] font-extrabold tracking-tight text-foreground break-keep wrap-anywhere">
           {pending ? "처리 중이에요" : blocked ? "현재 상태를 확인해 주세요" : decision.title}
         </SheetTitle>
         {decision ? (
-          <div className="mt-4 flex items-center gap-3 rounded-[14px] bg-[#f4f6fa] p-3">
-            <CalendarDays aria-hidden="true" className="size-5 shrink-0 text-[#244ff1]" />
-            <div className="min-w-0 text-[14px] leading-5">
-              <p className="font-bold text-[#101828] wrap-anywhere">{decision.name}</p>
-              <time className="font-medium tabular-nums text-[#556277]" dateTime={decision.startAt}>{formatStartAt(decision.startAt)}</time>
-            </div>
+          <div className="mt-4 rounded-2xl bg-accent-soft p-4">
+            <time className="flex items-center gap-2 text-sm font-bold text-accent tabular-nums" dateTime={decision.startAt}>
+              <CalendarDays aria-hidden="true" className="size-4 shrink-0" />
+              {formatStartAt(decision.startAt)}
+            </time>
+            <p className="mt-1 text-lg font-bold tracking-tight wrap-anywhere">{decision.name}</p>
           </div>
         ) : null}
         <SheetDescription className="mt-4 text-[15px] leading-6 break-keep text-[#394862]">

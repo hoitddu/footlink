@@ -19,29 +19,14 @@ function PlayerCard({ player, loading }: { player?: Profile | null; loading?: bo
   ] : [];
 
   return (
-    <section aria-label="선수 카드" className="relative isolate overflow-hidden rounded-[20px] bg-[#244ff1] p-5 text-white shadow-[0_9px_22px_-14px_#244ff1] sm:p-6">
-      <svg aria-hidden="true" viewBox="0 0 380 218" preserveAspectRatio="xMaxYMin slice" className="pointer-events-none absolute inset-0 -z-10 h-full w-full">
-        <path fill="#1734bd" d="M0 0h182L101 218H0z" opacity=".32" />
-        <path fill="#2957dc" d="M314 0h66v218H214z" />
-        <g transform="translate(312 72) rotate(23)" fill="none" stroke="white" strokeWidth="1.6" opacity=".22">
-          <rect x="-88" y="-120" width="176" height="240" rx="1" />
-          <path d="M-88 0H88M-51-120v40H51v-40M-26-120v15H26v-15M-51 120V80H51v40M-26 120v-15H26v15M-21 80a25 25 0 0 1 42 0M-21-80a25 25 0 0 0 42 0" />
-          <circle r="26" />
-          <circle r="3" fill="white" stroke="none" />
-        </g>
-        <path d="m350 0-15 33h-7l15-33zm14 0-15 33h-7l15-33z" fill="#c4fa35" />
-      </svg>
+    <section aria-label="선수 카드" className="fl-motion-hero rounded-[20px] p-5 sm:p-6">
       <div className="flex items-center gap-1.5 text-sm font-semibold">
         <MapPin aria-hidden size={16} strokeWidth={2.4} />
-        {REGION_OPTIONS[0].label}
+        {REGION_OPTIONS.find(region => player?.preferred_regions.includes(region.label))?.label ?? "경기 남부"}
       </div>
       <div className="my-5 flex min-w-0 items-center gap-3.5">
-        <span aria-hidden="true" className="relative grid h-[68px] w-[60px] shrink-0 place-items-center text-[29px] font-black text-[#101828]">
-          <svg viewBox="0 0 60 68" className="absolute inset-0 -z-10 h-full w-full" fill="none">
-            <path d="M30 0 59 8v24c0 16-13 27-29 35C14 59 1 48 1 32V8Z" fill="#c4fa35" />
-            <path d="M30 5 54 12v20c0 13-10 22-24 29C16 54 6 45 6 32V12Z" stroke="#101828" strokeWidth="1.5" />
-          </svg>
-          <span className="mb-1">{initial || <Shirt size={26} />}</span>
+        <span aria-hidden="true" className="grid size-14 shrink-0 place-items-center rounded-full bg-[var(--volt)] text-2xl font-black text-foreground">
+          {initial || <Shirt size={26} />}
         </span>
         <h2 className="min-w-0 break-all text-[27px] font-extrabold leading-tight tracking-tight sm:text-[30px]">
           {name || (loading ? "불러오는 중…" : "나의 선수 카드")}

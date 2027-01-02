@@ -6,7 +6,7 @@
   grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
   padding: 0;
-  color: #0d162a;
+  color: var(--foreground);
 }
 
 /* Keep the shared close button and example badge clear of the scrolling content. */
@@ -25,7 +25,7 @@
 .header > span {
   border-radius: 7px;
   padding: 4px 8px;
-  background: #c4fa35;
+  background: var(--volt);
   font-size: .8125rem;
   font-weight: 800;
 }
@@ -46,10 +46,8 @@
   margin: 12px 0;
   padding: 14px 16px;
   border-radius: 17px;
-  background: radial-gradient(ellipse at 100% 0%, #23447d, transparent 70%), #0d1931;
   color: white;
 }
-.ticket > svg { z-index: -1; opacity: .65 }
 .summary, .facts, .progress {
   display: flex;
   flex-wrap: wrap;
@@ -63,7 +61,7 @@
   font-weight: 850;
   letter-spacing: -.04em;
   font-variant-numeric: tabular-nums;
-  color: #c4fa35;
+  color: var(--volt);
 }
 .summary span {
   background: #081329b3;
@@ -101,7 +99,7 @@
 .roster > div { display: grid; grid-template-columns: repeat(10,minmax(0,1fr)); gap: 4px; flex: 1 0 120px }
 .roster i { border-radius: 3px; border: 1px solid #95aaca; height: 10px }
 .roster i[data-player="team"] { background: #9cb8ef; border-color: #9cb8ef }
-.roster i[data-player="me"] { background: #c4fa35; border-color: #c4fa35 }
+.roster i[data-player="me"] { background: var(--volt); border-color: var(--volt) }
 .modes, .actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -122,12 +120,12 @@
 .modes { border-radius: 14px; background: #f0f3f8; padding: 4px }
 .modes button { color: #506077 }
 .modes button[aria-pressed="true"] { background: #101d36; color: white }
-.modes button[aria-pressed="true"] svg { color: #c4fa35 }
+.modes button[aria-pressed="true"] svg { color: var(--volt) }
 .guide { margin-block: 14px; scroll-margin-block: 8px; border-radius: 6px; outline: none }
 .progress { font-size: .875rem; font-weight: 750; color: #234ac4 }
 .progress span { font-variant-numeric: tabular-nums; color: #506077 }
 .guide p { color: #506077; line-height: 1.5; font-size: .9375rem; margin-top: 5px }
-.body .primary { min-height: 52px; width: 100%; background: #c4fa35; color: #0d162a; font-weight: 810 }
+.body .primary { min-height: 52px; width: 100%; background: var(--volt); color: var(--foreground); font-weight: 810 }
 .body .primary:hover { background: #d4ff6a }
 .actions { margin-top: 8px }
 .actions button, .withdraw { background: #edf1f6; font-size: .9375rem }

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 import { isDemoDataSource } from "@/lib/app-config";
 import { parseBetaStatus } from "@/lib/current-profile-beta";
-import { nextTicket, type EntryTicket } from "@/lib/entry-ticket";
+import { nextTicket, ticketCounts, type EntryTicket } from "@/lib/entry-ticket";
 import { getVisibleFeed } from "@/lib/repositories/matches";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
@@ -29,7 +29,10 @@ export async function GET() {
     // A failed availability lookup must never be interpreted as permission to join.
     const invitesOpen = access === "guest" ? await getInviteWindowAction().catch(() => undefined) : undefined;
     const asOf = Date.now();
-    const ticket: EntryTicket = { access, invitesOpen, match: nextTicket(matches, asOf), asOf };
+    const ticket: EntryTicket = {
+      access, invitesOpen, match: nextTicket(matches, asOf), asOf,
+      counts: ticketCounts(matches, asOf), hasMore: Boolean(page.nextCursor),
+    };
     return NextResponse.json(ticket, { headers });
   } catch {
     // Do not cache a failed request as an empty schedule or forward API errors.

@@ -1,6 +1,6 @@
 import { createDemoSeed, DEMO_STORAGE_KEY, normalizeDemoState } from "@/lib/demo-state/seed";
 import { validateDemoState } from "@/lib/demo-state/store";
-import { nextTicket, type EntryTicket } from "@/lib/entry-ticket";
+import { nextTicket, ticketCounts, type EntryTicket } from "@/lib/entry-ticket";
 
 // Only loaded in demo builds. Do not initialize or mutate the demo store here.
 export function readDemoTicket(): EntryTicket {
@@ -15,5 +15,5 @@ export function readDemoTicket(): EntryTicket {
   } catch {
     // Storage can be unavailable. The rest of the demo uses the seed in this case.
   }
-  return { asOf, access: "member", match: nextTicket(matches, asOf) };
+  return { asOf, access: "member", match: nextTicket(matches, asOf), counts: ticketCounts(matches, asOf) };
 }

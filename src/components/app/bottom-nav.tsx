@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, CalendarCheck2, MapPin, Plus, Search, UserRound } from "lucide-react";
+import { Bell, CalendarCheck2, MapPin, Plus, House, UserRound } from "lucide-react";
 import { Wordmark } from "@/components/app/wordmark";
 import { warmCurrentProfile } from "@/lib/current-profile-client";
 import styles from "./navigation.module.css";
 
 const items = [
-  { href: "/home", label: "경기 찾기", icon: Search },
+  { href: "/home", label: "경기 찾기", icon: House },
   { href: "/activity", label: "내 활동", icon: CalendarCheck2 },
   { href: "/create", label: "용병 모집", icon: Plus },
   { href: "/profile", label: "프로필", icon: UserRound },
@@ -27,7 +27,7 @@ export function BottomNav({ demo = false }: { demo?: boolean }) {
   return (
     <div className={styles.frame} data-focused={focused}>
       <nav aria-label="주 메뉴" className={styles.nav}>
-        <Link prefetch={false} className={styles.brand} href="/" aria-label="풋링크 첫 화면"><Wordmark inverse /></Link>
+        <Link prefetch={false} className={styles.brand} href="/" aria-label="풋링크 첫 화면"><Wordmark /></Link>
         {items.map(({ href, label, icon: Icon }) => (
           <Link prefetch={false} key={href} href={href}
             onMouseEnter={() => warm(href)} onFocus={() => warm(href)} onTouchStart={() => warm(href)}

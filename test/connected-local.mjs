@@ -366,7 +366,7 @@ try {
   assert.equal(recovered.status(), 200);
   assert.equal((await recovered.json()).match, null);
   await button(preview).waitFor();
-  await page.getByText("사람이 부족하면 모집하고, 뛰고 싶으면 신청하세요.", {exact:true}).waitFor();
+  await page.getByText("7일 내 모집 중인 경기가 없어요.", {exact:true}).waitFor();
   await page.getByText("신청도 모집도 직접 체험해 보세요", {exact:true}).waitFor();
   async function guestEntry() {
     await destination("용병 모집하기", "/create");
@@ -438,6 +438,9 @@ try {
     assert.equal(response.status(), 200);
     const head = (await response.text()).split("</head>")[0];
     const field = name => head.match(new RegExp('<meta property="og:' + name + '" content="([^"]+)"'))?.[1];
+    assert.equal(field("image"), "https://footlink-gray.vercel.app/motion/share-1200x600.png");
+    assert.equal(field("image:width"), "1200");
+    assert.equal(field("image:height"), "600");
     const summary = field("title") + " " + field("description");
     for (const value of Object.values(privateFields)) assert.ok(!summary.includes(value));
     assert.ok(!summary.includes(row.creator_profile_id) && !summary.includes(row.address));

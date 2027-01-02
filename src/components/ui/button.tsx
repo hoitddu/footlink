@@ -5,15 +5,15 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center whitespace-normal text-center rounded-[14px] text-[15px] font-bold tracking-[-0.02em] transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244ff1] disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98]",
+  "inline-flex items-center justify-center whitespace-normal text-center rounded-[14px] text-[15px] font-bold tracking-[-0.02em] transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98]",
   {
     variants: {
       variant: {
         default:
-          "bg-[#244ff1] text-white hover:bg-[#193ac4] shadow-[0_3px_8px_#244ff118]",
+          "bg-accent text-white hover:bg-[#193ac4] shadow-[0_3px_8px_#1945f518]",
         secondary:
-          "border border-[#d6deeb] bg-white text-[#101828] hover:bg-[#f2f5ff]",
-        ghost: "bg-transparent text-[#101828] hover:bg-[#101828]/5",
+          "border border-[#d6deeb] bg-white text-foreground hover:bg-[#f2f5ff]",
+        ghost: "bg-transparent text-foreground hover:bg-foreground/5",
         subtle: "bg-[#eef3ff] text-[#173cc5] hover:bg-[#e2eaff]",
       },
       size: {
@@ -59,9 +59,9 @@ export function ChoiceButton({
       type="button"
       aria-pressed={selected}
       className={cn(
-        "min-h-11 min-w-0 rounded-xl border px-1.5 py-2 text-[15px] font-bold tracking-tight transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244ff1] active:scale-[0.98]",
+        "min-h-11 min-w-0 rounded-xl border px-1.5 py-2 text-[15px] font-bold tracking-tight transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98]",
         selected
-          ? "border-[#244ff1] bg-[#edf2ff] text-[#1a40d0] shadow-[inset_0_0_0_.5px_#244ff1]"
+          ? "border-accent bg-[#edf2ff] text-[#1a40d0] shadow-[inset_0_0_0_.5px_#1945f5]"
           : "border-[#d7deeb] bg-white text-[#47566e] hover:bg-[#f6f8fd]",
         className,
       )}
