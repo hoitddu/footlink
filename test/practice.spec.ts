@@ -5,6 +5,15 @@ const practice = origin + "/ops/practice";
 const choose = (page: Page, name: string) =>
   page.getByRole("group", { name: "가상 역할 선택" }).getByRole("button", { name }).click();
 const click = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
+// The streamed page may briefly contain a hidden copy of the form during
+// hydration. Require one accessible field and one final backing input.
+async function venueField(page: Page) {
+  const input = page.getByRole("textbox", { name: "가상 구장 이름", exact: true });
+  await expect(input).toHaveCount(1);
+  await expect(input).toBeEditable();
+  await expect(page.getByLabel("가상 구장 이름", { exact: true })).toHaveCount(1);
+  return input;
+}
 const fits = async (page: Page) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 };
@@ -21,7 +30,8 @@ test("a 320px rehearsal keeps contacts, capacity and notifications scoped to eac
   });
   await page.goto(practice);
   await fits(page);
-  await page.getByLabel("가상 구장 이름").fill("테스트 훈련장");
+  const venue = await venueField(page);
+  await venue.fill("테스트 훈련장");
   await click(page, "가상 경기 등록");
   await expect(page.getByRole("heading", { name: "테스트 훈련장" })).toBeVisible();
   await choose(page, "초록별");
@@ -61,7 +71,7 @@ test("a 320px rehearsal keeps contacts, capacity and notifications scoped to eac
 
 test("one seat closes competing applications, full cancellation hides contact, reload resets", async ({ page }) => {
   await page.goto(practice);
-  const venue = page.getByLabel("가상 구장 이름");
+  const venue = await venueField(page);
   await venue.fill("https://example.invalid");
   await click(page, "가상 경기 등록");
   await expect(page.getByText("전화번호, 이메일, 링크를 지워 주세요.")).toBeVisible();
