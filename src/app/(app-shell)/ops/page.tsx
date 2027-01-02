@@ -43,6 +43,7 @@ async function GroupPanel({ blocked, available, pilot, games }: {
 export default async function OpsPage() {
   const demo = getAppDataSource() === "demo";
   let model = example;
+  let hosting = false;
   if (!demo) {
     const status = await getEnrollmentAction();
     if (!status.operator || status.suspended) {
@@ -52,6 +53,7 @@ export default async function OpsPage() {
       .abortSignal(AbortSignal.timeout(8000));
     if (error || !data) return <p role="alert" className={panel}>운영 정보를 불러오지 못했어요. 새로고침해 주세요.</p>;
     model = data as Dashboard;
+    hosting = status.enrolled;
   }
   const { cases, stats, control, checks, cancellations } = model;
   const { refunds = [] } = model;
@@ -140,7 +142,7 @@ export default async function OpsPage() {
             <span className="block text-[#ffdea0]">신규 초대 불가 · 아래 점검 결과에서 아직 게시하지 않은 안내 항목을 확인하세요.</span>
           )}
           {direct && model.verified_operators === 1 && <span className="block text-[#ffdea0]">혼자 운영할 때는 신고에 대응할 수 없는 시간에 신규 초대를 중지하세요.</span>}
-          {direct && !games.length && <span className="block text-[#ffdea0]">홍보 전에 총무를 초대하고 실제 경기와 대관 내역을 확인하세요.</span>}
+          {direct && !games.length && <span className="block text-[#ffdea0]">홍보 전에 실제 경기와 대관 내역을 확인하세요.</span>}
         </p>}
       </section>
 
@@ -153,6 +155,14 @@ export default async function OpsPage() {
           </ActionForm>
         </details>
       )}
+      <section className={panel} aria-label="경기 운영">
+        <h2 className="text-[19px] font-extrabold">경기 운영</h2>
+        <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+          <Link href="/ops/practice" prefetch={false} className="rounded-xl bg-[#edf1ff] px-4 py-3 text-center text-base font-bold text-[#17389f]">가상 경기 연습하기</Link>
+          {!demo && <Link href={hosting ? "/create" : "/ops/host"} prefetch={false} className="rounded-xl bg-[#244ff1] px-4 py-3 text-center text-base font-bold text-white">{hosting ? "실제 경기 등록하기" : "총무 프로필 등록"}</Link>}
+        </div>
+        <p className="text-[#556277]">연습은 정원을 쓰지 않아요. {hosting ? <>실제 신청과 취소는 <Link className="font-bold text-[#1946cc] underline" href="/activity?tab=listings">내 모집</Link>에서 관리하세요.</> : "실제 경기 등록에는 총무 프로필이 필요해요."}</p>
+      </section>
       {showDirect && (
         <LaunchChecks readiness={readiness} live={direct} demo={demo}>
           {!direct && launchReady && (directBlockReason()
@@ -290,7 +300,7 @@ export default async function OpsPage() {
               "단톡방 링크나 개인 코드로 초대할 수 있어요. 중지하면 링크와 코드가 만료되며 다시 열 때는 자동으로 재점검해요." :
               "단계별 초대는 인증된 운영자 2명이 필요해요. 첫 5명은 P01~15·M01, 10명은 S01·S02·G01, 30명은 10명 시험과 G02 기록까지 필요해요. 별도 시험 모집 없이 시작하려면 바로 출시를 선택하세요."}</p>
             <p className="pb-2 text-[#556277]">
-              운영자 계정은 초대 코드나 단톡방 링크로 회원 가입을 할 수 없어요.
+              운영자는 초대 없이 총무 프로필을 등록할 수 있어요. 실제 총무도 회원 정원에 포함돼요.
               {control.pilot && <> <strong>첫 코드는 운영을 맡지 않은 총무 한 명에게 보내세요.</strong> 총무가 경기를 등록하면 대관 내역과 빈자리를 확인한 뒤 단톡방 링크 또는 개인 코드를 보내세요. 참가 확정은 총무가 진행해요.</>}
             </p>
             {staged && !control.recruiting && <details className="border-t border-[#e4e9f1] pb-3">

@@ -155,7 +155,8 @@ function LiveGate({ children }: { children: ReactNode }) {
         </div>
       ) : state === "operator" ? (
         <div className="space-y-3">
-          <p>운영자 계정은 초대 코드를 사용할 수 없어요. 초대 링크 또는 개인 코드를 발급해 주세요.</p>
+          <p>운영자 계정은 초대 코드를 사용할 수 없어요. 총무 프로필을 등록하면 직접 경기를 만들 수 있어요.</p>
+          <Link href="/ops/host" className="block min-h-11 py-2 font-bold text-[#244ff1] underline">총무 프로필 등록</Link>
           <Link href="/ops" prefetch={false} className="block min-h-12 rounded-xl bg-[#244ff1] p-3 text-center font-bold text-white">운영자 도구 열기</Link>
           <Link href="/account" prefetch={false} className="block min-h-11 py-2 font-bold text-[#244ff1] underline underline-offset-2">내 계정 관리</Link>
         </div>

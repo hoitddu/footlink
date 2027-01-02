@@ -1,3 +1,4 @@
+import { WebPushSettings } from "@/components/delivery/web-push";
 import { ReportTrouble } from "@/components/app/report-trouble";
 import { AlertPreference } from "@/components/delivery/alerts";
 import { SupportContact } from "@/components/beta/support-contact";
@@ -41,6 +42,7 @@ export default async function AccountPage({ searchParams }: {
           ) : (
             <>
             <AccountPanel providers={providers} kakaoOnly={kakaoOnly} key={user?.id ?? "guest"} owner={user?.id ?? null} email={email} returnTo={returnTo} />
+            {user && email && (status?.enrolled || status?.operator) && <WebPushSettings key={user.id} />}
             {user && email && (status?.enrolled || status?.operator) && <AlertPreference owner={user.id} />}
             </>
           )}
