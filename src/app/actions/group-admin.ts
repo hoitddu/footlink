@@ -20,7 +20,7 @@ const uncertain = "처리 결과를 확인할 수 없어요. 새로고침 후 �
 const reasons: Record<string, string> = {
   OPERATOR_REQUIRED: "운영자 권한을 확인해 주세요.",
   CAPACITY: "초대할 수 있는 인원이 바뀌었어요. 남은 인원을 확인해 주세요.",
-  GATE_INCOMPLETE: "필수 확인표와 미처리 중대 신고를 확인해 주세요.",
+  GATE_INCOMPLETE: "출시 전 점검 결과와 미처리 중대 신고를 확인해 주세요.",
   BACKUP_REQUIRED: "단계별 초대에는 이메일 인증을 마친 운영자와 대체 담당자가 필요해요.",
   SUPPLY_INCOMPLETE: "모집자와 경기 수가 부족해요. 초대 관리에서 조건을 확인해 주세요.",
   STAGE_INCOMPLETE: "초대 관리에서 현재 참여 한도와 승인 상태를 확인해 주세요.",

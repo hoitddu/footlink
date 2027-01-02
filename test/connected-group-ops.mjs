@@ -77,7 +77,16 @@ export function createGroupOpsFixture(origin, matchId, onReserved) {
   }
   let active = false;
   const decisions = [];
+  let saved = null;
+  let permissions = true;
   function direct(rpc, req, reply) {
+    if (rpc === "launch_readiness") {
+      return reply(200, {
+        manual:saved ?? {account:false,game:false,contact:false,safety:false},
+        automatic:{permissions,capacity:true,metrics:true,staff:true,incidents:true},
+        checked_at:saved ? new Date().toISOString() : null,
+      });
+    }
     if (rpc === "beta_dashboard") {
       return reply(200, {
         verified_operators: 1, open_critical: 0,
@@ -90,6 +99,10 @@ export function createGroupOpsFixture(origin, matchId, onReserved) {
     req.on("data", chunk => { body += chunk; });
     req.on("end", () => {
       const params = JSON.parse(body);
+      if (rpc === "save_launch_checks") {
+        saved = Object.fromEntries(Object.entries(params).map(([key,value]) => [key.slice(2),value]));
+        return reply(200,true);
+      }
       decisions.push(params);
       if (rpc === "direct_open") {
         active = true;
@@ -106,16 +119,44 @@ export function createGroupOpsFixture(origin, matchId, onReserved) {
 
   async function launch(page) {
     await page.goto(origin + "/ops");
-    await page.getByText("이메일 인증 계정 1개 · 최소 1개").filter({visible:true}).waitFor();
-    await page.getByText("필수 증빙 18 / 18").filter({visible:true}).waitFor();
-    const approval = page.getByRole("button", { name:"바로 출시 승인하고 초대 열기" });
-    const form = page.locator("form").filter({has:approval});
-    await form.getByRole("checkbox").check();
-    await form.getByLabel("출시 승인 근거").fill("격리 환경 승인");
+    const card = page.getByRole("region", { name: "출시 전 확인" });
+    const approval = card.getByRole("button", { name:"100명 초대 열기" });
+    const save = card.getByRole("button", { name:"확인 내용 저장" });
+    await card.getByText("저장 0 / 4").waitFor();
+    await card.getByText(/자동 점검 8 \/ 8/).waitFor();
+    assert.equal(await card.getByRole("checkbox").count(),4);
+    assert.equal(await page.getByText(/필수 증빙|단계별 초대 기록|출시 승인 근거/).count(),0);
+    assert.equal(await approval.count(),0);
+    await card.locator("[name=account]").check();
+    await save.click();
+    await card.getByText("저장 1 / 4").waitFor();
+    await page.reload();
+    assert.equal(await card.locator("[name=account]").isChecked(), true);
+    assert.deepEqual(saved,{account:true, game:false, contact:false, safety:false});
+    for (const key of ["game","contact","safety"]) await card.locator("[name="+key+"]").check();
+    assert.equal(await approval.count(),0);
+    await save.click();
+    await card.getByText("저장 4 / 4").waitFor();
+    await approval.waitFor();
+    await card.locator("[name=contact]").uncheck();
+    await approval.waitFor({state:"detached"});
+    await card.locator("[name=contact]").check();
+    permissions = false;
+    page.once("dialog", dialog => dialog.accept());
+    await approval.click();
+    await card.getByText(/출시 전 확인과 자동 점검을/).waitFor();
+    await card.getByRole("button", {name:"다시 점검"}).click();
+    await card.getByText(/자동 점검 7 \/ 8/).waitFor();
+    assert.equal(await approval.count(),0);
+    permissions = true;
+    await card.getByRole("button", {name:"다시 점검"}).click();
+    await approval.waitFor();
+    assert.deepEqual(decisions,[]);
+    page.once("dialog", dialog => dialog.accept());
     await approval.click();
     await page.getByText("바로 출시 · 초대 진행 중").filter({visible:true}).waitFor();
-    assert.deepEqual(decisions,[{p_evidence:"격리 환경 승인"}]);
-    await page.getByText("필수 증빙 18 / 18").filter({visible:true}).waitFor();
+    assert.deepEqual(decisions,[{p_evidence:"운영자 네 항목 확인 및 자동 점검 통과"}]);
+    await card.getByText("저장 4 / 4").waitFor();
     const panel = page.getByRole("region", { name: "단톡방 초대 링크" });
     await panel.getByRole("button", { name:"단톡방 링크 만들기" }).waitFor();
     assert.equal(await panel.locator("[name=limit] option").count(), 100);

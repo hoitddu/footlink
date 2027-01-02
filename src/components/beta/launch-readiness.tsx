@@ -1,7 +1,8 @@
+import { venueBudget } from "@/lib/launch-readiness-server";
 import Link from "next/link";
 import { MapPinned, ShieldCheck } from "lucide-react";
 import { ExpandRow } from "@/components/beta/expand-row";
-import { DIRECT_CAPACITY, gates, minimumOperators, requiredChecks, type Dashboard } from "@/lib/beta-safety";
+import { gates, minimumOperators, requiredChecks, type Dashboard } from "@/lib/beta-safety";
 import { incompletePolicy, policyLabels } from "@/lib/support-email";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
@@ -14,12 +15,9 @@ export function LaunchReadiness({ model }: { model: Dashboard }) {
   const staff = count(model.verified_operators);
   const urgent = count(model.open_critical);
   const missing = incompletePolicy(process.env);
-  // Before launch, show the solo checklist without changing the actual rollout mode.
-  const direct = control.direct_release === true ||
-    (!control.recruiting && !control.pilot && (!control.stage || staff === 1 || control.seats === DIRECT_CAPACITY));
-  const minimum = minimumOperators(direct);
-  const seats = direct ? DIRECT_CAPACITY : control.stage || 5;
-  const required = requiredChecks(seats, direct);
+  const minimum = minimumOperators(false);
+  const seats = control.stage || 5;
+  const required = requiredChecks(seats);
   const due = required.filter(key => !checks[key]?.trim());
   const rows = [
     { label: "공개 안내", detail: missing.length ? missing.map(key => policyLabels[key]).join(" · ") + " 확인 필요" : "필수 5개 항목 입력됨", ok: !missing.length },
@@ -29,7 +27,7 @@ export function LaunchReadiness({ model }: { model: Dashboard }) {
   return (
     <section className="surface-card min-w-0 space-y-3 p-4 text-sm leading-6 sm:p-6">
       <h2 className="flex flex-wrap items-center justify-between gap-2 text-[18px] font-extrabold">
-        {direct ? "바로 출시 준비" : seats + "인 초대 준비"}
+        {seats}인 초대 준비
         <span className="text-[15px] font-bold text-[#1946cc]">필수 증빙 {required.length - due.length} / {required.length}</span>
       </h2>
       <progress className="block h-2 w-full overflow-hidden rounded-full accent-[#244ff1]" aria-label="필수 증빙 완료" value={required.length - due.length} max={required.length} />
@@ -43,7 +41,7 @@ export function LaunchReadiness({ model }: { model: Dashboard }) {
       </dl>
       <p className="rounded-xl bg-[#eef3ff] p-3 text-[#233e80]">
         {urgent ? "미해결 중대 신고부터 확인하세요." : staff === null || urgent === null ? "운영 집계를 확인할 수 없어 초대를 보류합니다. DB 반영 상태를 확인하세요."
-          : staff < minimum ? (direct ? "복구할 수 있는 운영자 계정 한 개를 인증하세요." : "단계별 초대에는 담당자와 대체자가 각각 복구할 수 있는 계정이 필요해요.")
+          : staff < minimum ? "단계별 초대에는 담당자와 대체자가 각각 복구할 수 있는 계정이 필요해요."
           : missing.length ? "안내 내용을 확정하고 비회원 화면에서 확인하세요."
           : due.length ? `다음 확인 항목 · ${due[0]} ${gates[due[0]]}`
           : "필수 증빙을 기록했어요. 경기와 남은 정원을 확인하고 운영자가 초대를 결정하세요."}
@@ -99,12 +97,7 @@ function remaining(value: Usage | undefined) {
 }
 
 export async function VenueBudget() {
-  let budget: Partial<Record<"search" | "address", Usage>> | undefined;
-  try {
-    const { data, error } = await (await createServerSupabaseClient()).rpc("beta_venue_budget")
-      .abortSignal(AbortSignal.timeout(3500));
-    if (!error) budget = data;
-  } catch { /* An unavailable counter must not be treated as an unused quota. */ }
+  const budget: Partial<Record<"search" | "address", Usage>> | null = await venueBudget();
   return (
     <details className="surface-card min-w-0 space-y-2 px-4 py-1.5 text-sm leading-6 open:pb-5 sm:px-6">
       <ExpandRow icon={MapPinned}>구장 검색 한도</ExpandRow>
