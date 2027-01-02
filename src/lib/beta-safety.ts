@@ -21,7 +21,8 @@ export type OpsCase = SafetyCase & {
 };
 export type Inbox = { cases: SafetyCase[]; blocks: { id: string; nickname: string }[] };
 export type Dashboard = {
-  verified_operators?: number; open_critical?: number;
+  verified_operators?: number; open_critical?: number; safeguards_ok?: boolean;
+  independent_review_count?: number; held_games?: number;
   stats: BetaStats; control: {
     recruiting: boolean; seats: number; pilot?: boolean; stage?: number; stage_at?: string;
     direct_release?: boolean; direct_at?: string | null;
@@ -61,9 +62,11 @@ export function canOpen(checks: Record<string, string>, seats: number) {
   return [5,10,30].includes(seats) &&
     requiredChecks(seats).every(key => Boolean(checks[key]?.trim()));
 }
-export function staffingReady(model: Pick<Dashboard, "verified_operators" | "open_critical">, direct = false) {
+export function staffingReady(model: Pick<Dashboard, "verified_operators" | "open_critical" | "safeguards_ok">, direct = false) {
   return typeof model.verified_operators === "number" && Number.isSafeInteger(model.verified_operators) &&
-    model.verified_operators >= minimumOperators(direct) && model.open_critical === 0;
+    model.verified_operators >= minimumOperators(direct) &&
+    typeof model.open_critical === "number" && Number.isSafeInteger(model.open_critical) && model.open_critical >= 0 &&
+    (model.safeguards_ok === undefined ? model.open_critical === 0 : model.safeguards_ok === true);
 }
 export const shortDate = (date: string) => new Intl.DateTimeFormat("ko-KR", {
   month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Seoul", hourCycle: "h23",

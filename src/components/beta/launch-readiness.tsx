@@ -14,6 +14,7 @@ export function LaunchReadiness({ model }: { model: Dashboard }) {
   const { control, checks } = model;
   const staff = count(model.verified_operators);
   const urgent = count(model.open_critical);
+  const protectedCases = urgent !== null && (model.safeguards_ok === undefined ? urgent === 0 : model.safeguards_ok === true);
   const missing = incompletePolicy(process.env);
   const minimum = minimumOperators(false);
   const seats = control.stage || 5;
@@ -22,7 +23,7 @@ export function LaunchReadiness({ model }: { model: Dashboard }) {
   const rows = [
     { label: "공개 안내", detail: missing.length ? missing.map(key => policyLabels[key]).join(" · ") + " 확인 필요" : "필수 5개 항목 입력됨", ok: !missing.length },
     { label: "운영 인력", detail: staff === null ? "확인 불가" : `이메일 인증 계정 ${staff}개 · 최소 ${minimum}개`, ok: staff !== null && staff >= minimum },
-    { label: "중대 신고", detail: urgent === null ? "확인 불가" : `미해결 ${urgent}건`, ok: urgent === 0 },
+    { label: "신고 보호 조치", detail: urgent === null ? "확인 불가" : `${protectedCases ? "작동" : "확인 필요"} · 미해결 ${urgent}건`, ok: protectedCases },
   ];
   return (
     <section className="surface-card min-w-0 space-y-3 p-4 text-sm leading-6 sm:p-6">
@@ -40,7 +41,7 @@ export function LaunchReadiness({ model }: { model: Dashboard }) {
         ))}
       </dl>
       <p className="rounded-xl bg-[#eef3ff] p-3 text-[#233e80]">
-        {urgent ? "미해결 중대 신고부터 확인하세요." : staff === null || urgent === null ? "운영 집계를 확인할 수 없어 초대를 보류합니다. DB 반영 상태를 확인하세요."
+        {!protectedCases ? "신고 보호 조치 상태를 확인하세요." : staff === null || urgent === null ? "운영 집계를 확인할 수 없어 초대를 보류합니다. DB 반영 상태를 확인하세요."
           : staff < minimum ? "단계별 초대에는 담당자와 대체자가 각각 복구할 수 있는 계정이 필요해요."
           : missing.length ? "안내 내용을 확정하고 비회원 화면에서 확인하세요."
           : due.length ? `다음 확인 항목 · ${due[0]} ${gates[due[0]]}`

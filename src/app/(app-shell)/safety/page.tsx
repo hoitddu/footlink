@@ -78,7 +78,7 @@ export default async function SafetyPage({ searchParams }: { searchParams: Promi
       )}
       <section className="space-y-1 text-sm leading-6 text-[#47566e]">
         <h2 className="font-bold text-[#101828]">긴급한 상황이라면 먼저 안전한 곳으로 이동해 주세요.</h2>
-        <p>운영자가 신고를 확인하기까지 시간이 걸려요. 신고와 차단이 모두 필요하면 신고를 먼저 접수해 주세요.</p>
+        <p>중대한 신고를 하면 해당 경기에서 당사자 간 새 신청·수락을 막아요. 수락 또는 확정된 당사자 간 중대 신고는 해당 경기도 보류해요. 다른 경기에서도 차단하려면 신고 후 차단을 선택하세요.</p>
         {!hasTarget && (
           <p>경기 상세에서 모집자를, <Link href="/activity?tab=listings" className="font-bold text-accent underline">내 모집</Link>에서 신청자를 선택해 신고하거나 차단할 수 있어요.</p>
         )}

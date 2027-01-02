@@ -26,6 +26,9 @@ test("an evidence record cannot by itself open the beta", () => {
 test("per-stage checks and current staffing are independent of operator evidence", () => {
   expect([5,10,30].map(n => requiredChecks(n).length)).toEqual([16,19,20]);
   expect(staffingReady({})).toBe(false);
+  expect(staffingReady({verified_operators:1,open_critical:2,safeguards_ok:true}, true)).toBe(true);
+  expect(staffingReady({verified_operators:1,open_critical:-1,safeguards_ok:true}, true)).toBe(false);
+  expect(staffingReady({verified_operators:2,open_critical:0,safeguards_ok:false})).toBe(false);
   expect(staffingReady({verified_operators:2})).toBe(false);
   expect(staffingReady({verified_operators:1,open_critical:0})).toBe(false);
   expect(staffingReady({verified_operators:2,open_critical:1})).toBe(false);

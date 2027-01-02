@@ -347,10 +347,11 @@ async function moderation(anon, admin, [host, player, peer], stranger, match) {
   const token = await control(admin, "invite");
   await checkInvites(anon, true);
   const ticket = await fileCase(player.db, "money", match, host.id, "참가비 문의 테스트");
-  assert.equal((await dashboard(admin)).control.recruiting, false);
-  await checkInvites(anon, false);
-  await blocked(control(admin, "start", "10"), "GATE_INCOMPLETE");
-  await stats(admin, { unresolved_safety: 1 });
+  assert.equal((await dashboard(admin)).control.recruiting, true);
+  assert.equal((await dashboard(admin)).safeguards_ok, true);
+  await checkInvites(anon, true);
+  assert.equal(await visible(),1);
+  await stats(admin, { unresolved_safety: 1, reserved: 1 });
   assert.deepEqual((await inbox(host.db)).cases, []);
   await blocked(moderate(host.db, ticket, "resolve"), "OPERATOR_REQUIRED");
   await blocked(moderate(admin, ticket, "resolve", contact), "INVALID_CASE");
@@ -383,11 +384,13 @@ async function moderation(anon, admin, [host, player, peer], stranger, match) {
   assert.equal(replies[0].reply, "해결했습니다");
   assert.equal(replies[0].status, "resolved");
   assert.deepEqual(Object.keys(replies[0]).sort(), ["created", "id", "kind", "reply", "status"]);
-  await stats(admin, { unresolved_safety: 0, active_games: 10 });
+  await stats(admin, { unresolved_safety: 0, active_games: 10, reserved: 1 });
+  assert.equal((await dashboard(admin)).control.recruiting, true);
+  await control(admin, "pause");
   assert.equal((await dashboard(admin)).control.recruiting, false);
   await control(admin, "start", "10");
   assert.equal(await enroll(stranger.db, token), false);
-  console.log("PASS bidirectional block, private report, critical pause/revoke, hold/release, suspension and appeal");
+  console.log("PASS bidirectional block, private report, explicit emergency pause/revoke, hold/release, suspension and appeal");
 }
 
 async function attendance(root, admin, [host, ...players], match) {
@@ -643,11 +646,12 @@ async function caseLimits(root, admin, [,host,,reporter]) {
   const game = await value(root, "select id from public.matches where creator_profile_id=$1 and status='open' limit 1", [host.id]);
   for (let i=0;i<10;i++) await fileCase(reporter.db,"access");
   await blocked(fileCase(reporter.db, "correction"), "RATE_LIMIT_HOUR");
+  const beforeReports = (await dashboard(admin)).control;
   const hazards = ["fraud","harassment","money","privacy","safety"];
   const cases = [];
   for (let i=0;i<10;i++) cases.push(await fileCase(reporter.db, hazards[i%5], game, host.id));
   await blocked(fileCase(reporter.db,"safety",game,host.id), "RATE_LIMIT_HOUR");
-  assert.equal((await dashboard(admin)).control.recruiting, false);
+  assert.deepEqual((await dashboard(admin)).control,beforeReports);
   const item = cases[0];
   await moderate(admin, item, "hold");
   await moderate(admin, item, "suspend");

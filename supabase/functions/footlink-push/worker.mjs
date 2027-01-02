@@ -13,6 +13,7 @@ async function makeKeys() {
 }
 
 const message = {data:"update",options:{ttl:120}};
+const testMessage = {data:"footlink:test:v1",options:{ttl:30}};
 
 async function initialize(build) {
   const keys = await makeKeys();
@@ -29,7 +30,8 @@ async function send(job,build,request) {
     const endpoint = job.subscription?.endpoint;
     if (typeof endpoint !== "string" || endpoint.length>2048 || !permitted.test(endpoint) ||
         new URL(endpoint).href !== endpoint) return "gone";
-    const init = await build(message,job.subscription,{publicKey:job.publicKey,privateKey:job.privateKey,subject});
+    const init = await build(job.kind==="test" ? testMessage : message,job.subscription,
+      {publicKey:job.publicKey,privateKey:job.privateKey,subject});
     const response = await request(endpoint,{...init,redirect:"error",signal:AbortSignal.timeout(5000)});
     await response.body?.cancel().catch(()=>{});
     return response.ok ? "accepted" : [404,410].includes(response.status) ? "gone" : "failed";

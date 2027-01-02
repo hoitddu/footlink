@@ -6,6 +6,7 @@ const scope = "/footlink-push/";
 const script = "/footlink-push.js";
 type State = "checking" | "install" | "unsupported" | "blocked" | "paused" | "unavailable" | "off" | "on" | "reset" | "error";
 type Action = "subscribe" | "unsubscribe" | "test" | "reset" | "refresh";
+type TestStatus = "queued" | "displayed" | "timeout";
 
 async function activated(reg: ServiceWorkerRegistration) {
   // This worker deliberately has its own scope. It never controls the account page.
@@ -31,6 +32,8 @@ async function activated(reg: ServiceWorkerRegistration) {
 export function createPushClient(browser: Window & typeof globalThis) {
   const { navigator, Notification } = browser;
   let key: Uint8Array<ArrayBuffer> | undefined;
+  let stopTest: (() => void) | undefined;
+  let disposed = false;
 
   async function registration() {
     const reg = await navigator.serviceWorker.getRegistration(scope);
@@ -77,7 +80,48 @@ export function createPushClient(browser: Window & typeof globalThis) {
     return "off";
   }
 
-  async function change(action: Action): Promise<State> {
+  async function testDevice(reg: ServiceWorkerRegistration, sub: PushSubscription,
+    notify: (status: TestStatus) => void): Promise<State> {
+    if (disposed || reg.active?.scriptURL !== browser.location.origin + script) throw new Error();
+    let accepted = false, displayed = false;
+    let timer: number | undefined;
+    function stop() {
+      browser.clearTimeout(timer);
+      navigator.serviceWorker.removeEventListener("message",receive);
+      if (stopTest === stop) stopTest = undefined;
+    }
+    function finish(status: "displayed" | "timeout") {
+      if (stopTest !== stop) return;
+      stop();
+      notify(status);
+    }
+    function receive(event: MessageEvent) {
+      if (event.origin !== browser.location.origin || event.data !== "footlink:test:v1:displayed" ||
+        !reg.active || event.source !== reg.active || reg.active.scriptURL !== browser.location.origin + script) return;
+      displayed = true;
+      if (accepted) finish("displayed");
+    }
+    // A fast push can be displayed before the HTTP response reaches this page.
+    // Show success only after both, and never keep listening after unmount.
+    stopTest = stop;
+    navigator.serviceWorker.addEventListener("message",receive);
+    try {
+      accepted = await post("test",sub);
+      if (!accepted) { stop(); return "reset"; }
+      if (stopTest === stop) {
+        notify("queued");
+        if (displayed) finish("displayed");
+        else timer = browser.setTimeout(() => finish("timeout"),30000);
+      }
+      return "on";
+    } catch (error) {
+      stop();
+      throw error;
+    }
+  }
+
+  async function change(action: Action, notify: (status: TestStatus) => void = () => {}): Promise<State> {
+    stopTest?.();
     if (action === "refresh") return inspect();
     if (action === "subscribe") {
       if (!key) throw new Error();
@@ -98,7 +142,7 @@ export function createPushClient(browser: Window & typeof globalThis) {
     const sub = await reg?.pushManager.getSubscription();
     if (!reg || !sub) return inspect();
     const mine = await post("status",sub);
-    if (action === "test") return mine && await post("test",sub) ? "on" : "reset";
+    if (action === "test") return mine ? testDevice(reg,sub,notify) : "reset";
     if (mine !== (action === "unsubscribe")) return mine ? "on" : "reset";
     if (mine && await post("unsubscribe",sub)) throw new Error();
     await sub.unsubscribe();
@@ -107,8 +151,14 @@ export function createPushClient(browser: Window & typeof globalThis) {
     return inspect();
   }
 
-  return { inspect, change };
+  return { inspect, change, dispose() { disposed = true; stopTest?.(); } };
 }
+
+const testHelp: Record<TestStatus,string> = {
+  queued: "테스트 요청이 접수됐어요. 이 기기에서 표시 응답을 최대 30초 동안 기다려요. 계정 화면을 열어 두세요.",
+  displayed: "이 기기에서 브라우저가 알림 표시 요청을 처리했어요. 실제로 알림이 보였는지는 잠금 화면이나 알림 센터에서 직접 확인해 주세요.",
+  timeout: "테스트 요청은 접수됐지만 30초 안에 이 기기의 표시 응답을 받지 못했어요. 알림 센터와 기기의 알림 권한, 집중 모드, 인터넷 연결을 확인해 주세요.",
+};
 
 const help: Record<State,string> = {
   checking: "이 기기의 알림 설정을 확인하고 있어요.",
@@ -126,7 +176,7 @@ const help: Record<State,string> = {
 export function WebPushSettings() {
   const [state,setState] = useState<State>("checking");
   const [busy,setBusy] = useState(false);
-  const [notice,setNotice] = useState("");
+  const [notice,setNotice] = useState<TestStatus | null>(null);
   const client = useRef<ReturnType<typeof createPushClient> | null>(null);
   useEffect(() => {
     const current = createPushClient(window);
@@ -134,19 +184,18 @@ export function WebPushSettings() {
     void current.inspect().catch(() => "error" as const).then(result => {
       if (client.current === current) setState(result);
     });
-    return () => { client.current = null; };
+    return () => { current.dispose(); client.current = null; };
   },[]);
 
   async function act(action: Action) {
     const current = client.current;
     if (!current || busy) return;
     setBusy(true);
-    setNotice("");
+    setNotice(null);
     try {
-      const result = await current.change(action);
+      const result = await current.change(action,setNotice);
       if (client.current !== current) return;
       setState(result);
-      if (action === "test" && result === "on") setNotice("테스트 알림을 요청했어요. 이 기기에 도착했는지 확인해 주세요.");
     } catch {
       setState("error");
     } finally {
@@ -156,12 +205,12 @@ export function WebPushSettings() {
 
   const button = (action: Action, label: string) => (
     <button type="button" className="min-h-11 font-bold text-[#244ff1] disabled:text-muted"
-      disabled={busy} onClick={() => void act(action)}>{label}</button>
+      disabled={busy || (action === "test" && notice === "queued")} onClick={() => void act(action)}>{label}</button>
   );
   return (
     <section className="surface-card min-w-0 px-4 py-4 text-sm leading-6 sm:px-6">
       <h2 className="text-base font-extrabold">이 기기의 푸시 알림{state === "on" ? " · 켜짐" : state === "off" ? " · 꺼짐" : ""}</h2>
-      <p className="mt-2 text-muted" role="status">{busy ? "확인 중…" : notice || help[state]}</p>
+      <p className="mt-2 text-muted" role="status">{busy ? "확인 중…" : notice ? testHelp[notice] : help[state]}</p>
       <div className="flex flex-wrap gap-x-5">
         {state === "off" && button("subscribe","동의하고 푸시 알림 켜기")}
         {state === "on" && button("test","이 기기로 테스트 알림 보내기")}

@@ -110,6 +110,10 @@ try {
   assert.deepEqual(await contacts(player.db),{});
   const ownerView = await dashboard(op.db);
   assert.equal(ownerView.open_critical,1);
+  assert.equal(ownerView.independent_review_count,1);
+  assert.equal(ownerView.held_games,1);
+  assert.equal(ownerView.safeguards_ok,true);
+  assert.equal((await dashboard(reviewer.db)).independent_review_count,0);
   assert.equal(ownerView.cases.length,0);
   assert.ok(!JSON.stringify(ownerView).includes(note));
   assert.equal((await dashboard(reviewer.db)).cases[0].note,note);

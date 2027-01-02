@@ -137,7 +137,7 @@ export function GroupInvites({ links, blocked, available, pilot, games }: Props)
                 </select>
               </label>
             </div>
-            <p className="text-[#556277]">지금 최대 {available}명까지 초대할 수 있어요. 가입 한도만큼 정원을 미리 확보해요. 경기와 연결하면 모집이 끝나거나 빈자리가 없을 때 가입이 보류돼요.</p>
+            <p className="text-[#556277]">지금 최대 {available}명까지 초대할 수 있어요. 단톡방에 배정한 만큼 정원이 먼저 확보돼요. 총무가 따로 초대할 자리도 남겨 두세요. 경기와 연결하면 모집이 끝나거나 빈자리가 없을 때 가입이 보류돼요.</p>
             <label className={confirmation}><input name="confirmed" className={check} type="checkbox" required />공유할 단톡방과 인원을 확인했어요.</label>
             <Button type="submit" className="w-full">단톡방 링크 만들기</Button>
           </fieldset>

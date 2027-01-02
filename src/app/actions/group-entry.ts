@@ -21,8 +21,10 @@ function verified(user: Awaited<ReturnType<typeof getServerAuthUser>>, providers
     user.identities?.some(identity => providers.some(provider => provider === identity.provider));
 }
 
+export type InvitePreview = InviteCheck | { state: "existing"; href: string };
+
 // Read-only, even when an authenticated user opens the link. A preview cannot spend a seat.
-export async function checkGroupInvite(token: string): Promise<InviteCheck> {
+export async function checkGroupInvite(token: string): Promise<InvitePreview> {
   if (!validGroupToken(token)) return fail("invalid");
   const enabled = socialProviders();
   if (!enabled.length) return fail("closed");
@@ -35,6 +37,11 @@ export async function checkGroupInvite(token: string): Promise<InviteCheck> {
       if (status.enrolled) return { state: "member", href: destination(data.matchId) };
       if (status.suspended || status.operator || status.renew || status.recovery) return fail("forbidden");
       if (!verified(user, enabled)) return fail("identity");
+    }
+    // An exhausted signup allowance can still point to a public, open match.
+    // Return only the validated match path, never the invitation bearer.
+    if (!user && data.status === "full" && data.matchId != null) {
+      return { state: "existing", href: destination(data.matchId) };
     }
     if (data.status !== "open") return fail(data.status);
     return user ? { state: "signup", owner: user.id, game: destination(data.matchId) !== "/home" } : { state: "login" };
