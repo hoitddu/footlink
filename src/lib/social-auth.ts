@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { isSignupPath } from "@/lib/open-signup";
 import { accountReturn } from "@/lib/account-return";
 import { socialOrigin } from "@/lib/social-config";
 import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/config";
@@ -17,14 +18,15 @@ export function requestOrigin(request: NextRequest) {
 }
 
 export function destination(value: unknown) {
-  return value === "/join" ? "/join" : accountReturn(value);
+  return value === "/join" || isSignupPath(value) ? value : accountReturn(value);
 }
 
 export function redirectBack(origin: string, path: string, failure?: "cancelled" | "failed" | "session" | "email" | "busy") {
-  const target = new URL(failure && path !== "/join" ? "/account" : path, origin);
+  const entry = path === "/join" || isSignupPath(path);
+  const target = new URL(failure && !entry ? "/account" : path, origin);
   if (failure) {
     target.searchParams.set("social", failure);
-    if (path !== "/join" && path !== "/account") target.searchParams.set("returnTo", path);
+    if (!entry && path !== "/account") target.searchParams.set("returnTo", path);
   }
   // Drop inherited provider fragments as well as the code and any error text.
   return NextResponse.redirect(target.href + "#", { status: 303, headers: privateHeaders });

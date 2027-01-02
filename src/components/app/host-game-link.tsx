@@ -144,7 +144,7 @@ function HostInvite({ matchId }: { matchId: string }) {
       <SheetContent className="break-keep text-sm leading-6">
         <SheetTitle className="pr-8 text-[21px] font-extrabold tracking-tight">초대 링크 공유</SheetTitle>
         <SheetDescription className="mt-2 text-[#495871]">
-          만 19세 이상 신규 회원의 가입 인원만 예약해요. 경기 자리는 예약되지 않으며, 참가 신청과 모집자 확정이 따로 필요해요.
+          가입이 열려 있으면 일반 경기 링크로도 가입할 수 있어요. 이 링크는 만 19세 이상 신규 회원의 가입 자리를 미리 확보해요. 경기 자리는 예약되지 않으며, 참가 신청과 모집자 확정이 따로 필요해요.
         </SheetDescription>
         <div className="mt-4 min-w-0 space-y-3">
           {!result && <p role="status" className="rounded-xl bg-[#f4f6fa] p-4">
@@ -168,9 +168,9 @@ function HostInvite({ matchId }: { matchId: string }) {
           {reviewed && result && result.status !== "review" && <p role="status" className="font-semibold text-[#17389f]">내 경기의 대관 확인을 저장했어요.</p>}
           {result?.status === "operatorClosed" && <>
             <p role="status" className={warning}>
-              신규 초대가 닫혀 있어요. 운영자 도구에서 출시 전 확인을 마치고 초대를 연 뒤 이 경기로 돌아와 주세요.
+              신규 가입이 닫혀 있어요. 운영자 도구에서 출시 전 확인을 마치고 가입을 연 뒤 이 경기로 돌아와 주세요.
             </p>
-            <Button asChild className="w-full"><Link href="/ops#launch-checks" prefetch={false}>운영자 도구에서 초대 설정 확인</Link></Button>
+            <Button asChild className="w-full"><Link href="/ops#launch-checks" prefetch={false}>운영자 도구에서 가입 설정 확인</Link></Button>
             <Button type="button" variant="secondary" className="w-full" onClick={() => run("status")}>다시 조회</Button>
           </>}
           {result?.status === "error" && <>

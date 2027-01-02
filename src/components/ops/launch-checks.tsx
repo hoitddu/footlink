@@ -11,7 +11,7 @@ import type { LaunchReadiness } from "@/lib/launch-checks";
 
 const manual = [
   ["account", "카카오 로그인과 운영자 화면", "카카오톡과 휴대폰 브라우저에서 로그인하고 운영자 도구가 열리는지 확인하세요."],
-  ["game", "경기 등록·신청·확정·취소", "실제 경기를 등록하고 초대할 선수 한 명을 정하세요. 초대를 열기 전에 가상 경기에서 신청·확정·취소를 연습할 수 있어요."],
+  ["game", "경기 등록·신청·확정·취소", "실제 경기를 등록하고 초대할 선수 한 명을 정하세요. 가입을 열기 전에 가상 경기에서 신청·확정·취소를 연습할 수 있어요."],
   ["contact", "연락처 공개 범위와 알림 수신", "경기 전 확정자만 연락처를 볼 수 있어요. 취소 승인 후에는 가려져요. 내 계정에서 푸시 테스트 후 휴대폰에 표시되는지도 확인하세요."],
   ["safety", "참가비·환불·현장 안전", "대관 내역, 참가비와 환불 기준, 현장 안전 수칙을 모집자와 확인하세요."],
 ] as const;
@@ -29,7 +29,7 @@ const automatic = [
 
 const panel = "surface-card min-w-0 space-y-3 p-4 text-sm leading-6 sm:p-6";
 const warning = "rounded-xl bg-[#fff3df] p-3 font-medium text-[#743607]";
-const pauseWarning = "확인을 해제하고 저장하면 신규 초대가 중지돼요. 미사용 코드와 단톡방 링크는 만료되며 복구할 수 없어요.";
+const pauseWarning = "확인을 해제하고 저장하면 신규 가입이 닫혀요. 미사용 코드와 단톡방·경기 가입 링크는 만료되며 복구할 수 없어요.";
 
 type Props = {
   readiness: LaunchReadiness | null;
@@ -97,7 +97,7 @@ function Review({ readiness, live, children }: Props & { readiness: LaunchReadin
         <details className="min-w-0 flex-1" key={passed} open={blocked}>
           <ExpandRow icon={ShieldCheck}>
             <span className={blocked ? "text-[#923415]" : "text-[#1946cc]"}>
-              자동 점검 {passed} / {automatic.length} · {blocked ? "초대 보류" : "통과"}
+              자동 점검 {passed} / {automatic.length} · {blocked ? "가입 보류" : "통과"}
             </span>
           </ExpandRow>
           <dl className="divide-y divide-[#dce3ef]">
@@ -120,6 +120,7 @@ function Review({ readiness, live, children }: Props & { readiness: LaunchReadin
           <RefreshCw size={18} aria-hidden className={refreshing ? "motion-safe:animate-spin" : ""} />
         </Button>
       </div>
+      {!dirty && !busy && children}
       <p className="text-[#556277]">직접 확인한 항목만 선택하세요. 일부만 저장해도 돼요.</p>
       <form action={save} className="space-y-3" onSubmit={event => {
         if (busy || !dirty || (withdrawing && !window.confirm(pauseWarning + " 저장할까요?"))) {
@@ -143,13 +144,12 @@ function Review({ readiness, live, children }: Props & { readiness: LaunchReadin
         <p role="status" className={dirty ? "text-center font-bold text-[#923415]" : "text-center text-[#556277]"}>
           {refreshing ? "자동 점검 중…" : pending ? "변경 사항을 저장하고 있어요." : dirty ? "아직 저장하지 않은 변경 사항이 있어요." :
             readiness.checked_at && Number.isFinite(Date.parse(readiness.checked_at))
-              ? `마지막 저장 · ${shortDate(readiness.checked_at)}` : "저장만으로는 신규 초대가 열리지 않아요."}
+              ? `마지막 저장 · ${shortDate(readiness.checked_at)}` : "저장만으로는 신규 가입이 열리지 않아요."}
         </p>
       </form>
       {live && <p className="rounded-xl bg-[#f4f6fa] px-3 py-2 text-[#34466c]">
-        혼자 운영 중이라면 <a href="#venue-checks" className="font-bold text-[#1946cc] underline">구장 예약 대조</a>에서 본인 경기도 직접 확인할 수 있어요. 대조 후 경기 화면에서 초대 링크를 한 명에게만 보내세요. 두 기기에서 신청·확정·취소 후 남은 자리, 연락처 표시와 알림을 함께 확인하세요.
+        혼자 운영 중이라면 <a href="#venue-checks" className="font-bold text-[#1946cc] underline">구장 예약 대조</a>에서 본인 경기도 직접 확인할 수 있어요. 경기 링크를 한 명에게 보내 두 기기에서 신청·확정·취소 후 남은 자리, 연락처 표시와 알림을 함께 확인하세요.
       </p>}
-      {!dirty && !busy && children}
     </section>
   );
 }
@@ -170,7 +170,7 @@ export function LaunchChecks({ readiness, live, children, demo = false }: Props)
     return (
       <section id="launch-checks" className={panel} aria-label="출시 전 확인">
         <h2 className="text-[19px] font-extrabold tracking-tight">출시 전 확인</h2>
-        <p role="alert" className={warning}>점검 결과를 불러오지 못해 신규 초대를 보류해요. 다시 점검해 주세요.</p>
+        <p role="alert" className={warning}>점검 결과를 불러오지 못했어요. 가입 상태를 확인하려면 다시 점검해 주세요.</p>
         <Button type="button" variant="secondary" className="w-full" disabled={pending} onClick={() => refresh(() => router.refresh())}>
           {pending ? "점검 중…" : "다시 점검"}
         </Button>

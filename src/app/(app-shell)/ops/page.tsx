@@ -60,6 +60,7 @@ export default async function OpsPage() {
   const enrolled = Number(stats.invited ?? 0);
   const reserved = Number(stats.reserved ?? 0);
   const capacityUsed = enrolled + reserved;
+  const unreserved = Math.max(0, DIRECT_CAPACITY - capacityUsed);
   const { games = [], roster = [], erased = [] } = model;
   const policyReady = Boolean(publicPolicy(process.env));
   const stage = control.stage ?? 0;
@@ -87,7 +88,7 @@ export default async function OpsPage() {
   function groupBlockReason() {
     if (!policyReady) return "공개 안내를 모두 게시한 뒤 단톡방 링크를 만들 수 있어요.";
     if (!socialReady) return "간편 로그인 설정과 가입 화면을 먼저 확인해 주세요.";
-    if (!control.recruiting) return "신규 초대가 닫혀 있어요. 출시 전 확인을 마친 뒤 초대를 열어 주세요.";
+    if (!control.recruiting) return showDirect ? "신규 가입 관리에서 가입을 먼저 열어 주세요." : "신규 초대가 닫혀 있어요. 출시 전 확인을 마친 뒤 초대를 열어 주세요.";
     if (!eligible) return "운영자와 출시 전 점검 결과를 확인해 주세요.";
     if (control.pilot && enrolled === 0) return "초대 관리에서 모집자에게 개인 코드를 먼저 보내세요. 대관을 확인한 뒤 선수들을 한꺼번에 초대할 수 있어요.";
     if (requiresGames) return "모집 가능한 경기가 부족해요. 초대 관리에서 조건을 확인해 주세요.";
@@ -95,6 +96,12 @@ export default async function OpsPage() {
   }
   function invitationLabel() {
     if (demo) return "미리보기 · 변경 불가";
+    if (showDirect) {
+      if (!control.recruiting) return "가입 닫힘";
+      if (enrolled >= DIRECT_CAPACITY) return `가입 마감 · ${DIRECT_CAPACITY}명 도달`;
+      if (!eligible || !socialReady) return "가입 보류 · 운영 조건 확인";
+      return unreserved === 0 ? "일반 가입 마감 · 남은 자리 모두 예약됨" : "가입 열림";
+    }
     if (!control.recruiting) return "초대 중지";
     if (requiresGames) return "초대 보류 · 경기 부족";
     if (!eligible) return "초대 보류 · 운영 조건 확인";
@@ -109,6 +116,11 @@ export default async function OpsPage() {
     return stage === 30 || (stage === 10 && enrolled >= 10);
   }
   const pending = cases.filter(item=>item.status!=="resolved").length;
+  const pauseForm = (
+    <ActionForm operator label={direct ? "가입 닫기" : "신규 초대 중지"} confirm="미사용 개인 코드와 단톡방·경기 가입 링크를 모두 만료시킵니다. 다시 열어도 복구되지 않아요.">
+      <input name="action" type="hidden" value="pause" />
+    </ActionForm>
+  );
   return (
     <>
       <ScreenHeader href="/account" ariaLabel="계정 관리로 돌아가기" />
@@ -133,15 +145,15 @@ export default async function OpsPage() {
           </div>
           <div className="min-w-0">
             <dt className="text-[14px] text-[#d7dfef]">가입 회원</dt>
-            <dd className="mt-1 text-[24px] font-extrabold leading-tight tabular-nums sm:text-[32px]">{enrolled}<span className="text-[15px] font-semibold">{control.recruiting && ` / ${control.seats}`}명</span></dd>
+            <dd className="mt-1 text-[24px] font-extrabold leading-tight tabular-nums sm:text-[32px]">{enrolled}<span className="text-[15px] font-semibold">{showDirect && !demo ? ` / ${DIRECT_CAPACITY}` : control.recruiting && ` / ${control.seats}`}명</span></dd>
           </div>
         </dl>
         {!demo && <p className="mt-3 text-sm leading-6 text-[#d7dfef]">
-          {control.recruiting && <>미사용 코드와 링크 예약 {reserved}명 · 미배정 {Math.max(0, control.seats - capacityUsed)}명</>}
+          {control.recruiting && !direct && <>미사용 코드와 링크 예약 {reserved}명 · 미배정 {Math.max(0, control.seats - capacityUsed)}명</>}
           {!policyReady && (
-            <span className="block text-[#ffdea0]">신규 초대 불가 · 아래 점검 결과에서 아직 게시하지 않은 안내 항목을 확인하세요.</span>
+            <span className="block text-[#ffdea0]">신규 가입 불가 · 아래 점검 결과에서 아직 게시하지 않은 안내 항목을 확인하세요.</span>
           )}
-          {direct && model.verified_operators === 1 && <span className="block text-[#ffdea0]">혼자 운영할 때는 신고에 대응할 수 없는 시간에 신규 초대를 중지하세요.</span>}
+          {direct && model.verified_operators === 1 && <span className="block text-[#ffdea0]">혼자 운영할 때는 신고에 대응할 수 없는 시간에 가입을 닫아 주세요.</span>}
           {direct && !games.length && <span className="block text-[#ffdea0]">홍보 전에 실제 경기와 대관 내역을 확인하세요.</span>}
         </p>}
       </section>
@@ -151,17 +163,38 @@ export default async function OpsPage() {
           <h2 className="font-bold">제한 중인 경기 {model.held_games ?? 0}건</h2>
           {(model.independent_review_count ?? 0) > 0 && <p>본인과 관련된 신고·요청 {model.independent_review_count}건은 다른 운영자가 검토해야 합니다.
             혼자 운영할 때는 심사를 보류하세요. 내 경기는 내 모집에서 취소할 수 있어요.</p>}
-          <p>신고 한 건으로 전체 초대가 중단되지는 않아요. 다른 경기에도 피해가 우려되면 전체 초대를 직접 중지하세요.</p>
+          <p>신고 한 건으로 신규 가입이 중단되지는 않아요. 다른 경기에도 피해가 우려되면 신규 가입을 직접 중지하세요.</p>
         </aside>
       )}
 
-      {!demo && control.recruiting && (
+      {showDirect && !demo && (
+        <section className="min-w-0 space-y-4" aria-label="신규 가입 관리">
+          <div className={panel}>
+            <h2 className="text-[19px] font-extrabold">신규 가입 관리</h2>
+            <p className="rounded-xl bg-[#edf1ff] p-3 font-bold text-[#17389f] tabular-nums">
+              가입 {enrolled} / {DIRECT_CAPACITY}명 · 초대 예약 {reserved}명 · 미예약 {unreserved}명
+            </p>
+            <p>가입을 열면 홈이나 경기 링크에서 초대 코드 없이 가입할 수 있어요. 모집자를 포함해 회원이 {DIRECT_CAPACITY}명이 되면 신규 가입이 자동으로 마감돼요.</p>
+            {reserved > 0 && <p className="text-[#743607]">초대 코드와 링크로 예약한 자리는 일반 가입에 쓸 수 없어요. 사용하지 않은 예약은 만료되거나 중지되면 풀려요.</p>}
+            {control.recruiting ? (
+              <>
+                <p>가입을 닫아도 기존 회원은 계속 이용할 수 있어요. 한 단톡방만 중지하려면 아래 링크별 가입 현황을 이용하세요.</p>
+                {pauseForm}
+              </>
+            ) : !launchReady && <p className="text-[#556277]">아래 네 항목을 확인해 저장하고 자동 점검을 통과하면 가입을 열 수 있어요.</p>}
+          </div>
+          <LaunchChecks readiness={readiness} live={direct}>
+            {!direct && launchReady && (directBlockReason()
+              ? <p className="rounded-xl bg-[#fff3df] p-3 text-[#743607]">{directBlockReason()}</p>
+              : <DirectLaunch />)}
+          </LaunchChecks>
+        </section>
+      )}
+      {!demo && !direct && control.recruiting && (
         <details className={disclosure}>
           <ExpandRow><span className="text-[#983311]">모든 신규 초대 중지</span></ExpandRow>
           <p>이미 가입한 회원은 계속 이용할 수 있어요. 한 단톡방만 중지하려면 아래 링크별 가입 현황을 이용하세요.</p>
-          <ActionForm operator label="신규 초대 중지" confirm="미사용 개인 코드와 단톡방·경기 가입 링크를 모두 만료시킵니다. 다시 열어도 복구되지 않아요.">
-            <input name="action" type="hidden" value="pause" />
-          </ActionForm>
+          {pauseForm}
         </details>
       )}
       <section className={panel} aria-label="경기 운영">
@@ -172,13 +205,7 @@ export default async function OpsPage() {
         </div>
         <p className="text-[#556277]">연습은 정원을 쓰지 않아요. {hosting ? <>실제 신청과 취소는 <Link className="font-bold text-[#1946cc] underline" href="/activity?tab=listings">내 모집</Link>에서 관리하세요.</> : "이 계정으로 경기를 등록하려면 먼저 모집자 프로필을 작성하세요."}</p>
       </section>
-      {showDirect && (
-        <LaunchChecks readiness={readiness} live={direct} demo={demo}>
-          {!direct && launchReady && (directBlockReason()
-            ? <p className="rounded-xl bg-[#fff3df] p-3 text-[#743607]">{directBlockReason()}</p>
-            : <DirectLaunch />)}
-        </LaunchChecks>
-      )}
+      {demo && <LaunchChecks readiness={null} live={false} demo />}
       {!demo && <Suspense fallback={<p role="status" className={panel}>가입 현황 확인 중…</p>}><LaunchMonitor /></Suspense>}
       <div className="grid min-w-0 items-start gap-4 min-[960px]:grid-cols-2 min-[960px]:gap-6">
         <div className="min-w-0 space-y-4">
@@ -306,7 +333,7 @@ export default async function OpsPage() {
               {direct ? control.direct_at && " · " + shortDate(control.direct_at) : control.stage_at && " · " + shortDate(control.stage_at)}
             </p>
             <p className="pb-2 text-[#556277]">{showDirect ?
-              "단톡방 링크나 개인 코드로 초대할 수 있어요. 중지하면 링크와 코드가 만료되며 다시 열 때는 자동으로 재점검해요." :
+              "홈이나 일반 경기 링크로 가입할 수 있어요. 따로 자리를 예약할 때만 단톡방 링크나 개인 코드를 발급하세요. 가입을 닫으면 미사용 링크와 코드가 만료돼요." :
               "단계별 초대는 인증된 운영자 2명이 필요해요. 첫 5명은 P01~15·M01, 10명은 S01·S02·G01, 30명은 10명 시험과 G02 기록까지 필요해요. 별도 시험 모집 없이 시작하려면 바로 출시를 선택하세요."}</p>
             <p className="pb-2 text-[#556277]">
               운영자는 초대 없이 같은 계정으로 모집자 프로필을 등록할 수 있어요. 등록하면 회원 정원에 포함돼요.

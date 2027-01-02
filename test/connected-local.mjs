@@ -56,7 +56,7 @@ let hiddenHosts = [];
 const writes = [];
 const reservations = [];
 let reservation = "ok";
-const reads = new Set(["beta_status", "beta_invites_open", "beta_profiles", "beta_hidden_hosts"]);
+const reads = new Set(["beta_status", "beta_invites_open", "open_signup_status", "beta_profiles", "beta_hidden_hosts"]);
 const id = "00000000-0000-4000-8000-000000000001";
 const user = { id, is_anonymous: true, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {} };
 // Return more than the requested projection, so the ticket itself has to omit private fields.
@@ -88,9 +88,10 @@ const api = createServer((req, res) => {
   if (groupJoin.handle(req,path,reply)) return;
   if (path === "/rest/v1/rpc/launch_snapshot" && operator) return reply(200,{ signals:{feedback_join:1}, signups:3,critical:0,recruiting:true,open:true,at:new Date().toISOString() });
   if (req.method === "OPTIONS") return reply(200, {});
-  if (recovery.active) return void recovery.handle(req,path,reply).catch(() => reply(500,{}));
   const rpc = path.startsWith("/rest/v1/rpc/") && path.slice("/rest/v1/rpc/".length);
+  if (recovery.active && rpc !== "open_signup_status") return void recovery.handle(req,path,reply).catch(() => reply(500,{}));
   if (!["GET", "HEAD"].includes(req.method) && !reads.has(rpc)) writes.push(req.method + " " + path);
+  if (rpc === "open_signup_status") return reply(200, invitations === "direct" ? groupOps.signupStatus() : "closed");
   if (bulk && path === "/rest/v1/matches") {
     const query = new URL(req.url, apiOrigin).searchParams;
     const cursor = query.get("or")?.match(/id[.]gt[.]([a-f0-9-]+)/)?.[1];
@@ -739,6 +740,10 @@ try {
   enrolled = true;
   await page.goto(appOrigin + "/ops");
   await page.getByText("초대 보류 · 경기 부족").filter({visible:true}).waitFor();
+  assert.equal(await page.getByRole("region", {name:"신규 가입 관리"}).count(), 0);
+  assert.equal(await button("가입 열기").count(), 0);
+  await page.getByText("모든 신규 초대 중지", { exact:true }).filter({visible:true}).click();
+  await button("신규 초대 중지").waitFor();
   await page.getByText("이메일 인증 계정 1개 · 최소 2개").filter({visible:true}).waitFor();
   await page.getByText("필수 증빙 0 / 19").filter({visible:true}).waitFor();
   await page.getByText("구장 검색 한도").filter({visible:true}).click();

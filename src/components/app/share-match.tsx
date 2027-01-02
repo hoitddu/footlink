@@ -37,7 +37,7 @@ export function ShareMatch({ matchId, title }: { matchId: string; title: string 
     <div>
       <button type="button" onClick={share} aria-label={`${title} 경기 공유하기`}
         className="inline-flex min-h-11 items-center gap-2 rounded-xl px-1 text-sm font-bold text-[#2044d4] hover:underline">
-        <Share2 size={16} aria-hidden="true" />경기 공유하기 · 가입 초대 제외
+        <Share2 size={16} aria-hidden="true" />경기 공유하기
       </button>
       <p role="status" className="text-sm text-[#556277]">{message}</p>
       {manualUrl && <input readOnly aria-label="경기 링크" className="mt-2 min-h-11 w-full min-w-0 rounded-xl border px-2"

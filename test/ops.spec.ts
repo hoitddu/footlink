@@ -123,7 +123,8 @@ test("operator demo shows only the four read-only decisions", async ({ page }) =
   await expect(card.getByRole("checkbox")).toHaveCount(4);
   for (const item of await card.getByRole("checkbox").all()) await expect(item).toBeDisabled();
   await expect(page.getByText(/필수 증빙|단계별 초대 기록/)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "100명 초대 열기" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "가입 열기" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "가입 닫기" })).toHaveCount(0);
   await expect(page.getByText("· 표본 부족").filter({ visible: true })).toBeVisible();
 });
 

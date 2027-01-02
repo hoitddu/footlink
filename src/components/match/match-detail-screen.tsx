@@ -12,6 +12,8 @@ import { CalendarDays, Check, Map as MapIcon, MapPin, MessageCircleMore, Phone, 
 
 import { captureMatchInvite, clearPendingInvite, startMatchInvite, takeReviewIntent } from "@/lib/invite-session";
 import { inviteFailures } from "@/lib/group-entry";
+import { getSignupWindowAction } from "@/app/actions/open-signup";
+import { signupPath } from "@/lib/open-signup";
 import { getEnrollmentAction } from "@/app/actions/account";
 import { EnrollmentGate } from "@/components/profile/enrollment-gate";
 import { feedQuery } from "@/components/feed/feed-query";
@@ -210,10 +212,15 @@ function MatchDetailBody({
         }
         return;
       }
+      if (!status.suspended && !status.operator && !status.recovery && !status.renew &&
+          await getSignupWindowAction() === "open") {
+        window.location.assign(signupPath("/match/" + matchId));
+        return;
+      }
       countDiscovery("blocked");
       setInviteOpen(true);
     } catch {
-      setError("초대 상태를 확인하지 못했어요. 다시 시도해 주세요.");
+      setError("회원 상태를 확인하지 못했어요. 다시 시도해 주세요.");
     } finally {
       setChecking(false);
     }
@@ -584,7 +591,7 @@ function MatchDetailBody({
         <Sheet open onOpenChange={setInviteOpen}>
           <SheetContent>
             <SheetTitle className="text-lg font-bold">참여 자격 확인</SheetTitle>
-            <SheetDescription className="my-3 text-sm">초대받은 계정으로 신청할 수 있어요.</SheetDescription>
+            <SheetDescription className="my-3 text-sm">만 19세 이상 회원은 로그인 후 신청할 수 있어요.</SheetDescription>
             <EnrollmentGate>
               <Button className="w-full" onClick={() => { setInviteOpen(false); void trackBeta("detail_open", matchId); reviewJoin(); }}>참여 정보 확인하기</Button>
             </EnrollmentGate>

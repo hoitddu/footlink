@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { getSignupWindowAction } from "@/app/actions/open-signup";
+import { signupFailures, signupPath } from "@/lib/open-signup";
 import { TrustSharing } from "@/components/match/trust-summary";
 import { WebPushSettings } from "@/components/delivery/web-push";
 import { ReportTrouble } from "@/components/app/report-trouble";
@@ -25,6 +28,8 @@ export default async function AccountPage({ searchParams }: {
   const kakaoOnly = kakaoOnlyMode();
   const user = demo ? null : await getServerAuthUser();
   const status = user ? await getEnrollmentAction().catch(() => null) : null;
+  const signup = !demo && (!user || (status && !status.enrolled && !status.operator && !status.renew && !status.recovery && !status.suspended))
+    ? await getSignupWindowAction() : null;
   const email = user?.email && user.email_confirmed_at && !user.is_anonymous ? user.email : null;
 
   return (
@@ -42,6 +47,13 @@ export default async function AccountPage({ searchParams }: {
             </section>
           ) : (
             <>
+            {signup === "open" && user?.is_anonymous && <p className="surface-card p-4 text-sm leading-6">
+              이 기기에 익명 계정이 남아 있어요. 기존 기록이 필요하면 먼저 이메일을 연결하세요. 간편 로그인으로 새로 가입하려면 다른 브라우저를 사용하세요.
+            </p>}
+            {signup === "open" && !user?.is_anonymous && <Link href={signupPath(returnTo)} prefetch={false} className="block rounded-xl bg-[#244ff1] p-3 text-center font-bold text-white">
+              {user ? "회원가입 이어서 하기" : "초대 코드 없이 회원가입"}
+            </Link>}
+            {(signup === "reserved" || signup === "full") && <p role="status">{signupFailures[signup]}</p>}
             <AccountPanel providers={providers} kakaoOnly={kakaoOnly} key={user?.id ?? "guest"} owner={user?.id ?? null} email={email} returnTo={returnTo} />
             {user && email && (status?.enrolled || status?.operator) && <WebPushSettings key={user.id} />}
             {user && status?.enrolled && <TrustSharing key={"trust-" + user.id} />}
