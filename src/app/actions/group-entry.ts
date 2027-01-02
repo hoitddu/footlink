@@ -24,7 +24,7 @@ function verified(user: Awaited<ReturnType<typeof getServerAuthUser>>, providers
 export type InvitePreview = InviteCheck | { state: "existing"; href: string };
 
 // Read-only, even when an authenticated user opens the link. A preview cannot spend a seat.
-export async function checkGroupInvite(token: string): Promise<InvitePreview> {
+export async function checkGroupInvite(token: string, matchId?: string): Promise<InvitePreview> {
   if (!validGroupToken(token)) return fail("invalid");
   const enabled = socialProviders();
   if (!enabled.length) return fail("closed");
@@ -32,6 +32,11 @@ export async function checkGroupInvite(token: string): Promise<InvitePreview> {
     const [user, { data, error }] = await Promise.all([getServerAuthUser(), createPublicServerSupabaseClient()
       .rpc("group_invite_info", { p_token: token }).abortSignal(AbortSignal.timeout(4500))]);
     if (error || !data) return fail("unavailable");
+    if (matchId !== undefined) {
+      assertDatabaseId(matchId);
+      if (data.status !== "open" && data.status !== "full") return fail(data.status);
+      if (data.matchId !== matchId) return fail("invalid");
+    }
     if (user) {
       const status = await getEnrollmentAction();
       if (status.enrolled) return { state: "member", href: destination(data.matchId) };
@@ -48,7 +53,7 @@ export async function checkGroupInvite(token: string): Promise<InvitePreview> {
   } catch { return fail("unavailable"); }
 }
 
-export async function joinGroup(token: string, owner: string, fields: JoinFields): Promise<InviteCheck> {
+export async function joinGroup(token: string, owner: string, fields: JoinFields, matchId?: string): Promise<InviteCheck> {
   const enabled = socialProviders();
   if (!enabled.length) return fail("closed");
   if (!validGroupToken(token) || !owner) return fail("invalid");
@@ -58,12 +63,23 @@ export async function joinGroup(token: string, owner: string, fields: JoinFields
     const user = await getServerAuthUser();
     if (user?.id !== owner) return fail("session");
     if (!verified(user, enabled)) return fail("identity");
+    if (matchId !== undefined) {
+      assertDatabaseId(matchId);
+      // Never enroll against a token pasted onto another match. The RPC also
+      // rechecks the immutable destination, eligibility and quota under lock.
+      const preview = await createPublicServerSupabaseClient().rpc("group_invite_info", { p_token: token })
+        .abortSignal(AbortSignal.timeout(4500));
+      if (preview.error || !preview.data) return fail("unavailable");
+      if (preview.data.status !== "open") return fail(preview.data.status);
+      if (preview.data.matchId !== matchId) return fail("invalid");
+    }
     const { data, error } = await (await createServerSupabaseClient()).rpc("group_signup", {
       p_token: token, p_adult: true, p_consent: true, p_sharing: true, p_consent_version: CONSENT_VERSION,
       p_nickname: fields.nickname.trim(), p_age: fields.age, p_skill: fields.skill,
     }).abortSignal(AbortSignal.timeout(8000));
     if (error) return fail(error.message === "RATE_LIMIT_HOUR" ? "limited" : "unavailable");
     if (data?.status !== "joined" && data?.status !== "member") return fail(data?.status);
+    if (matchId !== undefined && data.matchId !== matchId) return fail("invalid");
     return { state: "member", href: destination(data.matchId) };
   } catch { return fail("unavailable"); }
 }

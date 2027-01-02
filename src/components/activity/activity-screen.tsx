@@ -217,7 +217,7 @@ function MyJoinCard({
         </p>
       ) : request.status === "accepted" ? (
         <p className="mt-2 text-sm font-semibold leading-6 break-keep text-[#2145c7]">
-          총무가 확정하면 연락할 수 있어요.
+          모집자가 확정하면 연락할 수 있어요.
         </p>
       ) : null}
 
@@ -567,14 +567,13 @@ function HostSpotCard({
           <Link prefetch={false} className="inline-flex min-h-11 items-center" href={"/create?copy=" + encodeURIComponent(match.id)}>복사해서 새 모집</Link>
         </nav>
       )}
+      {live && !isRecruitmentClosed && match.remaining_slots > 0 && <HostGameLink matchId={match.id} />}
       {!isRecruitmentClosed && match.remaining_slots > 0 ? (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 border-t border-dashed border-[#d1d8e4] pt-2">
           <span className="text-[13px] text-[#556277]">1인 <strong className="ml-1 text-[15px] text-[#101828]">{match.fee ? formatFee(match.fee) : "무료"}</strong></span>
           {!match.on_hold && <ShareMatch matchId={match.id} title={match.title} />}
         </div>
       ) : null}
-
-      {live && !isRecruitmentClosed && match.remaining_slots > 0 && <HostGameLink matchId={match.id} />}
 
       {requests.length > 0 ? (
         <dl className="mt-2 grid grid-cols-3 divide-x divide-[#303b53] rounded-[14px] bg-[#101828] py-3.5 text-center">

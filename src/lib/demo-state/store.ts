@@ -291,7 +291,7 @@ export function cancelMatch(state: DemoAppState, matchId: string) {
     return {
       ...request,
       status: "rejected",
-      host_note: request.host_note ?? "호스트가 모집을 마감했습니다.",
+      host_note: request.host_note ?? "모집자가 모집을 마감했습니다.",
       decided_at: now,
       updated_at: now,
     };
@@ -366,7 +366,7 @@ export function acceptParticipation(state: DemoAppState, requestId: string, host
   const request = getRequest(next, requestId);
 
   if (request.host_profile_id !== currentProfile.id) {
-    throw new Error("호스트만 요청을 수락할 수 있습니다.");
+    throw new Error("모집자만 요청을 수락할 수 있습니다.");
   }
 
   if (request.status !== "pending" || request.single_step !== false) {
@@ -414,7 +414,7 @@ export function confirmParticipation(state: DemoAppState, requestId: string, hos
   const request = getRequest(next, requestId);
 
   if (request.host_profile_id !== currentProfile.id) {
-    throw new Error("호스트만 최종 확정할 수 있습니다.");
+    throw new Error("모집자만 최종 확정할 수 있습니다.");
   }
 
   if (!(request.status === "accepted" || (request.status === "pending" && request.single_step !== false))) {
@@ -584,7 +584,7 @@ export function rejectParticipation(state: DemoAppState, requestId: string, host
   const request = getRequest(next, requestId);
 
   if (request.host_profile_id !== currentProfile.id) {
-    throw new Error("호스트만 요청을 거절할 수 있습니다.");
+    throw new Error("모집자만 요청을 거절할 수 있습니다.");
   }
 
   if (!["pending", "accepted"].includes(request.status)) {

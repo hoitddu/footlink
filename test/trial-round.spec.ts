@@ -16,6 +16,7 @@ async function openTrial(page: Page) {
 test("one local trial changes seats only on approval, without credentials, web requests or persistence", async ({page}) => {
   await page.goto(origin, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "첫 방문자 시안" }).click();
+  await expect(page.getByText("사람이 부족하면 모집하고, 뛰고 싶으면 신청하세요.", { exact: true })).toBeVisible();
   const before = await page.evaluate(() => [JSON.stringify(localStorage), JSON.stringify(sessionStorage)]);
   const traffic: string[] = [];
   page.on("request", request => {
@@ -37,7 +38,7 @@ test("one local trial changes seats only on approval, without credentials, web r
   await expect(dialog.locator("input,textarea,a,form")).toHaveCount(0);
   await click("선수로 참가 신청하기");
   await capacity(2);
-  await click("총무로 신청 보기");
+  await click("모집자로 신청 보기");
   await expect(dialog).toContainText("신청 1건 · 초록별");
   await click("참가 확정");
   await capacity(1);
@@ -46,7 +47,7 @@ test("one local trial changes seats only on approval, without credentials, web r
   await click("참가 취소 요청");
   await expect(dialog).toContainText("승인 대기");
   await capacity(1);
-  await click("총무로 취소 요청 보기");
+  await click("모집자로 취소 요청 보기");
   await capacity(1);
   await click("참가 취소 승인");
   await expect(dialog).toContainText("참가 취소 완료");
@@ -83,7 +84,7 @@ test("host can start and reset a round, leave or refresh without mixing it into 
   await expect(dialog).toBeHidden();
   await openTrial(page);
   await press("선수로 참가 신청하기");
-  await press("총무로 신청 보기");
+  await press("모집자로 신청 보기");
   await press("참가 확정");
   await page.reload({ waitUntil: "networkidle" });
   await expect(dialog).toHaveCount(0);

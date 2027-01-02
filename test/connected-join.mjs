@@ -58,6 +58,14 @@ export function makeJoinFixture(app, api, matchId) {
         await page.getByText("이 화면에서 문제가 생겼나요?").click();
         await button("불편 알리기").click();
         await page.getByText("운영 화면에 접수됐어요.").waitFor();
+        // A valid bearer for one match cannot silently enroll someone for another.
+        await page.evaluate(t=>sessionStorage.setItem("fl.group.v1",JSON.stringify({
+          token:t,until:Date.now()+60000,matchId:"00000000-0000-4000-8000-000000000099"
+        })),token);
+        await page.reload();
+        await page.getByText(/끝까지 복사/).waitFor();
+        assert.equal(used,0);
+        assert.equal(await page.evaluate(()=>sessionStorage.getItem("fl.group.v1")),null);
         await page.goto(app+"/join#"+"f".repeat(64));
         await page.getByText(/초대 기간이 끝났어요/).waitFor();
         await page.goto(href);

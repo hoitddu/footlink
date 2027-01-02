@@ -82,7 +82,7 @@ export function MatchReviewSheet(props: Review) {
             <p className="flex items-center gap-1.5 font-bold"><UserRound aria-hidden className="size-4 text-[#244ff1]" />모집자에게 보이는 내 정보</p>
             <p>{attendee.nickname} · {getAgeBandLabel(attendee.age)} · {getSkillLevelLabel(attendee.skill_level)}</p>
             <p className="text-[#556277]">
-              총무가 수락하면 참석이 확정됩니다. 확정 전에는 바로 철회할 수 있고, 이후에는 취소 승인이 필요해요.
+              모집자가 수락하면 참석이 확정됩니다. 확정 전에는 바로 철회할 수 있고, 이후에는 취소 승인이 필요해요.
               {match.fee > 0 && " 참가비는 모집자와 직접 정산해 주세요."}
             </p>
           </div>

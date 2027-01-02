@@ -8,7 +8,7 @@ export function InvitationCard({ code, path, dismiss }: { code: string; path: st
   const host = path === "/create";
   const player = path.startsWith("/match/");
   const message = [
-    host ? "풋링크 수원 경기에 첫 총무로 초대합니다." : player ? "풋링크 수원 경기에 선수로 초대합니다." : "풋링크 수원 경기에 초대합니다.",
+    host ? "풋링크 수원 경기에 첫 모집자로 초대합니다." : player ? "풋링크 수원 경기에 선수로 초대합니다." : "풋링크 수원 경기에 초대합니다.",
     window.location.origin + path,
     "개인 초대 코드 " + code,
     "만 19세 이상만 참여할 수 있습니다. 코드는 발급 후 최대 7일간 한 번만 쓸 수 있으니 전달하지 마세요.",
@@ -29,7 +29,7 @@ export function InvitationCard({ code, path, dismiss }: { code: string; path: st
 
   return (
     <section className="min-w-0 space-y-3 rounded-2xl border border-[#c9d4f6] bg-[#f4f7ff] p-3">
-      <h3 className="font-extrabold text-[#142959]">{host ? "총무용" : player ? "선수용" : "회원용"} 개인 초대장</h3>
+      <h3 className="font-extrabold text-[#142959]">{host ? "모집자용" : player ? "선수용" : "회원용"} 개인 초대장</h3>
       <p>한 사람에게만 개인 메시지로 보내세요. 단체방에 올리지 마세요. 닫거나 새로고침하면 코드를 다시 볼 수 없어요.</p>
       <textarea aria-label="한 명에게 보낼 초대장" className="block w-full resize-y rounded-xl border border-[#cdd8f4] bg-white p-3 text-base text-[#152445]" rows={7}
         readOnly spellCheck={false} onFocus={e => e.currentTarget.select()} value={message} />

@@ -20,7 +20,7 @@ function CopyInvitation({ invitation, dismiss }: { invitation: NewInvitation; di
     "⚽ 수원에서 같이 공 차실 분, 풋링크에 초대합니다!",
     "만 19세 이상이라면 아래 링크를 열고 간편 로그인으로 가입해 주세요.",
     "최대 " + link.capacity + "명 · " + shortDate(link.expiresAt) + "까지",
-    link.matchId ? "가입 후 경기 화면에서 따로 참가 신청해 주세요. 자리는 총무가 확정합니다." :
+    link.matchId ? "가입 후 경기 화면에서 따로 참가 신청해 주세요. 자리는 모집자가 확정합니다." :
       "가입 후 원하는 경기에 신청하거나 직접 선수를 모집할 수 있어요.",
     "이 방에서만 사용해 주세요.",
     url,
@@ -137,7 +137,7 @@ export function GroupInvites({ links, blocked, available, pilot, games }: Props)
                 </select>
               </label>
             </div>
-            <p className="text-[#556277]">지금 최대 {available}명까지 초대할 수 있어요. 단톡방에 배정한 만큼 정원이 먼저 확보돼요. 총무가 따로 초대할 자리도 남겨 두세요. 경기와 연결하면 모집이 끝나거나 빈자리가 없을 때 가입이 보류돼요.</p>
+            <p className="text-[#556277]">지금 최대 {available}명까지 초대할 수 있어요. 단톡방과 모집자 초대 링크는 정원을 함께 써요. 링크를 만들면 지정한 인원만큼 가입 자리를 미리 확보해요. 경기와 연결하면 모집이 끝나거나 빈자리가 없을 때 가입이 보류돼요.</p>
             <label className={confirmation}><input name="confirmed" className={check} type="checkbox" required />공유할 단톡방과 인원을 확인했어요.</label>
             <Button type="submit" className="w-full">단톡방 링크 만들기</Button>
           </fieldset>

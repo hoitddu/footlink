@@ -52,7 +52,7 @@ function Schedule({ ticket, show }: { ticket: EntryTicket; show: (mode: Mode) =>
       <TicketCard
         heading={<><Ticket size={18} aria-hidden />수원 경기 초대</>}
         badge={member ? "모집 가능" : restricted ? "이용 제한" : previewOnly ? "초대 준비 중" : ticket.invitesOpen ? "초대 필요" : "미리보기"}
-        title={member ? "수원에서 첫 경기를 열어보세요" : restricted ? "계정 상태를 확인해 주세요" : "선수와 총무, 둘 다 체험해 보세요"}
+        title={member ? "수원에서 첫 경기를 열어보세요" : restricted ? "계정 상태를 확인해 주세요" : "신청도 모집도 직접 체험해 보세요"}
         detail={member ? "7일 내 모집 경기가 없어요. 예약한 구장을 등록해 보세요." : restricted ? "현재 참가 신청과 용병 모집이 제한돼요." : previewOnly ? "지금은 신규 초대를 받지 않아요. 가상 경기에서 신청부터 확정까지 해보세요." : "7일 내 수원에서 모집 중인 경기는 없어요."}
         action={member ? create : restricted ?
           <Link href="/account" prefetch={false} className={styles.action}>계정 상태 확인<ArrowRight aria-hidden /></Link> :
@@ -94,7 +94,7 @@ export function EntryFlow() {
         <div className={styles.intro}>
           <div className={styles.location}><MapPin size={16} strokeWidth={2.6} aria-hidden />수원시<i aria-hidden />축구 · 풋살{demo && <b>예시</b>}</div>
           <h1>우리 팀<br /><em>빈자리 채우기</em></h1>
-          <p>초대 링크로 가입하고, 원하는 경기에 한 명씩 신청해요.</p>
+          <p>사람이 부족하면 모집하고, 뛰고 싶으면 신청하세요.</p>
         </div>
         <div className={styles.field}>
           <div className={styles.photograph}>

@@ -9,34 +9,12 @@ import { PlayerFields } from "@/components/profile/player-fields";
 import { SocialLogin } from "@/components/profile/social-login";
 import { Button } from "@/components/ui/button";
 import { CONSENT_VERSION } from "@/lib/current-profile-beta";
-import { type InviteCheck, inviteFailures, profileProblem, validGroupToken } from "@/lib/group-entry";
+import { type InviteCheck, inviteFailures, profileProblem } from "@/lib/group-entry";
 import { signalLaunch } from "@/lib/launch-events";
 import type { SocialProvider } from "@/lib/social-config";
 import type { SkillLevel } from "@/lib/types";
 
-const key = "fl.group.v1";
-const lifetime = 15 * 60_000;
-function forget() {
-  try { sessionStorage.removeItem(key); } catch { /* blocked storage */ }
-}
-
-// This tab only. Never place the token in a query, a path, the OAuth state or a referrer.
-function recover() {
-  const hash = location.hash.slice(1);
-  if (hash) {
-    history.replaceState(history.state, "", location.pathname);
-    forget();
-    if (!validGroupToken(hash)) return null;
-    sessionStorage.setItem(key, JSON.stringify({token:hash, until:Date.now()+lifetime}));
-  }
-  const raw = sessionStorage.getItem(key);
-  if (!raw) return null;
-  const { token, until } = JSON.parse(raw);
-  if (validGroupToken(token) && Number.isSafeInteger(until) && until > Date.now() && until <= Date.now()+lifetime)
-    return { token, until: Number(until) };
-  forget();
-  return null;
-}
+import { type Invitation, finishGroupInvite, forgetInvite as forget, recoverGroupInvite } from "@/lib/invite-session";
 
 export function GroupEntry({providers}: {providers: SocialProvider[]}) {
   const [info, setInfo] = useState<InvitePreview | null>(null);
@@ -47,7 +25,7 @@ export function GroupEntry({providers}: {providers: SocialProvider[]}) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const token = useRef("");
+  const current = useRef<Invitation | null>(null);
   const [copyUrl, setCopyUrl] = useState("");
 
   useEffect(() => {
@@ -55,24 +33,24 @@ export function GroupEntry({providers}: {providers: SocialProvider[]}) {
     let timeout: number | undefined;
     async function load() {
       let invite;
-      try { invite = recover(); }
+      try { invite = recoverGroupInvite(); }
       catch { forget(); setInfo({state:"error",reason:"storage"}); return; }
       if (!invite) { setInfo({state:"error",reason:"invalid"}); return; }
-      token.current = invite.token;
+      current.current = invite;
       timeout = window.setTimeout(() => {
-        active = false; token.current = ""; forget(); setCopyUrl(""); setInfo({state:"error",reason:"invalid"});
+        active = false; current.current = null; forget(); setCopyUrl(""); setInfo({state:"error",reason:"invalid"});
       }, invite.until - Date.now());
-      const result = await checkGroupInvite(invite.token).catch((): InviteCheck => ({state:"error",reason:"unavailable"}));
+      const result = await checkGroupInvite(invite.token, invite.matchId).catch((): InviteCheck => ({state:"error",reason:"unavailable"}));
       if (!active) return;
-      if (result.state === "member") { forget(); location.replace(result.href); return; }
+      if (result.state === "member") { finishGroupInvite(invite, result.href); return; }
       if (result.state === "existing") {
         clearTimeout(timeout);
-        token.current = "";
+        current.current = null;
         forget();
         setCopyUrl("");
         signalLaunch("closed");
       } else if (result.state === "login") {
-        setCopyUrl(location.origin + "/join#" + invite.token);
+        setCopyUrl(location.origin + (invite.matchId ? "/match/"+invite.matchId+"#invite=" : "/join#") + invite.token);
         signalLaunch("link");
         if (["failed","email","busy"].includes(new URLSearchParams(location.search).get("social") ?? "")) signalLaunch("login_error");
       } else if (result.state === "signup") {
@@ -86,7 +64,7 @@ export function GroupEntry({providers}: {providers: SocialProvider[]}) {
     }
     void load();
     function refresh() {
-      setInfo(null); setCopyUrl(""); setError(""); setAttempt(n => n+1);
+      current.current = null; setInfo(null); setCopyUrl(""); setError(""); setAttempt(n => n+1);
     }
     function restore(event: PageTransitionEvent) { if (event.persisted) refresh(); }
     window.addEventListener("hashchange", refresh);
@@ -101,6 +79,10 @@ export function GroupEntry({providers}: {providers: SocialProvider[]}) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (info?.state !== "signup" || lock.current) return;
+    const invite = current.current;
+    if (!invite || invite.until <= Date.now()) {
+      forget(); setInfo({state:"error",reason:"invalid"}); return;
+    }
     const form = new FormData(event.currentTarget);
     const fields = {
       nickname:nickname.trim(), age, skill, adult:form.has("adult"), consent:form.has("consent"),
@@ -109,10 +91,11 @@ export function GroupEntry({providers}: {providers: SocialProvider[]}) {
     const problem = profileProblem(fields);
     if (problem) { setError(problem); return; }
     lock.current = true; setBusy(true); setError("");
-    const result = await joinGroup(token.current, info.owner, fields)
+    const result = await joinGroup(invite.token, info.owner, fields, invite.matchId)
       .catch((): InviteCheck => ({state:"error",reason:"unavailable"}));
-    if (result.state === "member") { forget(); location.replace(result.href); return; }
     lock.current = false; setBusy(false);
+    if (invite !== current.current) return;
+    if (result.state === "member") { finishGroupInvite(invite, result.href); return; }
     if (result.state !== "error") return;
     if (["unavailable","limited","consent"].includes(result.reason)) {
       if (result.reason === "unavailable") signalLaunch("signup_error");

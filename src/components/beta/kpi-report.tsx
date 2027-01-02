@@ -54,7 +54,7 @@ export function KpiReport({ stats }: { stats: BetaStats }) {
         <p className={caption}>무단 불참 {count("no_show")}명 · 미확인 {fmt(report.unknownAttendance)}명 · 취소 {count("cancelled")}건</p>
         <p>출석 검토 중 {count("disputed14")}건 · 신청 없음 {count("no_request")}경기</p>
         <p>첫 신청까지 중앙값 {betaCount(stats,"reply_seconds")===null?"—":fmt(Number(stats.reply_seconds)/3600)+"시간"} · 목표 6시간 이내</p>
-        <p className={caption}>지난 14일 시작한 경기 중 취소 제외. 첫 신청 시간은 신청이 있는 경기만 집계합니다. 재등록률은 첫 경기 이후 관찰 기간을 채운 총무가 5명 이상일 때 판단하세요.</p>
+        <p className={caption}>지난 14일 시작한 경기 중 취소 제외. 첫 신청 시간은 신청이 있는 경기만 집계합니다. 재등록률은 첫 경기 이후 관찰 기간을 채운 모집자가 5명 이상일 때 판단하세요.</p>
         <h3 className={heading}>유입과 신청 시도</h3>
         <p>첫 화면 · 초대 열림 {count("discovery_entry")}건 / 중지 {count("discovery_closed")}건</p>
         <p>공유 링크 상세 {count("discovery_shared")} · 기타 상세 {count("discovery_detail")} · 신청 시작 {count("discovery_start")} · 자격 확인 필요 {count("discovery_blocked")}</p>

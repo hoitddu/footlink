@@ -7,9 +7,11 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useVisibleRefresh } from "@/components/app/use-visible-refresh";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, Check, Map as MapIcon, MapPin, MessageCircleMore, Phone, UserRound } from "lucide-react";
 
+import { captureMatchInvite, clearPendingInvite, startMatchInvite, takeReviewIntent } from "@/lib/invite-session";
+import { inviteFailures } from "@/lib/group-entry";
 import { getEnrollmentAction } from "@/app/actions/account";
 import { EnrollmentGate } from "@/components/profile/enrollment-gate";
 import { feedQuery } from "@/components/feed/feed-query";
@@ -158,6 +160,29 @@ function MatchDetailBody({
   const [mapOpen, setMapOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [checking, setChecking] = useState(false);
+  const invitation = useRef<ReturnType<typeof captureMatchInvite>>(null);
+  const hasProfile = !!initialState.currentProfileId;
+  useLayoutEffect(() => {
+    if (!profileCompletionEnabled) return;
+    let timer: number | undefined;
+    function capture() {
+      window.clearTimeout(timer);
+      const next = captureMatchInvite(matchId, !hasProfile);
+      invitation.current = next;
+      if (next && next !== "invalid") {
+        timer = window.setTimeout(() => {
+          invitation.current = "invalid";
+          clearPendingInvite();
+        }, Math.max(0, next.until - Date.now()));
+      }
+    }
+    capture();
+    window.addEventListener("hashchange", capture);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("hashchange", capture);
+    };
+  }, [profileCompletionEnabled, matchId, hasProfile]);
   useEffect(() => { if (profileCompletionEnabled) {
     void trackBeta("detail_open", matchId);
     countDiscovery(new URLSearchParams(window.location.search).get("via")==="share" ? "shared" : "detail");
@@ -168,8 +193,25 @@ function MatchDetailBody({
     setChecking(true);
     try {
       const status = await getEnrollmentAction();
-      if (status.enrolled && !status.suspended) reviewJoin();
-      else { countDiscovery("blocked"); setInviteOpen(true); }
+      // Membership is checked before the bearer. Existing players never
+      // consume an invitation, even when the link is full or has expired.
+      if (status.enrolled && !status.suspended) {
+        clearPendingInvite();
+        invitation.current = null;
+        reviewJoin();
+        return;
+      }
+      const invite = invitation.current;
+      if (invite && !status.suspended && !status.operator && !status.recovery && !status.renew) {
+        try {
+          if (invite === "invalid" || !startMatchInvite(invite)) setError(inviteFailures.invalid);
+        } catch {
+          setError(inviteFailures.storage);
+        }
+        return;
+      }
+      countDiscovery("blocked");
+      setInviteOpen(true);
     } catch {
       setError("초대 상태를 확인하지 못했어요. 다시 시도해 주세요.");
     } finally {
@@ -268,6 +310,18 @@ function MatchDetailBody({
     }
     setReviewOpen(true);
   }
+
+  const resumeReview = useEffectEvent(() => {
+    if (takeReviewIntent(matchId) && match && match.creator_profile_id !== resolvedProfile?.id && !activeRequest) {
+      void checkEnrollment();
+    }
+  });
+  useEffect(() => {
+    if (!profileCompletionEnabled || !personalizationReady) return;
+    // Run after hydration, once the personalized state for this route is committed.
+    const tick = window.setTimeout(() => resumeReview(), 0);
+    return () => window.clearTimeout(tick);
+  }, [profileCompletionEnabled, personalizationReady, matchId]);
 
   async function submitJoin() {
     if (!match || !reviewOpen || joinLock.current || activeRequest || !resolvedProfile) return;
@@ -434,9 +488,9 @@ function MatchDetailBody({
             <VenueTerms match={match} />
             {profileCompletionEnabled && resolvedProfile && !isHost && !isClosed && <TrustSummary matchId={match.id} />}
             {!isClosed && (
-              <div className="border-t border-[#e4e8f0] pt-2 empty:hidden [&_button]:text-[#244ff1]">
-                {!match.on_hold && <ShareMatch matchId={match.id} title={match.title} />}
+              <div className="space-y-1 border-t border-[#e4e8f0] pt-2 empty:hidden">
                 {profileCompletionEnabled && isHost && <HostGameLink matchId={match.id} />}
+                {!match.on_hold && <ShareMatch matchId={match.id} title={match.title} />}
               </div>
             )}
           </section>
@@ -560,7 +614,7 @@ function MatchDetailBody({
                 참여 요청을 전송했어요
               </SheetTitle>
               <SheetDescription className="mt-2 text-sm leading-6 text-[#556277]">
-                총무가 수락하면 참가가 확정되고 연락처를 볼 수 있어요. 내 활동에서 결과를 확인하세요.
+                모집자가 수락하면 참가가 확정되고 연락처를 볼 수 있어요. 내 활동에서 결과를 확인하세요.
               </SheetDescription>
             </div>
 
@@ -664,6 +718,12 @@ export function MatchDetailScreen({
   stateSnapshot?: DemoAppState | null;
   hydratePersonalState?: boolean;
 }) {
+  useLayoutEffect(() => {
+    if (stateSnapshot === null) {
+      captureMatchInvite(matchId, false);
+      takeReviewIntent(matchId);
+    }
+  }, [matchId, stateSnapshot]);
   // null means a missing database record. Only undefined belongs to demo mode.
   if (stateSnapshot === null) {
     return <MissingMatch href={`/home?${feedQuery(parseFeedContext(searchParams), searchParams.view === "map", searchParams.venue)}`} />;

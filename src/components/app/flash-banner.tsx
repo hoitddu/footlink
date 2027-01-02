@@ -30,7 +30,7 @@ const flashMessages = {
   },
   confirmation_cancelled: {
     tone: "warning" as FlashTone,
-    text: "확정 상태가 해제됐습니다. 다시 호스트와 연락을 확인해 주세요.",
+    text: "확정 상태가 해제됐습니다. 모집자와 다시 연락해 주세요.",
   },
   rejected: {
     tone: "neutral" as FlashTone,

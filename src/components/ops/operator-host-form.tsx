@@ -45,7 +45,7 @@ export function OperatorHostForm({ owner }: { owner: string }) {
           skillLevel={skill} setSkillLevel={setSkill} />
         <MemberConsent />
         {error && <p role="alert" className="font-bold text-[#923415]">{error}</p>}
-        <Button className="w-full" size="lg" type="submit">{busy ? "등록 중…" : "총무 등록하고 경기 만들기"}</Button>
+        <Button className="w-full" size="lg" type="submit">{busy ? "등록 중…" : "모집자 프로필 등록하고 경기 만들기"}</Button>
       </fieldset>
     </form>
   );

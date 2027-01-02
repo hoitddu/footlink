@@ -44,7 +44,7 @@ export function JoinProgress({ status }: { status: ParticipationRequest["status"
   const current = status === "confirmed" ? 2 : status === "accepted" ? 1 : 0;
   return (
     <ol aria-label="참가 단계" className="mt-4 grid grid-cols-3 gap-1.5 border-t border-dashed border-[#d1d8e4] pt-4">
-      {["신청 접수", "총무 확인", "참가 확정"].map((label, index) => (
+      {["신청 접수", "모집자 확인", "참가 확정"].map((label, index) => (
         <li key={label} aria-current={index === current ? "step" : undefined}
           className={cn("flex min-w-0 flex-col gap-1.5 text-[12px] tracking-tight",
             index <= current ? "font-bold text-[#2145c7]" : "font-medium text-[#556277]")}>

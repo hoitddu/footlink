@@ -89,7 +89,7 @@ export default async function OpsPage() {
     if (!socialReady) return "간편 로그인 설정과 가입 화면을 먼저 확인해 주세요.";
     if (!control.recruiting) return "신규 초대가 닫혀 있어요. 출시 전 확인을 마친 뒤 초대를 열어 주세요.";
     if (!eligible) return "운영자와 출시 전 점검 결과를 확인해 주세요.";
-    if (control.pilot && enrolled === 0) return "초대 관리에서 총무에게 개인 코드를 먼저 보내세요. 대관을 확인한 뒤 선수들을 한꺼번에 초대할 수 있어요.";
+    if (control.pilot && enrolled === 0) return "초대 관리에서 모집자에게 개인 코드를 먼저 보내세요. 대관을 확인한 뒤 선수들을 한꺼번에 초대할 수 있어요.";
     if (requiresGames) return "모집 가능한 경기가 부족해요. 초대 관리에서 조건을 확인해 주세요.";
     return canIssue ? "" : "남은 정원이 없어요. 사용하지 않는 링크가 있는지 확인해 주세요.";
   }
@@ -99,7 +99,7 @@ export default async function OpsPage() {
     if (requiresGames) return "초대 보류 · 경기 부족";
     if (!eligible) return "초대 보류 · 운영 조건 확인";
     if (capacityUsed >= control.seats) return reserved > 0 ? "남은 정원 예약 완료" : "초대 한도 도달";
-    return canIssue ? "초대 진행 중" : "총무 등록 대기";
+    return canIssue ? "초대 진행 중" : "모집자 등록 대기";
   }
   function canStart(cap: number) {
     if (direct || !ready || cap < capacityUsed || !canOpen(checks, cap)) return false;
@@ -168,9 +168,9 @@ export default async function OpsPage() {
         <h2 className="text-[19px] font-extrabold">경기 운영</h2>
         <div className="grid min-w-0 gap-2 sm:grid-cols-2">
           <Link href="/ops/practice" prefetch={false} className="rounded-xl bg-[#edf1ff] px-4 py-3 text-center text-base font-bold text-[#17389f]">가상 경기 연습하기</Link>
-          {!demo && <Link href={hosting ? "/create" : "/ops/host"} prefetch={false} className="rounded-xl bg-[#244ff1] px-4 py-3 text-center text-base font-bold text-white">{hosting ? "실제 경기 등록하기" : "총무 프로필 등록"}</Link>}
+          {!demo && <Link href={hosting ? "/create" : "/ops/host"} prefetch={false} className="rounded-xl bg-[#244ff1] px-4 py-3 text-center text-base font-bold text-white">{hosting ? "실제 경기 등록하기" : "모집자 프로필 등록"}</Link>}
         </div>
-        <p className="text-[#556277]">연습은 정원을 쓰지 않아요. {hosting ? <>실제 신청과 취소는 <Link className="font-bold text-[#1946cc] underline" href="/activity?tab=listings">내 모집</Link>에서 관리하세요.</> : "실제 경기 등록에는 총무 프로필이 필요해요."}</p>
+        <p className="text-[#556277]">연습은 정원을 쓰지 않아요. {hosting ? <>실제 신청과 취소는 <Link className="font-bold text-[#1946cc] underline" href="/activity?tab=listings">내 모집</Link>에서 관리하세요.</> : "이 계정으로 경기를 등록하려면 먼저 모집자 프로필을 작성하세요."}</p>
       </section>
       {showDirect && (
         <LaunchChecks readiness={readiness} live={direct} demo={demo}>
@@ -309,8 +309,8 @@ export default async function OpsPage() {
               "단톡방 링크나 개인 코드로 초대할 수 있어요. 중지하면 링크와 코드가 만료되며 다시 열 때는 자동으로 재점검해요." :
               "단계별 초대는 인증된 운영자 2명이 필요해요. 첫 5명은 P01~15·M01, 10명은 S01·S02·G01, 30명은 10명 시험과 G02 기록까지 필요해요. 별도 시험 모집 없이 시작하려면 바로 출시를 선택하세요."}</p>
             <p className="pb-2 text-[#556277]">
-              운영자는 초대 없이 총무 프로필을 등록할 수 있어요. 실제 총무도 회원 정원에 포함돼요.
-              {control.pilot && <> <strong>첫 코드는 운영을 맡지 않은 총무 한 명에게 보내세요.</strong> 총무가 경기를 등록하면 대관 내역과 빈자리를 확인한 뒤 단톡방 링크 또는 개인 코드를 보내세요. 참가 확정은 총무가 진행해요.</>}
+              운영자는 초대 없이 같은 계정으로 모집자 프로필을 등록할 수 있어요. 등록하면 회원 정원에 포함돼요.
+              {control.pilot && <> <strong>첫 코드는 운영을 맡지 않은 모집자 한 명에게 보내세요.</strong> 모집자가 경기를 등록하면 대관 내역과 빈자리를 확인한 뒤 단톡방 링크 또는 개인 코드를 보내세요. 참가 확정은 모집자가 진행해요.</>}
             </p>
             {staged && !control.recruiting && <details className="border-t border-[#e4e9f1] pb-3">
               <ExpandRow>초대 방식 변경</ExpandRow>
@@ -336,7 +336,7 @@ export default async function OpsPage() {
                 총 참여 한도
                 <select className={field} name="value" required defaultValue="">
                   <option value="" disabled>등록 회원과 코드·링크 예약 포함</option>
-                  {[5, 10, 30].map(cap => <option key={cap} disabled={!canStart(cap)} value={cap}>{cap}명 {cap === 5 && (control.pilot ? "· 총무와 참가자" : "· 모집자 준비")}</option>)}
+                  {[5, 10, 30].map(cap => <option key={cap} disabled={!canStart(cap)} value={cap}>{cap}명 {cap === 5 && (control.pilot ? "· 모집자와 참가자" : "· 모집자 준비")}</option>)}
                 </select>
               </label>
             </ActionForm>}
