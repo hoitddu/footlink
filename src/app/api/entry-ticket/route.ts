@@ -1,4 +1,3 @@
-import { getSignupWindowAction } from "@/app/actions/open-signup";
 import { getInviteWindowAction } from "@/app/actions/account";
 import { NextResponse } from "next/server";
 
@@ -28,11 +27,9 @@ export async function GET() {
       access = status.suspended ? "suspended" : status.enrolled ? "member" : "guest";
     }
     // A failed availability lookup must never be interpreted as permission to join.
-    const [invitesOpen, signup] = access === "guest" ? await Promise.all([
-      getInviteWindowAction().catch(() => undefined), getSignupWindowAction(),
-    ]) : [];
+    const invitesOpen = access === "guest" ? await getInviteWindowAction().catch(() => undefined) : undefined;
     const asOf = Date.now();
-    const ticket: EntryTicket = { access, invitesOpen, signup, match: nextTicket(matches, asOf), asOf };
+    const ticket: EntryTicket = { access, invitesOpen, match: nextTicket(matches, asOf), asOf };
     return NextResponse.json(ticket, { headers });
   } catch {
     // Do not cache a failed request as an empty schedule or forward API errors.

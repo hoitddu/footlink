@@ -5,7 +5,7 @@ const APP_ERROR_MESSAGES = {
   REQUEST_EXPIRED: "확정 기한이 끝났어요. 내 활동을 새로 불러와 주세요.",
   REQUEST_STATE_CHANGED: "신청 상태가 바뀌었어요. 내 활동에서 확인해 주세요.",
   RATE_LIMIT_HOUR: "한 시간 동안 요청 가능한 횟수를 넘었어요. 한 시간 뒤 다시 시도하거나 도움을 요청하세요.",
-  INVITE_REQUIRED: "내 계정에서 초대와 성인 확인을 완료해 주세요.",
+  INVITE_REQUIRED: "경기 신청이나 모집을 시작할 때 로그인과 성인 확인을 마쳐 주세요.",
   NOT_ELIGIBLE: "신청할 수 없는 경기예요. 내 계정과 차단 상태를 확인하세요.",
   MATCH_ON_HOLD: "운영자가 확인 중인 경기예요. 재개 안내 전에는 방문하지 마세요.",
   PRIVATE_TEXT: "공개 글에 연락처나 링크를 넣을 수 없어요.",

@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
     const { data: { user }, error } = await client.auth.getUser();
     if (error || !user) return fail(401, "로그인 상태를 확인해 주세요.");
     const status = await client.rpc("beta_status");
-    if (status.error || !parseBetaStatus(status.data).enrolled) return fail(403, "초대 인증 후 구장을 검색할 수 있어요.");
+    if (status.error || !parseBetaStatus(status.data).enrolled) return fail(403, "로그인하고 프로필을 완성하면 구장을 검색할 수 있어요.");
     if (!allow(user.id, Date.now())) return fail(429, "잠시 후 다시 검색하거나 위치를 직접 입력해 주세요.");
     // Shared quota across server instances. Only the service kind reaches the counter.
     // On timeout the reservation may already have committed. Never retry or refund it.
@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
       .abortSignal(AbortSignal.timeout(2500));
     if (budget.error || budget.data !== "ok") {
       if (!budget.error && budget.data === "limit") return fail(429, "현재 검색 가능 횟수가 남아 있지 않아요. 위치를 직접 입력해 주세요.");
-      if (!budget.error && budget.data === "forbidden") return fail(403, "초대 인증 후 구장을 검색할 수 있어요.");
+      if (!budget.error && budget.data === "forbidden") return fail(403, "로그인하고 프로필을 완성하면 구장을 검색할 수 있어요.");
       return fail(503, "검색 한도를 확인할 수 없어요. 위치를 직접 입력해 주세요.");
     }
     const places = await lookupVenue(input, config);

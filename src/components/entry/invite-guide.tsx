@@ -35,11 +35,11 @@ function Availability() {
 export function InviteGuide() {
   return (
     <Sheet>
-      <SheetTrigger>회원 초대 안내</SheetTrigger>
+      <SheetTrigger>이용 안내</SheetTrigger>
       <SheetContent>
-        <SheetTitle className="text-xl font-extrabold">회원 초대 안내</SheetTitle>
+        <SheetTitle className="text-xl font-extrabold">이용 안내</SheetTitle>
         <SheetDescription className="mt-2 mb-5 leading-relaxed text-muted">
-          단톡방에서 초대 링크를 받았다면 그 링크를 열고 간편 로그인하세요. 코드를 따로 입력할 필요가 없어요. 누구나 경기를 둘러볼 수 있어요. 일반 가입이 열리면 초대 코드 없이도 가입할 수 있어요. 참가 신청과 용병 모집은 만 19세 이상 회원만 가능해요.
+          경기는 누구나 둘러볼 수 있어요. 만 19세 이상이라면 경기에서 ‘참여 요청’을 누르거나 ‘용병 모집하기’를 선택하세요. 처음이라면 카카오로 로그인하고 내 정보를 한 번만 입력해요. 초대 링크가 있다면 받은 주소를 그대로 열어 주세요.
         </SheetDescription>
         <div className="rounded-2xl bg-surface-muted p-4 font-semibold"><Availability /></div>
         {!isDemoDataSource() &&

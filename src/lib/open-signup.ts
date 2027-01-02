@@ -17,22 +17,21 @@ export const signupFailures = {
 export type SignupWindow = "open" | "closed" | "reserved" | "full" | "unavailable";
 export type SignupResult = "joined" | "member" | keyof typeof signupFailures;
 
-// Only allow a known in-app screen. Never carry arbitrary parameters or fragments into OAuth.
-export function signupReturn(value: unknown) {
+// Only a recruitment form or a canonical match can start first-use onboarding.
+export function signupReturn(value: unknown): string | null {
   const path = accountReturn(value);
-  if (path.startsWith("/match/")) {
-    try { assertDatabaseId(path.slice(7)); } catch { return "/home"; }
-  }
-  return path === "/account" ? "/home" : path;
+  if (path === "/create") return path;
+  if (!path.startsWith("/match/")) return null;
+  try { assertDatabaseId(path.slice(7)); } catch { return null; }
+  return path;
 }
 
-export function signupPath(value?: unknown) {
+export function signupPath(value: unknown) {
   const path = signupReturn(value);
-  return path === "/home" ? "/signup" : "/signup?returnTo=" + encodeURIComponent(path);
+  return path ? "/signup?returnTo=" + encodeURIComponent(path) : "/home";
 }
 
 export function isSignupPath(value: unknown): value is string {
-  if (value === "/signup") return true;
   if (typeof value !== "string" || !value.startsWith("/signup?")) return false;
   return value === signupPath(new URLSearchParams(value.slice(8)).get("returnTo"));
 }

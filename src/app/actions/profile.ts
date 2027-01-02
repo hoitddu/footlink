@@ -18,7 +18,7 @@ export async function upsertProfileAction(input: UpdateProfileInput, expectedPro
     }
     const [status, current] = await Promise.all([getEnrollmentAction(), getCurrentProfile()]);
     if (!status.enrolled) {
-      throw new Error("성인 초대 확인 후 프로필을 저장해 주세요.");
+      throw new Error("경기 신청이나 모집을 시작할 때 프로필을 설정해 주세요.");
     }
     // A form opened before an account switch must not overwrite the new account.
     if ((current?.id ?? null) !== expectedProfileId) {

@@ -174,7 +174,7 @@ export default async function OpsPage() {
             <p className="rounded-xl bg-[#edf1ff] p-3 font-bold text-[#17389f] tabular-nums">
               가입 {enrolled} / {DIRECT_CAPACITY}명 · 초대 예약 {reserved}명 · 미예약 {unreserved}명
             </p>
-            <p>가입을 열면 홈이나 경기 링크에서 초대 코드 없이 가입할 수 있어요. 모집자를 포함해 회원이 {DIRECT_CAPACITY}명이 되면 신규 가입이 자동으로 마감돼요.</p>
+            <p>경기는 누구나 둘러볼 수 있어요. 가입을 열면 경기 신청이나 모집을 시작할 때 카카오로 초대 코드 없이 가입할 수 있어요. 모집자를 포함해 회원이 {DIRECT_CAPACITY}명이 되면 신규 가입이 자동으로 마감돼요.</p>
             {reserved > 0 && <p className="text-[#743607]">초대 코드와 링크로 예약한 자리는 일반 가입에 쓸 수 없어요. 사용하지 않은 예약은 만료되거나 중지되면 풀려요.</p>}
             {control.recruiting ? (
               <>
@@ -333,7 +333,7 @@ export default async function OpsPage() {
               {direct ? control.direct_at && " · " + shortDate(control.direct_at) : control.stage_at && " · " + shortDate(control.stage_at)}
             </p>
             <p className="pb-2 text-[#556277]">{showDirect ?
-              "홈이나 일반 경기 링크로 가입할 수 있어요. 따로 자리를 예약할 때만 단톡방 링크나 개인 코드를 발급하세요. 가입을 닫으면 미사용 링크와 코드가 만료돼요." :
+              "일반 경기 주소를 공유하면 참여 요청을 누른 뒤 카카오로 시작할 수 있어요. 따로 자리를 예약할 때만 단톡방 링크나 개인 코드를 발급하세요. 가입을 닫으면 미사용 링크와 코드가 만료돼요." :
               "단계별 초대는 인증된 운영자 2명이 필요해요. 첫 5명은 P01~15·M01, 10명은 S01·S02·G01, 30명은 10명 시험과 G02 기록까지 필요해요. 별도 시험 모집 없이 시작하려면 바로 출시를 선택하세요."}</p>
             <p className="pb-2 text-[#556277]">
               운영자는 초대 없이 같은 계정으로 모집자 프로필을 등록할 수 있어요. 등록하면 회원 정원에 포함돼요.

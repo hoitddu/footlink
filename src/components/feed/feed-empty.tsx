@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { getEnrollmentAction, getInviteWindowAction } from "@/app/actions/account";
+import { getEnrollmentAction } from "@/app/actions/account";
 import { isDemoDataSource } from "@/lib/app-config";
-import { InviteGuide } from "@/components/entry/invite-guide";
 import { TryMatch } from "@/components/entry/try-match";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -13,29 +12,24 @@ const AreaMap = dynamic(() => import("@/components/maps/naver-map").then(module 
 });
 
 function EmptyActions({ button }: { button: string }) {
-  const [mode, setMode] = useState<"host" | "closed" | "invite" | "restricted" | "unknown">(
+  const [mode, setMode] = useState<"host" | "restricted" | "unknown">(
     isDemoDataSource() ? "host" : "unknown",
   );
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (isDemoDataSource()) return;
     let active = true;
-    void getEnrollmentAction().then(async status => {
-      if (!active) return;
-      const next = status.suspended ? "restricted" : status.enrolled ? "host"
-        : await getInviteWindowAction() ? "invite" : "closed";
-      if (active) setMode(next);
+    void getEnrollmentAction().then(status => {
+      if (active) setMode(status.suspended ? "restricted" : "host");
     }).catch(() => { /* Keep the local trial available. */ });
     return () => { active = false; };
   }, []);
   if (mode === "restricted") return <Link href="/account" prefetch={false} className={button}>계정 상태 확인</Link>;
   return <>
-    {mode === "closed" && <p className="mt-1 text-sm text-[#556277]">신규 초대를 준비하고 있어요.</p>}
     {mode === "host" && <Link href="/create" prefetch={false} className={button}><Plus size={19} />용병 모집하기</Link>}
     <button type="button" className={mode === "host" ? "mt-2 min-h-11 text-sm font-bold text-accent" : button}
       aria-haspopup="dialog" onClick={() => setOpen(true)}>예시 경기 둘러보기</button>
     <p className="mt-1 text-sm text-[#556277]">가상 경기에서 신청과 모집을 모두 체험해 보세요.</p>
-    {mode !== "host" && <div className="mt-1 text-sm font-bold text-accent [&_button]:min-h-11"><InviteGuide /></div>}
     <TryMatch open={open} onOpenChange={setOpen} initial="play" closeLabel="경기 목록으로 돌아가기" />
   </>;
 }

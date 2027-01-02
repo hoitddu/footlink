@@ -133,7 +133,7 @@ export function createGroupOpsFixture(origin, matchId, onReserved) {
     const save = card.getByRole("button", { name:"확인 내용 저장" });
     await expectStatus("가입 닫힘");
     await signup.getByText("가입 0 / 100명 · 초대 예약 0명 · 미예약 100명").waitFor();
-    await signup.getByText(/홈이나 경기 링크에서 초대 코드 없이 가입할 수 있어요/).waitFor();
+    await signup.getByText(/경기 신청이나 모집을 시작할 때 카카오로 초대 코드 없이 가입할 수 있어요/).waitFor();
     assert.equal(await pause.count(),0);
     await card.getByText("저장 0 / 4").waitFor();
     await card.getByText(/자동 점검 8 \/ 8/).waitFor();
@@ -165,7 +165,7 @@ export function createGroupOpsFixture(origin, matchId, onReserved) {
     await card.getByRole("button", {name:"다시 점검"}).click();
     await approval.waitFor();
     page.once("dialog", async dialog => {
-      assert.match(dialog.message(),/초대 코드 없이 가입.+최대 100명/);
+      assert.match(dialog.message(),/경기 신청이나 모집을 시작할 때 카카오로 초대 코드 없이 가입.+최대 100명/);
       await dialog.dismiss();
     });
     await approval.click();
