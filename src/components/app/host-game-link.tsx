@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Copy, Link2, Share2, UserPlus } from "lucide-react";
 import { hostGameLink, type HostLinkAction, type HostLinkResult } from "@/app/actions/host-game-link";
+import { ReviewBooking } from "@/components/create/review-booking";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { shortDate } from "@/lib/beta-safety";
@@ -79,6 +81,8 @@ function HostInvite({ matchId }: { matchId: string }) {
   const [open, setOpen] = useState(false);
   const [result, setResult] = useState<HostLinkResult | null>(null);
   const [limit, setLimit] = useState(5);
+  const [reviewed, setReviewed] = useState(false);
+  const [currentReview, setCurrentReview] = useState(0);
   const [pending, setPending] = useState<HostLinkAction | null>(null);
   const serial = useRef(0);
   const inFlight = useRef(false);
@@ -86,6 +90,7 @@ function HostInvite({ matchId }: { matchId: string }) {
   function close() {
     serial.current++;
     setOpen(false);
+    setReviewed(false);
     setResult(null);
   }
   async function run(action: HostLinkAction) {
@@ -106,6 +111,10 @@ function HostInvite({ matchId }: { matchId: string }) {
     setPending(null);
     if (request !== serial.current) return;
     setLimit(Math.min(5, selectable(next)));
+    if (next.status === "review") {
+      setCurrentReview(request);
+      setReviewed(false);
+    }
     setResult(next);
   }
 
@@ -141,6 +150,29 @@ function HostInvite({ matchId }: { matchId: string }) {
           {!result && <p role="status" className="rounded-xl bg-[#f4f6fa] p-4">
             {pending === "status" ? "가입 링크 확인 중…" : pending === "revoke" ? "가입 링크 중지 중…" : "가입 링크 발급 중…"}
           </p>}
+          {result?.status === "review" && (
+            <section key={result.version} className="space-y-3">
+              <div className="space-y-1 rounded-xl bg-[#edf1ff] p-3 text-[#17389f] wrap-anywhere">
+                <p className="font-extrabold">{result.title}</p>
+                <p>{result.address}</p>
+                <p className="font-semibold">{result.schedule}</p>
+              </div>
+              <p>예약 내역과 위 정보를 대조해 주세요. 참가자에게는 모집자인 운영자가 직접 확인했다고 표시돼요.</p>
+              <ReviewBooking id={matchId} version={result.version} verified={false} onVerified={() => {
+                if (serial.current !== currentReview) return;
+                setReviewed(true);
+                void run("status");
+              }} />
+            </section>
+          )}
+          {reviewed && result && result.status !== "review" && <p role="status" className="font-semibold text-[#17389f]">내 경기의 대관 확인을 저장했어요.</p>}
+          {result?.status === "operatorClosed" && <>
+            <p role="status" className={warning}>
+              신규 초대가 닫혀 있어요. 운영자 도구에서 출시 전 확인을 마치고 초대를 연 뒤 이 경기로 돌아와 주세요.
+            </p>
+            <Button asChild className="w-full"><Link href="/ops#launch-checks" prefetch={false}>운영자 도구에서 초대 설정 확인</Link></Button>
+            <Button type="button" variant="secondary" className="w-full" onClick={() => run("status")}>다시 조회</Button>
+          </>}
           {result?.status === "error" && <>
             <p role="alert" className={warning}>{result.message}</p>
             <Button type="button" className="w-full" variant="secondary" onClick={() => run("status")}>다시 조회</Button>

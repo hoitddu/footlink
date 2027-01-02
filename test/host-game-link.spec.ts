@@ -37,7 +37,7 @@ test("a stale tab cannot mistake an old revision, denial or status reply for a n
     expect(result.status).toBe("error");
     expect(JSON.stringify(result)).not.toContain(token);
   }
-  expect(read("status", { status: "unverified" })).toMatchObject({ message: expect.stringContaining("다른 운영자") });
+  expect(read("status", { status: "unverified" })).toMatchObject({ message: "운영자의 대관 확인이 필요해요. 확인이 끝나면 초대할 수 있어요." });
   expect(read("create", { status: "full", available: 3 })).toMatchObject({ message: expect.stringContaining("최대 3명") });
 });
 

@@ -155,7 +155,7 @@ try {
   assert.equal((await dashboard(op)).independent_review_count,0);
   assert.equal(await visible(guest,solo),false);
   assert.equal(await preview(live),"open");
-  console.log("PASS solo operator cannot review own game, may cancel safely, pause all manually and continue unrelated operations");
+  console.log("PASS solo operator cannot moderate reports on own game, may cancel safely, pause all manually and continue unrelated operations");
 } finally {
   await Promise.all(clients.map(db => db.end()));
 }
