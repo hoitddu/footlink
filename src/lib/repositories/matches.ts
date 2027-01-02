@@ -31,7 +31,9 @@ const getCachedFeedRows = cache(
     const after = cursor ? parseFeedCursor(cursor) : null;
     if (cursor && !after) throw new Error("FEED_CURSOR_INVALID");
     const end = new Date(todayKst + 7 * KST_DAY_MS);
-    const query = createPublicServerSupabaseClient().from("matches").select(MATCH_FEED_SELECT)
+    // Use the viewer session so a report restricts this listing for that pair.
+    // Anonymous readers still get the public policy, with the same projection.
+    const query = (await createServerSupabaseClient()).from("matches").select(MATCH_FEED_SELECT)
       .eq("status", "open").eq("on_hold",false).eq("listing_type", "mercenary").eq("region_slug",regionSlug)
       .gt("remaining_slots",0).gt("start_at",new Date().toISOString()).lt("start_at",end.toISOString())
       .order("start_at").order("id").limit(FEED_PAGE_SIZE + 1);

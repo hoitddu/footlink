@@ -22,7 +22,7 @@ export async function PersonalAttendance() {
   return (
     <section id="mine" className="surface-card scroll-mt-24 space-y-3 rounded-[18px] p-4 text-sm leading-6">
       <h2 className="text-lg font-bold">내 출석 기록</h2>
-      <p>최근 60일간 내가 참가한 경기예요. 정정 요청은 운영자가 확인하고, 처리 중인 기록은 출석률에서 빠져요.</p>
+      <p>최근 90일간 내가 참가한 경기예요. 정정 요청은 운영자가 확인하고, 처리 중인 기록은 출석률에서 빠져요.</p>
       {!records ? <p role="alert">기록을 확인할 수 없어요. <a href="/attendance#mine" className="underline">다시 시도</a></p>
         : records.length ? records.map((item) => (
           <details key={item.request_id} className="border-t border-slate-200 pt-2">

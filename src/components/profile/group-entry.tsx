@@ -1,9 +1,10 @@
 "use client";
 
 import { MemberConsent } from "@/components/profile/member-consent";
+import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { checkGroupInvite, joinGroup } from "@/app/actions/group-entry";
+import { checkGroupInvite, joinGroup, type InvitePreview } from "@/app/actions/group-entry";
 import { PlayerFields } from "@/components/profile/player-fields";
 import { SocialLogin } from "@/components/profile/social-login";
 import { Button } from "@/components/ui/button";
@@ -38,7 +39,7 @@ function recover() {
 }
 
 export function GroupEntry({providers}: {providers: SocialProvider[]}) {
-  const [info, setInfo] = useState<InviteCheck | null>(null);
+  const [info, setInfo] = useState<InvitePreview | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [nickname, setNickname] = useState("");
   const [age, setAge] = useState(0);
@@ -64,7 +65,13 @@ export function GroupEntry({providers}: {providers: SocialProvider[]}) {
       const result = await checkGroupInvite(invite.token).catch((): InviteCheck => ({state:"error",reason:"unavailable"}));
       if (!active) return;
       if (result.state === "member") { forget(); location.replace(result.href); return; }
-      if (result.state === "login") {
+      if (result.state === "existing") {
+        clearTimeout(timeout);
+        token.current = "";
+        forget();
+        setCopyUrl("");
+        signalLaunch("closed");
+      } else if (result.state === "login") {
         setCopyUrl(location.origin + "/join#" + invite.token);
         signalLaunch("link");
         if (["failed","email","busy"].includes(new URLSearchParams(location.search).get("social") ?? "")) signalLaunch("login_error");
@@ -117,6 +124,16 @@ export function GroupEntry({providers}: {providers: SocialProvider[]}) {
   }
 
   if (!info) return <p role="status">초대를 확인하고 있어요.</p>;
+  if (info.state === "existing") return <>
+    <p className="text-lg font-extrabold">이번 링크의 신규 가입 한도가 찼어요</p>
+    <p>기존 회원은 로그인하면 초대받은 경기로 돌아가요. 참가 신청은 경기 화면에서 따로 해 주세요.</p>
+    <Button asChild className="w-full">
+      <Link href={"/account?returnTo=" + encodeURIComponent(info.href)} prefetch={false}>기존 회원 로그인</Link>
+    </Button>
+    <Button asChild className="w-full" variant="secondary">
+      <Link href={info.href} prefetch={false}>초대 경기 먼저 보기</Link>
+    </Button>
+  </>;
   if (info.state === "error") return <>
     <p role="alert" className="rounded-xl bg-[#f0f4fa] p-4 text-base font-semibold">{inviteFailures[info.reason]}</p>
     {["unavailable","session","identity","limited"].includes(info.reason) &&

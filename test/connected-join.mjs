@@ -23,6 +23,7 @@ export function makeJoinFixture(app, api, matchId) {
     req.on("end",()=>{
       const data=JSON.parse(raw);
       if (path.endsWith("info")) {
+        if (data.p_token === "e".repeat(64)) return reply(200,{status:"full"});
         if (data.p_token !== token) return reply(200,{status:"expired"});
         if (used) return reply(200,{status:"full",matchId});
         return reply(200,{status:"open",matchId});
@@ -83,6 +84,20 @@ export function makeJoinFixture(app, api, matchId) {
         assert.equal(used,1);
         assert.equal(await page.evaluate(t=>JSON.stringify([localStorage,sessionStorage]).includes(t),token),false);
         await page.goto(href);
+        await page.waitForURL(app+"/match/"+matchId);
+        assert.equal(used,1);
+        await page.context().clearCookies();
+        await page.goto(app+"/join#"+"e".repeat(64));
+        await page.getByText(/이번 초대 인원이 다 찼어요/).waitFor();
+        assert.equal(await page.getByRole("link",{name:"초대 경기 먼저 보기"}).count(),0);
+        await page.goto(href);
+        const login = page.getByRole("link",{name:"기존 회원 로그인",exact:true});
+        await login.waitFor();
+        assert.equal(await page.getByRole("link",{name:"초대 경기 먼저 보기"}).getAttribute("href"),"/match/"+matchId);
+        assert.equal(await page.evaluate(t=>JSON.stringify([localStorage,sessionStorage]).includes(t),token),false);
+        assert.equal(await page.getByRole("checkbox").count(),0);
+        await login.click();
+        await button("카카오로 계속하기").click();
         await page.waitForURL(app+"/match/"+matchId);
         assert.equal(used,1);
         assert.deepEqual(leaked,[]);

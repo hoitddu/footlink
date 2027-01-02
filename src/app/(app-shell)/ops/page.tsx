@@ -81,7 +81,7 @@ export default async function OpsPage() {
     if (control.pilot) return "초대 관리에서 목록 기반 초대로 전환한 뒤 대관·알림 절차를 다시 확인하세요.";
     if (!policyReady) return "공개 안내를 모두 게시해 주세요.";
     if (!socialReady) return "간편 로그인을 설정하고 가입 화면을 확인해 주세요.";
-    if (!staffingReady(model, true)) return "인증된 운영자가 1명 이상이고 미처리 중대 신고가 없어야 해요.";
+    if (!staffingReady(model, true)) return "운영자 인증 상태와 신고 보호 조치를 확인해 주세요.";
     return enrolled < DIRECT_CAPACITY ? "" : "이미 회원 한도에 도달했어요.";
   }
   function groupBlockReason() {
@@ -146,11 +146,20 @@ export default async function OpsPage() {
         </p>}
       </section>
 
+      {!demo && ((model.independent_review_count ?? 0) > 0 || (model.held_games ?? 0) > 0) && (
+        <aside className="space-y-2 rounded-2xl bg-amber-50 p-4 text-sm leading-6 text-amber-950">
+          <h2 className="font-bold">제한 중인 경기 {model.held_games ?? 0}건</h2>
+          {(model.independent_review_count ?? 0) > 0 && <p>본인과 관련된 신고·요청 {model.independent_review_count}건은 다른 운영자가 검토해야 합니다.
+            혼자 운영할 때는 심사를 보류하세요. 내 경기는 내 모집에서 취소할 수 있어요.</p>}
+          <p>신고 한 건으로 전체 초대가 중단되지는 않아요. 다른 경기에도 피해가 우려되면 전체 초대를 직접 중지하세요.</p>
+        </aside>
+      )}
+
       {!demo && control.recruiting && (
         <details className={disclosure}>
           <ExpandRow><span className="text-[#983311]">모든 신규 초대 중지</span></ExpandRow>
           <p>이미 가입한 회원은 계속 이용할 수 있어요. 한 단톡방만 중지하려면 아래 링크별 가입 현황을 이용하세요.</p>
-          <ActionForm operator label="신규 초대 중지" confirm="미사용 개인 코드와 단톡방 링크를 모두 만료시킵니다. 다시 열어도 복구되지 않아요.">
+          <ActionForm operator label="신규 초대 중지" confirm="미사용 개인 코드와 단톡방·경기 가입 링크를 모두 만료시킵니다. 다시 열어도 복구되지 않아요.">
             <input name="action" type="hidden" value="pause" />
           </ActionForm>
         </details>
@@ -189,7 +198,7 @@ export default async function OpsPage() {
                 </ExpandRow>
                 <p className="wrap-anywhere rounded-xl bg-[#f4f6fa] p-3">{item.note}</p>
                 <p className="my-3 wrap-anywhere text-[#556277]">접수번호 {item.id.slice(0, 8)} {item.nickname && "· 대상 " + item.nickname}</p>
-                {item.held && <p className="mb-3 text-amber-900">중대 신고를 모두 처리하고 경기 제한을 별도로 해제하세요. 초대 재개는 별도 결정입니다.</p>}
+                {item.held && <p className="mb-3 text-amber-900">중대 신고를 모두 처리하고 경기 제한을 별도로 해제하세요. 경기 초대 링크는 새로 만들어야 합니다.</p>}
                 {item.reply && <p className="mb-3 wrap-anywhere rounded-xl bg-[#edf1ff] p-3">직전 답변 · {item.reply}</p>}
                 <ActionForm operator disabled={demo} confirm="대상과 신고자에게 표시할 답변을 확인했습니다." label="처리 기록">
                   <input type="hidden" name="value" value={item.id} />

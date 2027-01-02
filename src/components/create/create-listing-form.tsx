@@ -20,7 +20,9 @@ import { useRouter } from "next/navigation";
 
 import { listingTemplate, type ListingTemplate, type EditTarget } from "@/lib/listing-template";
 import { createMatchAction, listingDraftsAction } from "@/app/actions/matches";
+import { publicGroundStatus } from "@/lib/venue-identity";
 import type { Venue } from "@/lib/favorite-venues";
+import { VenueIdentity } from "@/components/match/venue-identity";
 import { FavoriteVenue } from "@/components/maps/favorite-venue";
 import { trackBeta } from "@/lib/beta-events";
 import { FlashBanner } from "@/components/app/flash-banner";
@@ -705,6 +707,7 @@ function CreateListingFormBody({
                 <FavoriteVenue venue={selectedPlace} profileId={resolvedProfile?.id ?? null} />
               )}
             </div>
+            {selectedPlace && <VenueIdentity venue={selectedPlace} canSearch={profileCompletionEnabled} />}
             <fieldset ref={settingPanel}>
               <legend className="mb-2 text-sm font-bold">구장 환경</legend>
               <div className="grid grid-cols-2 gap-2">
@@ -717,7 +720,10 @@ function CreateListingFormBody({
               <input type="checkbox" className="size-5 shrink-0 scroll-my-40 accent-[#244ff1]"
                 ref={booking} checked={venueConfirmed} disabled={!slot}
                 onChange={(event) => setConfirmedSlot(event.target.checked ? slot : "")} />
-              구장 예약을 확인했습니다
+              <span>구장 예약을 확인했습니다
+                {profileCompletionEnabled && selectedPlace && publicGroundStatus(selectedPlace) !== "match" &&
+                  <span className="mt-1 block text-sm font-normal">예약 내역의 구장명과 주소, 지도 위치를 모두 직접 대조했습니다.</span>}
+              </span>
             </label>
           </section>
 

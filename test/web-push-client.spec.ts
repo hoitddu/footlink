@@ -7,13 +7,16 @@ import { createPushClient } from "../src/components/delivery/web-push";
 function device() {
   const calls: string[] = [];
   const record = { endpoint:"https://example.invalid/this-device", keys:{ auth:"fixture", p256dh:"fixture" } };
-  const state = { installed:false, linked:false, mine:false, available:true, standalone:false, permission:"granted" };
+  const state = { installed:false, linked:false, mine:false, available:true, standalone:false, permission:"granted",
+    onTest: () => {} };
+  let listener: ((ev: MessageEvent) => void) | undefined;
+  let timeout: (() => void) | undefined;
   const sub = {
     toJSON: () => record,
     unsubscribe: async () => { calls.push("detach"); state.linked = false; return true; },
   };
   const reg = {
-    scope:"https://example.invalid/footlink-push/", active:{state:"activated"},
+    scope:"https://example.invalid/footlink-push/", active:{state:"activated",scriptURL:"https://example.invalid/footlink-push.js"},
     pushManager:{
       getSubscription: async () => state.linked ? sub : null,
       subscribe: async (options: PushSubscriptionOptions) => {
@@ -30,6 +33,13 @@ function device() {
     location:{origin:"https://example.invalid"}, isSecureContext:true, PushManager:{}, atob,
     navigator:{
       userAgent:"browser", serviceWorker:{
+        addEventListener: (type:string,callback:typeof listener) => {
+          expect(type).toBe("message");
+          listener=callback;
+        },
+        removeEventListener: (type:string,callback:typeof listener) => {
+          if (type==="message" && callback===listener) listener=undefined;
+        },
         getRegistration: async () => state.installed ? reg : undefined,
         register: async (script:string, options:RegistrationOptions) => {
           expect(script).toBe("/footlink-push.js");
@@ -40,6 +50,8 @@ function device() {
         },
       },
     },
+    setTimeout: (fn:()=>void,ms:number) => { expect(ms).toBe(30000); timeout=fn; return 7; },
+    clearTimeout: () => { timeout=undefined; },
     matchMedia: () => ({matches:state.standalone}),
     Notification:{
       permission:"default",
@@ -60,10 +72,15 @@ function device() {
       calls.push(action);
       if (action === "subscribe") state.mine = true;
       if (action === "unsubscribe") state.mine = false;
+      if (action === "test") state.onTest();
       return Response.json({ok:true, subscribed:state.mine});
     },
   };
-  return { browser, calls, state, client:createPushClient(browser as unknown as Window & typeof globalThis) };
+  const signal = (overrides:object={}) => listener?.({
+    data:"footlink:test:v1:displayed",source:reg.active,origin:browser.location.origin,...overrides,
+  } as unknown as MessageEvent);
+  return { browser, calls, state, signal, waiting:()=>!!listener, expire:()=>timeout?.(),
+    client:createPushClient(browser as unknown as Window & typeof globalThis) };
 }
 
 test("iOS installation, unconfigured server and denied prompts never create subscriptions", async () => {
@@ -115,7 +132,48 @@ test("a switched account cannot test, transfer or remove the original server sub
   expect(calls).toEqual(["status","status","status","status","detach","unregister","config"]);
 });
 
-test("worker ignores payloads, has no fetch handler, opens only the local notifications page", async () => {
+test("listen only during a requested test, require both the active worker and origin, stop on timeout and disposal", async () => {
+  const { client, state, signal, waiting, expire } = device();
+  state.installed = state.linked = state.mine = true;
+  const events:string[] = [];
+  const run = () => client.change("test",s=>events.push(s));
+  expect(waiting()).toBe(false);
+  await run();
+  expect(waiting()).toBe(true);
+  for (const invalid of [{origin:"https://foreign.invalid"},{source:null},{source:{}},{data:"update"}]) signal(invalid);
+  expect(events).toEqual(["queued"]);
+  signal();
+  expect(waiting()).toBe(false);
+  expire();
+  expect(events).toEqual(["queued","displayed"]);
+  await run();
+  expire();
+  signal();
+  expect(events.slice(-2)).toEqual(["queued","timeout"]);
+  await run();
+  client.dispose();
+  expect(waiting()).toBe(false);
+  signal();
+  expire();
+  expect(events[events.length-1]).toBe("queued");
+});
+
+test("a push arriving before the server response needs a successful test response", async () => {
+  const { client, state, signal, waiting } = device();
+  state.installed = state.linked = state.mine = true;
+  const events:string[] = [];
+  state.onTest = () => { signal(); expect(events).toEqual([]); };
+  expect(await client.change("test",s=>events.push(s))).toBe("on");
+  expect(events).toEqual(["queued","displayed"]);
+  expect(waiting()).toBe(false);
+  events.length=0;
+  state.onTest = () => { signal(); state.mine=false; };
+  expect(await client.change("test",s=>events.push(s))).toBe("reset");
+  expect(events).toEqual([]);
+  expect(waiting()).toBe(false);
+});
+
+test("worker hides unrecognized payloads, has no fetch handler, opens only the local notifications page", async () => {
   const listeners = new Map<string,(event:unknown) => void>();
   const events: unknown[] = [];
   const self = {
@@ -138,4 +196,40 @@ test("worker ignores payloads, has no fetch handler, opens only the local notifi
     ["풋링크",{body:"새 알림이 있어요. 풋링크에서 확인해 주세요.",icon:"/footlink-192-v4.png"}],
     "close","/notifications",
   ]);
+});
+
+test("only a displayed test posts a fixed local receipt to same-origin account windows", async () => {
+  const listeners = new Map<string,(event:unknown) => void>();
+  const events:unknown[] = [];
+  let fail = false;
+  const self = {
+    location:{origin:"https://example.invalid"},
+    addEventListener:listeners.set.bind(listeners),
+    registration:{showNotification:async () => {
+      if (fail) throw new Error("not displayed");
+      events.push("shown");
+    }},
+    clients:{matchAll:async (options:object) => {
+      expect(options).toEqual({type:"window",includeUncontrolled:true});
+      return ["https://example.invalid/account?returnTo=private","https://example.invalid/account/settings",
+        "https://foreign.invalid/account","https://example.invalid/notifications"]
+        .map((url,index)=>({url,postMessage:(data:unknown)=>events.push([index,data])}));
+    }},
+  };
+  runInNewContext(readFileSync("public/footlink-push.js","utf8"),{self,URL});
+  const push = (text:string) => {
+    const pending:Promise<unknown>[]=[];
+    listeners.get("push")!({data:{text:()=>text},waitUntil:(p:Promise<unknown>)=>pending.push(p)});
+    return Promise.all(pending);
+  };
+  await push("update");
+  await push("footlink:test:v1:fake");
+  expect(events).toEqual(["shown","shown"]);
+  events.length=0;
+  fail=true;
+  await expect(push("footlink:test:v1")).rejects.toThrow("not displayed");
+  expect(events).toEqual([]);
+  fail=false;
+  await push("footlink:test:v1");
+  expect(events).toEqual(["shown",[0,"footlink:test:v1:displayed"]]);
 });

@@ -9,7 +9,7 @@ const number = (n: number) => enabled ? n + "회" : "꺼짐";
 
 function response(s: Snapshot) {
   const v = s.signals;
-  if (s.critical) return "미처리 중대 신고가 있어요. 신규 초대 중지를 확인하고 신고 내역을 검토하세요.";
+  if (s.critical) return "미처리 중대 신고가 있어요. 해당 경기의 제한 여부를 확인하고 신고를 검토하세요.";
   if (v.feedback_join || v.feedback_account || v.feedback_screen) return "사용자가 불편을 알렸어요. 아래 단계별 신고 건수를 확인하고 휴대폰에서 직접 재현하세요.";
   if (!enabled) return "";
   if (v.signup_error || v.lookup_error) return "초대 확인 또는 가입 오류가 감지됐어요. 원본 링크로 재현하고 반복되면 신규 초대를 중지하세요.";

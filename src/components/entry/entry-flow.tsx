@@ -94,7 +94,7 @@ export function EntryFlow() {
         <div className={styles.intro}>
           <div className={styles.location}><MapPin size={16} strokeWidth={2.6} aria-hidden />수원시<i aria-hidden />축구 · 풋살{demo && <b>예시</b>}</div>
           <h1>우리 팀<br /><em>빈자리 채우기</em></h1>
-          <p>총무는 링크로 모집하고, 선수는 한 명씩 신청해요.</p>
+          <p>초대 링크로 가입하고, 원하는 경기에 한 명씩 신청해요.</p>
         </div>
         <div className={styles.field}>
           <div className={styles.photograph}>

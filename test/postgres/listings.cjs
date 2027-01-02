@@ -22,6 +22,14 @@ async function run() {
   await rejected(edit(player.db,1,{}),"LISTING_LOCKED");
   await rejected(edit(host.db,1,{title:"01000000004"}),"INVALID_LISTING");
   await rejected(edit(host.db,1,{settlement:"advance"}),"INVALID_LISTING");
+  const ground={ title:"서호체육센터 풋살장", address:"경기 수원시 팔달구 수성로 120",lat:37.28431671,lng:126.9862605 };
+  await rejected(edit(host.db,1,{...ground,lat:37.25}),"INVALID_LISTING");
+  await rejected(edit(host.db,1,{...ground,address:"경기 수원시 팔달구 수성로 121"}),"INVALID_LISTING");
+  assert.deepEqual(await snapshot(), {venue_verified:false,terms_version:1,fee:10000});
+  await host.db.query("begin");
+  await edit(host.db,1,ground);
+  assert.deepEqual((await host.db.query("select venue_verified,terms_version,fee from public.matches where id=$1",[id])).rows[0], {venue_verified:false,terms_version:2,fee:10000});
+  await host.db.query("rollback");
   await review(reviewer.db,1);
   assert.equal((await snapshot()).venue_verified,true);
   await review(reviewer.db,1,false);

@@ -3,6 +3,7 @@ import { getContactError } from "@/lib/contact";
 import { KST_DAY_MS, kstStartOfDay, normalizeKstDate } from "@/lib/kst";
 import type { CreateMatchInput, SubmitParticipationInput, UpdateProfileInput } from "@/lib/types";
 import { containsContact } from "@/lib/public-text";
+import { publicGroundStatus } from "@/lib/venue-identity";
 import { isMappableCoordinate } from "@/lib/naver-map-links";
 
 export const MAX_NICKNAME_LENGTH = 30;
@@ -105,6 +106,9 @@ export function validateListing(input: CreateMatchInput, now = Date.now()): stri
   }
   if (!validText(input.title, 120, true) || input.region_slug !== "suwon" || !isSuwonPlace(input)) {
     return "수원시 경기장 이름과 주소를 확인해 주세요.";
+  }
+  if (publicGroundStatus({name:input.title, address:input.address, lat:input.lat, lng:input.lng}) === "conflict") {
+    return "수원시 구장 목록의 주소·위치와 달라요. 경기장 찾기에서 다시 선택하세요.";
   }
   if (!validText(input.note, MAX_NOTE_LENGTH)) {
     return `메모는 ${MAX_NOTE_LENGTH}자 이내로 입력해 주세요.`;

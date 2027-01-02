@@ -17,10 +17,13 @@ import { FavoriteVenue } from "@/components/maps/favorite-venue";
 import { NaverDirections } from "@/components/maps/naver-directions";
 import { PitchArt } from "@/components/match/pitch-art";
 import styles from "@/components/match/match-layout.module.css";
+import { VenueIdentity } from "@/components/match/venue-identity";
 import { VenueTerms } from "@/components/match/venue-terms";
 import { countDiscovery, trackBeta } from "@/lib/beta-events";
 import { submitParticipationAction } from "@/app/actions/requests";
 import { ScreenHeader } from "@/components/app/screen-header";
+import { TrustSummary } from "@/components/match/trust-summary";
+import { HostGameLink } from "@/components/app/host-game-link";
 import { ShareMatch } from "@/components/app/share-match";
 import { MatchReviewSheet } from "@/components/match/match-review-sheet";
 import { Button } from "@/components/ui/button";
@@ -427,10 +430,13 @@ function MatchDetailBody({
               </>
             )}
             <NaverDirections {...venue} />
+            <VenueIdentity venue={venue} canSearch={profileCompletionEnabled && !!resolvedProfile && !match.on_hold} />
             <VenueTerms match={match} />
+            {profileCompletionEnabled && resolvedProfile && !isHost && !isClosed && <TrustSummary matchId={match.id} />}
             {!isClosed && (
               <div className="border-t border-[#e4e8f0] pt-2 empty:hidden [&_button]:text-[#244ff1]">
                 {!match.on_hold && <ShareMatch matchId={match.id} title={match.title} />}
+                {profileCompletionEnabled && isHost && <HostGameLink matchId={match.id} />}
               </div>
             )}
           </section>

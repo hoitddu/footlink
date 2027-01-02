@@ -13,7 +13,7 @@ export function MemberConsent() {
         <input required type="checkbox" className="size-5 shrink-0 accent-[#244ff1]" name={name} />
         <span>{label} (필수)</span>
       </label>)}
-      <p className="text-xs leading-5 text-[#536174]">동의하지 않아도 경기는 둘러볼 수 있어요. 모집 연락처는 경기 시작 전까지만 열려요.</p>
+      <p className="text-xs leading-5 text-[#536174]">동의하지 않아도 경기는 둘러볼 수 있어요. 모집 연락처는 경기 시작 전까지만 열려요. 최근 경기 기록 공유는 가입 후 내 계정에서 따로 선택할 수 있어요.</p>
     </fieldset>
   );
 }

@@ -13,7 +13,8 @@ function setup(job, status=201) {
   const calls=[];
   let outcome;
   const handler=createHandler(env, async (message,device) => {
-    assert.equal(message.data,"update");
+    assert.deepEqual(message,job.kind==="test" ? {data:"footlink:test:v1",options:{ttl:30}}
+      : {data:"update",options:{ttl:120}});
     assert.ok(device.endpoint===endpoint || device.endpoint==="https://push.invalid/local");
     return {method:"POST",headers:{authorization:"vapid fixture"},body:new Uint8Array(4)};
   }, async (url,init)=>{
@@ -66,5 +67,15 @@ test("only the claimed device can be notified and external redirects are never f
     await s.handler(make());
     assert.deepEqual(s.calls,[rpc,rpc]);
     assert.equal(s.result().status,"gone");
+  }
+});
+
+test("only database-claimed tests carry the short-lived marker, ignoring caller data and kind",async()=>{
+  for (const kind of ["test","alert"]) {
+    const s=setup({kind,subscription:{endpoint}});
+    const response = await s.handler(make({ticket,kind:kind==="test" ? "alert" : "test",data:"never display me"}));
+    assert.equal(response.status,204);
+    assert.deepEqual(s.calls,[rpc,endpoint,rpc]);
+    assert.deepEqual(s.result(),{status:"accepted"});
   }
 });

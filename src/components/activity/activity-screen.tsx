@@ -23,6 +23,8 @@ import { ActivityDecision, describeDecision, type ActivityAction } from "@/compo
 import { DemoIdentitySwitcher } from "@/components/app/demo-identity-switcher";
 import { FlashBanner } from "@/components/app/flash-banner";
 import { ScreenHeader } from "@/components/app/screen-header";
+import { TrustSummary } from "@/components/match/trust-summary";
+import { HostGameLink } from "@/components/app/host-game-link";
 import { ShareMatch } from "@/components/app/share-match";
 import { Badge } from "@/components/ui/badge";
 import { JoinProgress, MatchTicket } from "@/components/activity/match-ticket";
@@ -356,6 +358,7 @@ function PendingRequestRow({
         <Badge className="shrink-0 rounded-lg bg-[#e7edff] text-[#1d43c7]">확인 대기</Badge>
       </div>
 
+      {live && <TrustSummary matchId={request.match_id} requestId={request.id} />}
       {live ? <SafetyLink matchId={request.match_id} target={request.requester_profile_id} /> : null}
       {disabled && !pendingAction ? (
         <p className="mt-2 text-sm text-[#a32d26]">지금은 참가를 확정할 수 없어요. 경기 상태와 남은 자리를 확인하세요.</p>
@@ -570,6 +573,8 @@ function HostSpotCard({
           {!match.on_hold && <ShareMatch matchId={match.id} title={match.title} />}
         </div>
       ) : null}
+
+      {live && !isRecruitmentClosed && match.remaining_slots > 0 && <HostGameLink matchId={match.id} />}
 
       {requests.length > 0 ? (
         <dl className="mt-2 grid grid-cols-3 divide-x divide-[#303b53] rounded-[14px] bg-[#101828] py-3.5 text-center">

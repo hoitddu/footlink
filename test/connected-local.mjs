@@ -39,6 +39,8 @@ let operator = false;
 // their own account, enrollment and profile handling.
 let hostSignup = null;
 const pushCalls = [];
+let activeHostLink = false;
+let shareStats = false;
 const pushPublicKey = "B"+"A".repeat(86);
 let pilot = false;
 let invitations = false;
@@ -126,6 +128,29 @@ const api = createServer((req, res) => {
   if (path === "/auth/v1/user") return reply(200, user);
   if (path === "/rest/v1/profiles") return reply(200, []);
   if (rpc === "beta_status") return reply(200, { operator, suspended, enrolled });
+  if (rpc === "trust_sharing" || rpc === "host_game_link") {
+    let body = "";
+    req.on("data", chunk => { body += chunk; });
+    req.on("end", () => {
+      const params = JSON.parse(body);
+      if (rpc === "trust_sharing") {
+        if (typeof params.p_enabled === "boolean") shareStats = params.p_enabled;
+        return reply(200, shareStats);
+      }
+      const link = { matchId: fixture.id, joined:0, capacity:4, expiresAt:fixture.start_at };
+      if (params.p_match !== fixture.id) return reply(403, {});
+      if (params.p_action === "create") {
+        activeHostLink = true;
+        return reply(200, { ...link, status:"created", token:"a".repeat(64) });
+      }
+      if (params.p_action === "revoke") {
+        activeHostLink = false;
+        return reply(200, { ...link, status:"revoked" });
+      }
+      reply(200, { ...link, status:activeHostLink?"active":"inactive" });
+    });
+    return;
+  }
   if (rpc === "push_settings") {
     let body = "";
     req.on("data", chunk => { body += chunk; });
@@ -545,6 +570,22 @@ try {
   activity = { ...empty, matches: [{ ...fixture, note: "", created_at: new Date().toISOString() }] };
   await button("새로고침").click();
   await page.getByRole("article").filter({ hasText: fixture.title }).waitFor();
+  await button("신규 회원 초대").click();
+  await button("가입 링크 만들기").click();
+  const urlField = page.getByLabel("경기 가입 링크", {exact:true});
+  await urlField.waitFor();
+  assert.equal(await urlField.inputValue(), appOrigin + "/join#" + "a".repeat(64));
+  await button("초대창 닫기").click();
+  await urlField.waitFor({state:"detached"});
+  assert.ok(!await page.evaluate(() => JSON.stringify([localStorage,sessionStorage]).includes("a".repeat(64))));
+  await button("신규 회원 초대").click();
+  await button("가입 링크 재발급").waitFor();
+  page.once("dialog", dialog => dialog.accept());
+  await button("가입 링크 중지").click();
+  await page.getByText("이 경기의 가입 링크를 중지했어요.").waitFor();
+  assert.equal(activeHostLink,false);
+  await button("초대창 닫기").click();
+  console.log("PASS host links issued on demand, hidden on dismissal, revoked on confirmed request");
   activity = empty;
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await page.getByText("모집 중인 경기가 없어요").filter({visible:true}).waitFor();

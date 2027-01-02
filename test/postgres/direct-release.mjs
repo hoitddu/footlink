@@ -185,8 +185,11 @@ try {
   assert.equal(await enroll(single),false);
   await root.query("update auth.users set banned_until=null where id=$1",[op.id]);
   await root.query("delete from footlink_private.operators where user_id=$1",[backup.id]);
+  // A malformed critical row without any game cannot be filed through beta_case.
+  // Fail closed on this integrity issue, while scoped reports have their own suite.
   await root.query("insert into footlink_private.cases(reporter,kind,note) values($1,'safety','격리 시험')",[player.id]);
   assert.equal((await ready()).automatic.incidents,false);
+  assert.equal((await snapshot()).safeguards_ok,false);
   assert.equal((await join(token)).status,"closed");
   assert.equal(await enroll(single),false);
   await assert.rejects(invite(1),/GATE_INCOMPLETE/);

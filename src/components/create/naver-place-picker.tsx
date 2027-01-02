@@ -11,6 +11,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { cleanVenue, venueKey, type Venue } from "@/lib/favorite-venues";
 import { isMappableCoordinate } from "@/lib/naver-map-links";
 import { naverMapEnabled as mapsEnabled } from "@/lib/naver-map-sdk";
+import { publicGrounds, publicGroundStatus } from "@/lib/venue-identity";
 import { containsContact } from "@/lib/public-text";
 
 type Result = Venue & { id: string; category?: string; link?: string; roadAddress?: string };
@@ -189,6 +190,7 @@ export function NaverPlacePicker({
   function choose(value: Venue) {
     const problem = venueError(value);
     if (problem) return setError(problem);
+    if (publicGroundStatus(value) === "conflict") return setError("수원시 공공구장 목록에서 구장을 다시 선택해 주세요. 주소와 위치가 달라요.");
     onSelectPlace(value);
     onOpenChange(false);
   }
@@ -294,6 +296,22 @@ export function NaverPlacePicker({
           수원에서 예약한 구장의 이름과 주소는 공개돼요.
           {(searchEnabled || mapsEnabled) && " 검색할 때 입력한 검색어는 네이버에 전달돼요."}
         </SheetDescription>
+        <details className="my-3 rounded-xl bg-[#f3f6fb] px-3 text-sm">
+          <summary className="flex min-h-12 cursor-pointer items-center justify-between font-bold text-[#2148ca]">
+            수원시 공공구장 {publicGrounds.length}곳에서 선택 <ChevronRight aria-hidden size={18} />
+          </summary>
+          <p className="pb-2 text-muted">수원시 공공체육시설 현황 · 2026. 3. 20. 기준</p>
+          <ul className="max-h-64 divide-y divide-[#dce3ef] overflow-y-auto">
+            {publicGrounds.map(({name, address, roadAddress, lat, lng}) => (
+              <li key={name}>
+                <button type="button" className="min-h-12 w-full py-2 text-left"
+                  onClick={() => choose({ name, address:roadAddress || address, lat, lng })}>
+                  <strong className="block">{name}</strong>{roadAddress || address}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
         <SavedVenues profileId={profileId} choose={choose} />
         <div className="mt-4 space-y-4">
           {searchEnabled && <p className="rounded-xl bg-[#edf2ff] p-3 text-sm leading-5">
