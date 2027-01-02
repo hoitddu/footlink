@@ -79,10 +79,10 @@ export function RequestStatusCard({
       ) : null}
 
       <div className="mt-3 space-y-1 text-sm text-muted">
-        <p>호스트 · {host?.nickname ?? "FootLink 호스트"}</p>
-        <p>신청 후 총무가 참가를 확정하면 {contactFlowLabel}이 가능해요.</p>
+        <p>모집자 · {host?.nickname ?? "FootLink 모집자"}</p>
+        <p>신청 후 모집자가 참가를 확정하면 {contactFlowLabel}이 가능해요.</p>
         <p>지역 · {getRegionLabel(match.region_slug)}</p>
-        {request.host_note ? <p>호스트 메모: {request.host_note}</p> : null}
+        {request.host_note ? <p>모집자 메모 · {request.host_note}</p> : null}
       </div>
 
       {contactActions.length > 0 || canWithdraw ? (

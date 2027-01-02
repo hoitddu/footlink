@@ -6,7 +6,7 @@ import { buildKoreaDateTime, isPastKoreaDateTime } from "@/lib/utils";
 
 export const host = "captain";
 const players: Profile[] = [host, "lime", "blue"].map((id, i) => ({
-  id, nickname: ["총무", "초록별", "파랑새"][i],
+  id, nickname: ["모집자", "초록별", "파랑새"][i],
   role: i === 0 ? "captain" : "player", preferred_regions: ["suwon"], skill_level: "low", age: 26 + i,
 }));
 

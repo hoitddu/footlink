@@ -34,7 +34,7 @@ function EmptyActions({ button }: { button: string }) {
     {mode === "host" && <Link href="/create" prefetch={false} className={button}><Plus size={19} />용병 모집하기</Link>}
     <button type="button" className={mode === "host" ? "mt-2 min-h-11 text-sm font-bold text-accent" : button}
       aria-haspopup="dialog" onClick={() => setOpen(true)}>예시 경기 둘러보기</button>
-    <p className="mt-1 text-sm text-[#556277]">가상 경기에서 선수와 총무 역할을 바꿔 가며 체험해요.</p>
+    <p className="mt-1 text-sm text-[#556277]">가상 경기에서 신청과 모집을 모두 체험해 보세요.</p>
     {mode !== "host" && <div className="mt-1 text-sm font-bold text-accent [&_button]:min-h-11"><InviteGuide /></div>}
     <TryMatch open={open} onOpenChange={setOpen} initial="play" closeLabel="경기 목록으로 돌아가기" />
   </>;

@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as wait } from "node:timers/promises";
 import { chromium } from "playwright";
 import fixture from "./fixtures.cjs";
+import { socialAccess, socialFixture, socialUser, withSocialFixture } from "../social-connected.mjs";
 
 const cwd = fileURLToPath(new URL("../../", import.meta.url));
 const appOrigin = "http://127.0.0.1:3100";
@@ -21,6 +22,7 @@ assert.ok(readdirSync(dir,{recursive:true}).some(f => f.endsWith(".js") && readF
 const env = {
   ...process.env, NEXT_TELEMETRY_DISABLED:"1", NEXT_PUBLIC_APP_DATA_SOURCE:"supabase",
   NEXT_PUBLIC_SUPABASE_URL:apiOrigin,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"local-test-placeholder",
+  FOOTLINK_OAUTH_ORIGIN:appOrigin, FOOTLINK_OAUTH_PROVIDERS:"kakao",
   NEXT_PUBLIC_FOOTLINK_AGGREGATES:"false", FOOTLINK_SUPPORT_EMAIL:"ops@example.invalid",
   FOOTLINK_PRIVACY_OWNER:"가상 운영 담당", FOOTLINK_PRIVACY_RETENTION:"개인정보 항목별 보관 및 파기 검토용 가상 문구",
   FOOTLINK_PRIVACY_PROCESSORS:"개인정보 수탁처 확인용 가상 문구", FOOTLINK_PRIVACY_TRANSFER:"국외 처리 확인용 가상 문구",
@@ -28,11 +30,20 @@ const env = {
 const sessions = new Map();
 const failures = [];
 let visitor;
+let signupCalls = 0;
 const read = async (db, sql, args=[]) => (await db.query(sql,args)).rows;
 const scalar = async (db,sql,args=[]) => Object.values((await read(db,sql,args))[0])[0];
 const rpc = {
   beta_profiles:["select public.beta_profiles($1)",["p_ids"]],
   beta_status:["select public.beta_status()",[]],
+  beta_invites_open:["select public.beta_invites_open()",[]],
+  beta_hidden_hosts:["select public.beta_hidden_hosts()",[]],
+  group_invite_info:["select public.group_invite_info($1)",["p_token"]],
+  group_signup:["select public.group_signup($1,$2,$3,$4,$5,$6,$7,$8)",
+    ["p_token","p_adult","p_consent_version","p_consent","p_sharing","p_nickname","p_age","p_skill"]],
+  match_invite_link:["select public.match_invite_link($1,$2,$3,$4)",["p_action","p_match","p_limit","p_revision"]],
+  launch_signal:["select public.launch_signal($1)",["p_step"]],
+  count_discovery:["select public.count_discovery($1)",["p_step"]],
   beta_alerts:["select public.beta_alerts($1)",["p_scope"]],
   beta_event:["select public.beta_event($1,$2,$3)",["p_event","p_match_id","p_reason"]],
   beta_inbox:["select public.beta_inbox()",[]],
@@ -58,6 +69,7 @@ async function adapter(req) {
   if (pathname.startsWith("/rest/v1/rpc/")) {
     const name = pathname.split("/").at(-1);
     assert.ok(Object.hasOwn(rpc,name), "Unexpected RPC "+name);
+    if (name === "group_signup") signupCalls++;
     const [sql,keys] = rpc[name];
     let input = "";
     for await (const chunk of req) input += chunk;
@@ -102,6 +114,8 @@ const api = createServer(async (req,res) => {
   res.setHeader("Access-Control-Allow-Headers","*");
   res.setHeader("Access-Control-Allow-Methods","GET,POST,OPTIONS");
   try {
+    if (req.method!=="OPTIONS" && req.url!=="/auth/v1/user" &&
+        socialFixture(req,(status,body)=>{ res.statusCode=status; res.end(JSON.stringify(body)); },res)) return;
     res.end(JSON.stringify(req.method==="OPTIONS"?{}:await adapter(req)));
   } catch (error) {
     failures.push([req.url.split("?")[0],error.message]);
@@ -111,18 +125,25 @@ const api = createServer(async (req,res) => {
 });
 
 let app,browser;
-async function pageFor(actor) {
+async function pageFor(actor, bearer) {
   const context = await browser.newContext({viewport:{width:390,height:844},timezoneId:"Asia/Seoul"});
-  await context.route("**/*",route=> [appOrigin,apiOrigin].includes(new URL(route.request().url()).origin)
-    ?route.continue():route.abort());
-  const token = "fixture-"+randomUUID();
-  const user = { id:actor.uid, email:actor.uid+"@example.invalid", email_confirmed_at:new Date().toISOString(),
-    is_anonymous:false,aud:"authenticated",role:"authenticated",app_metadata:{},user_metadata:{} };
-  sessions.set("Bearer "+token,{ user, db:actor.db });
-  const session = {user,access_token:token,refresh_token:"unused-local",token_type:"bearer",
-    expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600};
-  await context.addCookies([{url:appOrigin,name:"sb-127-auth-token",
-    value:"base64-"+Buffer.from(JSON.stringify(session)).toString("base64url")}]);
+  await context.route("**/*",route=>{
+    const request=route.request();
+    if (bearer && (request.url().split("#")[0].includes(bearer) || request.headers().referer?.includes(bearer))) {
+      failures.push(["invite","Unexpected token in URL or referrer"]);
+    }
+    return [appOrigin,apiOrigin].includes(new URL(request.url()).origin) ?route.continue():route.abort();
+  });
+  if (actor) {
+    const token = "fixture-"+randomUUID();
+    const user = { id:actor.uid, email:actor.uid+"@example.invalid", email_confirmed_at:new Date().toISOString(),
+      is_anonymous:false,aud:"authenticated",role:"authenticated",app_metadata:{},user_metadata:{} };
+    sessions.set("Bearer "+token,{ user, db:actor.db });
+    const session = {user,access_token:token,refresh_token:"unused-local",token_type:"bearer",
+      expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600};
+    await context.addCookies([{url:appOrigin,name:"sb-127-auth-token",
+      value:"base64-"+Buffer.from(JSON.stringify(session)).toString("base64url")}]);
+  }
   const page = await context.newPage();
   page.setDefaultTimeout(9000);
   page.on("pageerror",error=>failures.push(["UI",error.message]));
@@ -130,14 +151,32 @@ async function pageFor(actor) {
 }
 
 const button = (page,name)=>page.getByRole("button",{name,exact:true});
+async function liveSession(root,{db,uid}) {
+  const sid=randomUUID();
+  await root.query("insert into auth.sessions values($1,$2,null)",[sid,uid]);
+  await root.query("insert into auth.identities values($1,'kakao')",[uid]);
+  await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({session_id:sid})]);
+}
 try {
   const root = await fixture.open();
   visitor = await fixture.open();
   await visitor.query("set role anon");
   const host = await fixture.member(root,"테스트총무");
-  const players = await Promise.all(Array.from({length:8},(_,i)=>fixture.member(root,"선수"+i)));
+  const op=await fixture.member(root,"테스트운영자");
+  await root.query("insert into footlink_private.operators(user_id) values($1)",[op.uid]);
+  // The OAuth identity has a valid synthetic session but no membership, consent
+  // or profile. Its database role is reached only through the PKCE access token.
+  const newcomer = {db:await fixture.open(),uid:socialUser.id};
+  await root.query("insert into auth.users values($1,$2,now(),false)",[newcomer.uid,socialUser.email]);
+  await newcomer.db.query("set role authenticated");
+  await newcomer.db.query("select set_config('request.jwt.claim.sub',$1,false)",[newcomer.uid]);
+  for (const account of [host,op,newcomer]) await liveSession(root,account);
+  sessions.set("Bearer "+socialAccess,{user:socialUser,db:newcomer.db});
+  const players = [newcomer,...await Promise.all(Array.from({length:7},(_,i)=>fixture.member(root,"선수"+(i+1))))];
   const game = await scalar(host.db,"select public.beta_publish($1)",[{ ...fixture.listing,
     total_slots:1,start_at:new Date(Date.now()+45*60000).toISOString() }]);
+  await scalar(op.db,"select public.save_launch_checks(true,true,true,true)");
+  await scalar(op.db,"select public.direct_open('격리 브라우저 검증')");
   api.listen(15422,"127.0.0.1");
   await once(api,"listening");
   app = spawn(process.execPath,["--import","./test/mock-nav-provider.mjs","node_modules/.bin/next","start","-H","127.0.0.1","-p","3100"],{
@@ -148,10 +187,84 @@ try {
   for(let i=0;i<100 && !ready && app.exitCode===null;i++) await wait(100);
   assert.ok(ready);
   browser=await chromium.launch({executablePath:process.env.LOCAL_CHROMIUM || undefined});
-  const player = await pageFor(players[0]);
-  await player.goto(appOrigin+"/match/"+game);
-  await button(player,"참여 요청").click();
-  await player.getByText(/총무가 수락하면 참석이 확정됩니다/).filter({visible:true}).first().waitFor();
+  const matchUrl=appOrigin+"/match/"+game;
+  // Use the actual button (including an operator's own match), then pass
+  // the URL the organizer received to a separate signed-out browser.
+  async function issueFromMatch(owner,reviewer,id) {
+    const sender=await pageFor(owner);
+    const path=appOrigin+"/match/"+id;
+    await sender.goto(path);
+    await button(sender,"초대 링크 공유").click();
+    await sender.getByText(/운영자의 대관 확인이 필요해요/).waitFor();
+    assert.equal(await button(sender,"가입 링크 만들기").count(),0);
+    await button(sender,"초대창 닫기").click();
+    assert.equal(await scalar(reviewer.db,"select public.review_venue($1,1,true)",[id]),true);
+    await sender.reload();
+    await button(sender,"초대 링크 공유").click();
+    assert.equal(await sender.getByRole("combobox",{name:"신규 가입 인원"}).inputValue(),"5");
+    await button(sender,"가입 링크 만들기").click();
+    const url=await sender.getByLabel("경기 가입 링크",{exact:true}).inputValue();
+    const summary=await scalar(owner.db,"select public.match_invite_link('status',$1)",[id]);
+    assert.equal(summary.status,"active");
+    assert.equal(summary.capacity,5);
+    assert.equal(Object.hasOwn(summary,"token"),false);
+    assert.equal(url.split("#")[0],path);
+    const token=url.split("#invite=")[1];
+    assert.match(token,/^[a-f0-9]{64}$/);
+    await sender.context().close();
+    return {token,revision:summary.revision,url};
+  }
+  const invitation=await issueFromMatch(host,op,game);
+  const href=invitation.url;
+  const player = await pageFor(null,invitation.token);
+  const review = page => page.getByText(/모집자가 수락하면 참석이 확정됩니다/).filter({visible:true}).first().waitFor();
+  async function assertEnrollment(n) {
+    assert.equal(signupCalls,n);
+    assert.deepEqual(await scalar(root,`select jsonb_build_array(
+      (select joined from footlink_private.group_links where id=$1),footlink_private.reserved_invites(),
+      (select count(*) from footlink_private.invites where group_id=$1 and consumed_by=$2),
+      (select count(*) from footlink_private.members where user_id=$2),
+      (select count(*) from footlink_private.consent_receipts where user_id=$2 and adult and collection and sharing),
+      (select count(*) from public.profiles where auth_user_id=$2 and nickname='선수0'),
+      (select count(*) from public.match_requests where match_id=$3),
+      (select remaining_slots from public.matches where id=$3))`,[invitation.revision,newcomer.uid,game]),
+    [n,5-n,n,n,n,n,0,1]);
+  }
+  await withSocialFixture(async()=>{
+    await player.goto(href);
+    await player.waitForURL(matchUrl);
+    await assertEnrollment(0);
+    await player.reload();
+    assert.equal(player.url(),matchUrl);
+    await assertEnrollment(0);
+    await button(player,"참여 요청").click();
+    await player.waitForURL(appOrigin+"/join");
+    await button(player,"카카오로 계속하기").click();
+    await player.getByRole("heading",{name:"어떤 선수인가요?"}).waitFor();
+    await assertEnrollment(0);
+    assert.equal(await player.locator("input:checked").count(),0);
+    await player.getByPlaceholder("앱에서 보일 이름").fill("선수0");
+    await button(player,"30대").click();
+    await button(player,"초급").click();
+    const checks=await player.getByRole("checkbox").all();
+    assert.equal(checks.length,3);
+    for (const checkbox of checks) await checkbox.check();
+    await button(player,"가입하고 초대 경기 보기").click();
+    await player.waitForURL(matchUrl);
+    await review(player);
+    await assertEnrollment(1);
+    assert.equal(await player.evaluate(t=>JSON.stringify([localStorage,sessionStorage]).includes(t),invitation.token),false);
+  });
+  const returning=await player.context().newPage();
+  returning.setDefaultTimeout(9000);
+  await returning.goto(href);
+  await returning.waitForURL(matchUrl);
+  await button(returning,"참여 요청").click();
+  await review(returning);
+  assert.equal(returning.url(),matchUrl);
+  await assertEnrollment(1);
+  await returning.close();
+  console.log("PASS guest match link, simulated Kakao PKCE, one consent and membership, automatic same-game review, returning member with no extra seat");
   await button(player,"참여 요청 보내기").click();
   await player.getByText("참여 요청을 전송했어요").filter({visible:true}).first().waitFor();
   await Promise.all(players.slice(1).map(p=>scalar(p.db,"select public.apply_to_match($1,1)",[game])));
@@ -187,8 +300,6 @@ try {
   await player.getByText(/재개 안내 전에는 방문하지 마세요/).filter({visible:true}).first().waitFor();
   assert.equal(await button(player,"전화하기").count(),0);
   console.log("PASS browser + isolated PostgreSQL: player applies, 8 compete for 1, host confirms, safety report blocks contact and public visibility");
-  const op=await fixture.member(root,"테스트운영자");
-  await root.query("insert into footlink_private.operators(user_id) values($1)",[op.uid]);
   const ticket=await scalar(root,"select id from footlink_private.cases where kind='safety'");
   const resolve = (id,action) => scalar(op.db,"select public.beta_moderate($1,$2,'검토 완료')",[id,action]);
   await resolve(ticket,"resolve");
@@ -218,6 +329,14 @@ try {
   await player.reload();
   await player.locator("#mine summary").filter({hasText:"출석",visible:true}).waitFor();
   assert.equal(await scalar(root,"select disputed from footlink_private.attendance"),false);
+  const secondOp=await fixture.member(root,"검토자");
+  await liveSession(root,secondOp);
+  await root.query("insert into footlink_private.operators(user_id) values($1)",[secondOp.uid]);
+  const opGame=await scalar(op.db,"select public.beta_publish($1)",[{...fixture.listing,title:"운영자 경기 구장"}]);
+  await assert.rejects(scalar(op.db,"select public.review_venue($1,1,true)",[opGame]),/REVIEW_UNAVAILABLE/);
+  const opInvite=await issueFromMatch(op,secondOp,opGame);
+  assert.equal((await scalar(visitor,"select public.group_invite_info($1)",[opInvite.token])).status,"open");
+  console.log("PASS operator host can issue from their own match only after another operator checks the venue");
   assert.deepEqual(failures,[]);
   console.log("PASS browser + isolated PostgreSQL: release, kickoff revocation, attendance dispute and verified correction");
 } finally {

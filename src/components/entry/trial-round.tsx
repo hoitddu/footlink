@@ -11,9 +11,9 @@ type Phase = "ready" | "pending" | "confirmed" | "cancelling" | "cancelled" | "w
 
 const guide = {
   play: [
-    ["경기 조건 확인하기", "현장에서 1만 원을 내요. 확정 전에는 바로 철회할 수 있고, 확정 후에는 총무의 취소 승인이 필요해요."],
-    ["한 명씩 참가 신청하기", "실제 경기에서 총무는 신청한 선수의 닉네임과 연령대, 실력을 볼 수 있어요."],
-    ["내 활동에서 확인하기", "총무가 수락하면 한 자리가 확정돼요. 선수와 총무 역할을 번갈아 체험해 보세요."],
+    ["경기 조건 확인하기", "현장에서 1만 원을 내요. 확정 전에는 바로 철회할 수 있고, 확정 후에는 모집자의 취소 승인이 필요해요."],
+    ["한 명씩 참가 신청하기", "실제 경기에서 모집자는 신청한 선수의 닉네임과 연령대, 실력을 볼 수 있어요."],
+    ["내 활동에서 확인하기", "모집자가 수락하면 한 자리가 확정돼요. 신청자와 모집자 화면을 번갈아 확인해 보세요."],
   ],
   host: [
     ["구장과 시간 정하기", "저녁 8시부터 2시간 동안 실내 코트를 예약했어요. 5대5 경기에 두 명이 더 필요해요."],
@@ -43,9 +43,9 @@ function turn(phase: Phase, role: Role, index: number): Turn {
         body: "20대 · 초급 · 1명 신청. 이 선수를 확정하면 한 자리가 줄어요.",
         button: "참가 확정", nextPhase: "confirmed",
       } : {
-        heading: "신청 완료 · 총무 확인 대기",
-        body: "아직 자리는 그대로예요. 총무로 바꿔서 초록별 선수의 신청을 확인해 보세요.",
-        button: "총무로 신청 보기", nextRole: "host",
+        heading: "신청 완료 · 모집자 확인 대기",
+        body: "아직 자리는 그대로예요. 모집자 화면에서 초록별 선수의 신청을 확인해 보세요.",
+        button: "모집자로 신청 보기", nextRole: "host",
       };
     case "confirmed":
       return host ? {
@@ -54,7 +54,7 @@ function turn(phase: Phase, role: Role, index: number): Turn {
         button: "선수로 결과 확인", nextRole: "play",
       } : {
         heading: "참가가 확정됐어요",
-        body: "실제 경기에서는 시작 전까지 내 활동에서 총무 연락처를 볼 수 있어요. 취소하려면 총무의 승인이 필요해요.",
+        body: "실제 경기에서는 시작 전까지 내 활동에서 모집자 연락처를 볼 수 있어요. 취소하려면 모집자의 승인이 필요해요.",
         button: "참가 취소 요청", nextPhase: "cancelling",
       };
     case "cancelling":
@@ -64,8 +64,8 @@ function turn(phase: Phase, role: Role, index: number): Turn {
         button: "참가 취소 승인", nextPhase: "cancelled",
       } : {
         heading: "취소 요청 완료 · 승인 대기",
-        body: "아직 참가가 확정된 상태예요. 총무가 취소를 승인해야 자리가 돌아와요.",
-        button: "총무로 취소 요청 보기", nextRole: "host",
+        body: "아직 참가가 확정된 상태예요. 모집자가 취소를 승인해야 자리가 돌아와요.",
+        button: "모집자로 취소 요청 보기", nextRole: "host",
       };
     case "cancelled":
       return {
@@ -76,7 +76,7 @@ function turn(phase: Phase, role: Role, index: number): Turn {
     case "withdrawn":
       return {
         heading: "신청을 철회했어요",
-        body: "확정 전이라 총무의 승인 없이 철회했어요. 빈자리는 그대로 2개예요.",
+        body: "확정 전이라 모집자의 승인 없이 철회했어요. 빈자리는 그대로 2개예요.",
         button: "처음부터 다시 체험하기", nextPhase: "ready",
       };
   }
@@ -146,7 +146,7 @@ export default function TrialRound({ initial, closeLabel = "첫 화면으로 돌
       </div>
       <div ref={panel} tabIndex={-1} className={styles.guide} aria-live="polite" aria-atomic="true">
         <div className={styles.progress}>
-          {role === "play" ? "선수" : "총무"} 화면
+          {role === "play" ? "선수" : "모집자"} 화면
           {phase === "ready" ? <span>안내 {index + 1} / 3</span> : <span>{vacant}자리 남음</span>}
         </div>
         <h3>{current.heading}</h3>

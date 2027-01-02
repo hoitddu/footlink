@@ -9,6 +9,7 @@ const user = {
   identities: [{ provider: "kakao" }], app_metadata: { providers: ["kakao"] }, user_metadata: {},
 };
 const access = [encode({alg:"HS256"}), encode({sub:user.id, exp:Math.floor(Date.now()/1000)+3600}), encode("test")].join(".");
+export { user as socialUser, access as socialAccess };
 const session = {
   user, access_token:access, refresh_token:"synthetic-local-refresh", expires_in:3600, token_type:"bearer",
   provider_token:"synthetic-provider-only", provider_refresh_token:"synthetic-provider-refresh",

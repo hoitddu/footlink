@@ -198,7 +198,7 @@ export function getContactDescription(type: ContactType) {
     case "openchat":
       return "참가가 확정되면 \uC624\uD508\uCC44\uD305\uC73C\uB85C \uBC14\uB85C \uC5F0\uACB0\uD560 \uC218 \uC788\uC5B4\uC694.";
     default:
-      return "\uC571\uC5D0\uC11C \uC694\uCCAD\uC744 \uBCF4\uB0B4\uBA74 \uD638\uC2A4\uD2B8\uAC00 \uD655\uC778 \uD6C4 \uC0C1\uD0DC\uB97C \uC5C5\uB370\uC774\uD2B8\uD569\uB2C8\uB2E4.";
+      return "앱에서 요청을 보내면 모집자가 확인 후 상태를 업데이트합니다.";
   }
 }
 

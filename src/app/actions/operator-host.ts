@@ -10,7 +10,7 @@ import { publicPolicy } from "@/lib/support-email";
 
 const messages = {
   identity: "인증한 카카오 계정으로 다시 로그인해 주세요.",
-  forbidden: "현재 계정은 총무로 등록할 수 없어요. 운영자 권한과 이용 상태를 확인해 주세요.",
+  forbidden: "현재 계정은 모집자로 등록할 수 없어요. 운영자 권한과 이용 상태를 확인해 주세요.",
   capacity: "가입 회원과 초대 예약으로 정원이 가득 찼어요. 사용하지 않는 초대가 있는지 확인해 주세요.",
   consent: "필수 동의를 다시 확인해 주세요.",
 };

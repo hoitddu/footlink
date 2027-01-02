@@ -38,7 +38,7 @@ export function TryMatch({ open, onOpenChange, initial, closeLabel }: {
           <span>체험용</span>
           <SheetTitle>예시 경기<span> 둘러보기</span></SheetTitle>
           <SheetDescription className="sr-only">
-            선수와 총무 역할을 바꿔 가며 한 경기의 신청과 확정, 취소를 체험하세요.
+            한 경기에서 신청과 모집을 모두 체험하고, 참가 확정과 취소도 해보세요.
           </SheetDescription>
         </header>
         {open && <TrialRound initial={initial} closeLabel={closeLabel} />}

@@ -83,7 +83,7 @@ function JoinIntentForm({ match, open, onOpenChange, defaultRequestedCount, onSu
               참가 요청 보내기
             </SheetTitle>
             <SheetDescription className="mt-2 text-sm leading-6 text-muted">
-              총무가 수락하면 참석이 확정됩니다. 확정된 참가자만 연락처를 확인할 수 있습니다.
+              모집자가 수락하면 참석이 확정됩니다. 확정된 참가자만 연락처를 확인할 수 있습니다.
             </SheetDescription>
           </div>
 

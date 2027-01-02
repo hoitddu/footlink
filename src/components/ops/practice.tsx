@@ -45,7 +45,7 @@ function Listing({ now, onCreate }: { now: number; onCreate: (state: DemoAppStat
         setError(reason instanceof Error ? reason.message : "모집 조건을 확인해 주세요.");
       }
     }}>
-      <h2 className={heading}>총무 · 용병 모집</h2>
+      <h2 className={heading}>모집자 · 용병 모집</h2>
       <label className={label}>가상 구장 이름<Input required maxLength={32} {...bind("venue")} /></label>
       <div className="grid min-w-0 gap-3 min-[420px]:grid-cols-2">
         <label className={label}>경기 날짜<Input type="date" min={kstDateId(now)} required {...bind("date")} /></label>
@@ -76,7 +76,7 @@ function Ticket({ game }: { game?: Match }) {
         <PitchArt />
         <div className="relative space-y-2">
           <span className="inline-block rounded-full bg-[#c4fa35] px-2.5 py-0.5 text-xs font-extrabold text-[#101828]">연습 전용</span>
-          <h2 className="text-[22px] leading-8 font-extrabold tracking-tight">{game?.title ?? "총무와 선수로 한 경기 연습하기"}</h2>
+          <h2 className="text-[22px] leading-8 font-extrabold tracking-tight">{game?.title ?? "모집과 신청을 한 경기에서 연습하기"}</h2>
           {game ? <>
             <p className="font-medium tabular-nums">{kstDateId(Date.parse(game.start_at))} · {formatTimeRange(game.start_at)}</p>
             <p>풋살 5대5 · 현장 정산 · {game.fee ? formatFee(game.fee) : "무료"}</p>
@@ -84,7 +84,7 @@ function Ticket({ game }: { game?: Match }) {
               {active ? `남은 자리 ${game.remaining_slots} / ${game.total_slots} · ${game.remaining_slots ? "모집 중" : "모집 마감"}`
                 : game.status === "cancelled" ? "경기 취소 완료" : "경기 시작 · 연락처 공개 종료"}
             </p>
-          </> : <p className="max-w-xs text-[#e0e8fa]">예시 그대로 등록하거나 조건을 바꿔 보세요. 등록 후 총무와 선수 두 명의 화면을 오갈 수 있어요.</p>}
+          </> : <p className="max-w-xs text-[#e0e8fa]">예시 그대로 등록하거나 조건을 바꿔 보세요. 등록 후 모집자와 선수 두 명의 화면을 오갈 수 있어요.</p>}
         </div>
       </section>
       {game && <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-1">
@@ -103,7 +103,7 @@ function statusText(request: ParticipationRequest) {
   if (request.status === "confirmed") return request.cancellation_requested_at ? "취소 승인 대기" : "참가 확정";
   if (request.status === "expired") return "신청 종료";
   if (request.status === "rejected") return "신청 거절";
-  return "총무 확인 대기";
+  return "모집자 확인 대기";
 }
 
 function Host({ state, game, run }: Round) {
@@ -112,11 +112,11 @@ function Host({ state, game, run }: Round) {
     nickname: profile.nickname, request: getParticipationForMatch(state, game.id, profile.id),
   }));
   return (
-    <section className="space-y-3" aria-label="총무의 내 모집">
+    <section className="space-y-3" aria-label="모집자 화면 · 내 모집">
       <h2 className={heading}>내 모집</h2>
       <p className="text-muted">{ended ? "다시 연습하려면 아래에서 초기화하세요."
         : requests.some(row => row.request) ? "선수별로 화면을 바꿔 연락처와 알림을 비교해 보세요."
-          : "위에서 초록별이나 파랑새를 선택해 참가를 신청하세요. 총무로 돌아오면 신청을 처리할 수 있어요."}</p>
+          : "위에서 초록별이나 파랑새를 선택해 참가를 신청하세요. 모집자 화면으로 돌아오면 신청을 처리할 수 있어요."}</p>
       {requests.map(({ nickname, request }) => (
         <article key={nickname} aria-label={nickname} className="space-y-2 rounded-xl bg-[#f4f6fa] p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -149,23 +149,23 @@ function Player({ state, game, run, now }: Round & { now: number }) {
       <h2 className={heading}>{request ? statusText(request) : "참가 신청"}</h2>
       {confirmed ? (
         <div className="rounded-xl bg-[#e7f7ef] p-3 text-[#105d46]">
-          <p className="flex items-center gap-2 font-bold"><LockKeyholeOpen size={16} aria-hidden />총무 연락처 공개</p>
+          <p className="flex items-center gap-2 font-bold"><LockKeyholeOpen size={16} aria-hidden />모집자 연락처 공개</p>
           <p className="text-base font-bold">010-XXXX-XXXX · 가상 번호</p>
           <p>경기 시작 전까지 보여요. 취소가 승인되면 바로 가려져요.</p>
         </div>
       ) : (
         <p className="flex items-center gap-2 rounded-xl bg-[#f4f6fa] p-3 font-semibold text-muted">
-          <LockKeyhole size={16} aria-hidden />총무 연락처 비공개
+          <LockKeyhole size={16} aria-hidden />모집자 연락처 비공개
         </p>
       )}
       {pending ? <>
-        <p>아직 자리는 줄지 않았어요. 총무 화면에서 신청을 확정하세요.</p>
+        <p>아직 자리는 줄지 않았어요. 모집자 화면에서 신청을 확정하세요.</p>
         <Button variant="secondary" className="w-full" onClick={() => run(() => withdrawParticipation(state, request.id).state)}>신청 철회</Button>
       </> : confirmed ? request.cancellation_requested_at
-        ? <p>총무 화면에서 취소를 승인하세요. 승인 전까지 자리는 유지돼요.</p>
+        ? <p>모집자 화면에서 취소를 승인하세요. 승인 전까지 자리는 유지돼요.</p>
         : <Button className="w-full" variant="secondary" onClick={() => run(() => requestCancellation(state, request.id).state)}>참가 취소 요청</Button>
         : game.status === "open" ? <>
-          <p>총무가 확정하면 한 자리가 줄고 가상 연락처가 보여요.</p>
+          <p>모집자가 확정하면 한 자리가 줄고 가상 연락처가 보여요.</p>
           <Button className="w-full" onClick={() => run(() => submitParticipation(state, {
             matchId: game.id, requestedCount: 1, message: "",
           }).state)}>참여 요청 보내기</Button>

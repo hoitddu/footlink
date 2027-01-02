@@ -24,7 +24,7 @@ const reasons: Record<string, string> = {
   BACKUP_REQUIRED: "단계별 초대에는 이메일 인증을 마친 운영자와 대체 담당자가 필요해요.",
   SUPPLY_INCOMPLETE: "모집자와 경기 수가 부족해요. 초대 관리에서 조건을 확인해 주세요.",
   STAGE_INCOMPLETE: "초대 관리에서 현재 참여 한도와 승인 상태를 확인해 주세요.",
-  PILOT_MATCH_REQUIRED: "총무가 등록한 경기 중 대관 확인을 마치고 빈자리가 있는 경기를 선택하세요.",
+  PILOT_MATCH_REQUIRED: "모집자가 등록한 경기 중 대관 확인을 마치고 빈자리가 있는 경기를 선택하세요.",
   RATE_LIMIT_HOUR: "시간당 발급 한도에 도달했어요. 잠시 후 다시 시도해 주세요.",
 };
 

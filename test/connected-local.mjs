@@ -40,6 +40,8 @@ let operator = false;
 let hostSignup = null;
 const pushCalls = [];
 let activeHostLink = false;
+const initialRevision = "00000000-0000-4000-8000-000000000011";
+let hostRevision = initialRevision, hostLimit = 5;
 let shareStats = false;
 const pushPublicKey = "B"+"A".repeat(86);
 let pilot = false;
@@ -128,7 +130,7 @@ const api = createServer((req, res) => {
   if (path === "/auth/v1/user") return reply(200, user);
   if (path === "/rest/v1/profiles") return reply(200, []);
   if (rpc === "beta_status") return reply(200, { operator, suspended, enrolled });
-  if (rpc === "trust_sharing" || rpc === "host_game_link") {
+  if (rpc === "trust_sharing" || rpc === "match_invite_link") {
     let body = "";
     req.on("data", chunk => { body += chunk; });
     req.on("end", () => {
@@ -137,17 +139,25 @@ const api = createServer((req, res) => {
         if (typeof params.p_enabled === "boolean") shareStats = params.p_enabled;
         return reply(200, shareStats);
       }
-      const link = { matchId: fixture.id, joined:0, capacity:4, expiresAt:fixture.start_at };
-      if (params.p_match !== fixture.id) return reply(403, {});
-      if (params.p_action === "create") {
+      assert.equal(params.p_match, fixture.id);
+      assert.equal(params.p_revision, params.p_action === "rotate" ? hostRevision : null);
+      const summary = () => ({matchId: fixture.id, joined:0, capacity:hostLimit, available:12,
+        revision:hostRevision, expiresAt:fixture.start_at});
+      if (params.p_action === "create" || params.p_action === "rotate") {
+        const rotate = params.p_action === "rotate";
+        assert.equal(activeHostLink,rotate);
+        assert.equal(params.p_limit,rotate ? 10 : 5);
+        if (rotate) hostRevision = "00000000-0000-4000-8000-000000000012";
+        hostLimit = params.p_limit;
         activeHostLink = true;
-        return reply(200, { ...link, status:"created", token:"a".repeat(64) });
+        return reply(200, { ...summary(), status:"created", token:(rotate?"b":"a").repeat(64) });
       }
       if (params.p_action === "revoke") {
         activeHostLink = false;
-        return reply(200, { ...link, status:"revoked" });
+        return reply(200, { matchId: fixture.id, status:"revoked" });
       }
-      reply(200, { ...link, status:activeHostLink?"active":"inactive" });
+      assert.equal(params.p_action, "status");
+      reply(200, activeHostLink ? { ...summary(), status:"active" } : { matchId:fixture.id, available:12, status:"inactive" });
     });
     return;
   }
@@ -325,13 +335,13 @@ try {
     await button(preview).click();
     await card.getByText("2자리 남음", { exact:true }).waitFor();
     await choose("선수로 참가 신청하기");
-    await choose("총무로 신청 보기");
+    await choose("모집자로 신청 보기");
     await card.getByText("2자리 남음", { exact:true }).waitFor();
     await choose("참가 확정");
     await choose("선수로 결과 확인");
     await card.getByText("1자리 남음", { exact:true }).waitFor();
     await choose("참가 취소 요청");
-    await choose("총무로 취소 요청 보기");
+    await choose("모집자로 취소 요청 보기");
     await card.getByText("1자리 남음", { exact:true }).waitFor();
     await choose("참가 취소 승인");
     await card.getByText("2자리 남음", { exact:true }).waitFor();
@@ -352,6 +362,8 @@ try {
   assert.equal(recovered.status(), 200);
   assert.equal((await recovered.json()).match, null);
   await button(preview).waitFor();
+  await page.getByText("사람이 부족하면 모집하고, 뛰고 싶으면 신청하세요.", {exact:true}).waitFor();
+  await page.getByText("신청도 모집도 직접 체험해 보세요", {exact:true}).waitFor();
   await page.waitForLoadState("networkidle");
   const baseline = writes.length;
   await button(preview).click();
@@ -420,6 +432,11 @@ try {
     return summary;
   }
   const originalCard = await chatCard(fixture);
+  const inSeoul = options => new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", ...options }).format(Date.parse(fixture.start_at));
+  const date = inSeoul({month:"numeric", day:"numeric", weekday:"short"});
+  const time = inSeoul({hour:"2-digit", minute:"2-digit", hour12:false});
+  assert.ok(originalCard.startsWith(date+" "+time+" · "+fixture.title));
+  assert.ok(!originalCard.includes("#invite="));
   assert.ok(originalCard.includes(fixture.title) && originalCard.includes("10,000원"));
   const daumCard = await chatCard(fixture, "Daum/4.1 (compatible; Daumoa/4.0; +http://tab.search.daum.net/aboutWebSearch.html)");
   assert.equal(daumCard, originalCard, "Daumoa must receive the same public card in the initial head as KakaoTalk");
@@ -570,16 +587,31 @@ try {
   activity = { ...empty, matches: [{ ...fixture, note: "", created_at: new Date().toISOString() }] };
   await button("새로고침").click();
   await page.getByRole("article").filter({ hasText: fixture.title }).waitFor();
-  await button("신규 회원 초대").click();
+  await button("초대 링크 공유").click();
+  const capacity = page.getByRole("combobox", {name:"신규 가입 인원"});
+  assert.equal(await capacity.inputValue(), "5");
   await button("가입 링크 만들기").click();
   const urlField = page.getByLabel("경기 가입 링크", {exact:true});
   await urlField.waitFor();
-  assert.equal(await urlField.inputValue(), appOrigin + "/join#" + "a".repeat(64));
+  assert.equal(await urlField.inputValue(), appOrigin + "/match/"+fixture.id+"#invite=" + "a".repeat(64));
   await button("초대창 닫기").click();
   await urlField.waitFor({state:"detached"});
   assert.ok(!await page.evaluate(() => JSON.stringify([localStorage,sessionStorage]).includes("a".repeat(64))));
-  await button("신규 회원 초대").click();
+  await button("초대 링크 공유").click();
   await button("가입 링크 재발급").waitFor();
+  await capacity.selectOption("10");
+  page.once("dialog", async dialog => {
+    assert.equal(dialog.message(), "이전 링크는 즉시 만료돼요. 남은 가입 예약을 해제하고 새로 10명을 예약할까요?");
+    await dialog.dismiss();
+  });
+  await button("가입 링크 재발급").click();
+  assert.equal(hostRevision, initialRevision);
+  assert.equal(await urlField.count(), 0);
+  page.once("dialog", dialog => dialog.accept());
+  await button("가입 링크 재발급").click();
+  assert.equal(await urlField.inputValue(),appOrigin+"/match/"+fixture.id+"#invite="+"b".repeat(64));
+  assert.notEqual(hostRevision, initialRevision);
+  assert.equal(hostLimit, 10);
   page.once("dialog", dialog => dialog.accept());
   await button("가입 링크 중지").click();
   await page.getByText("이 경기의 가입 링크를 중지했어요.").waitFor();
@@ -612,14 +644,14 @@ try {
   pilot = true;
   await link("운영자 도구 열기").click();
   await page.getByText("초대 관리", { exact: true }).filter({visible:true}).click();
-  await page.getByText(/첫 코드는 운영을 맡지 않은 총무 한 명에게 보내세요/).waitFor();
+  await page.getByText(/첫 코드는 운영을 맡지 않은 모집자 한 명에게 보내세요/).waitFor();
   console.log("PASS operator invitation guard, dedicated first host, existing membership and operator access");
   pilot = false;
   {
     const before = { invitesOpen, enrolled, operator, suspended };
     invitesOpen = false;
     hostSignup = { owner:id, profile:null, calls:[], status:"capacity" };
-    const submit = button("총무 등록하고 경기 만들기");
+    const submit = button("모집자 프로필 등록하고 경기 만들기");
     for (const denied of ["participant","suspended"]) {
       operator = denied === "suspended";
       suspended = denied === "suspended";
@@ -633,7 +665,7 @@ try {
     operator = true;
     suspended = false;
     await page.goto(appOrigin+"/ops");
-    await destination("총무 프로필 등록","/ops/host");
+    await destination("모집자 프로필 등록","/ops/host");
     await (await destination("가상 경기 연습하기","/ops/practice")).click();
     await button("가상 경기 등록").waitFor();
     const prior = writes.length;
@@ -642,16 +674,16 @@ try {
       .getByRole("button",{name:new RegExp("^"+name)});
     await role("초록별").click();
     await button("참여 요청 보내기").click();
-    await page.getByText("총무 연락처 비공개",{exact:true}).filter({visible:true}).waitFor();
-    await role("총무").click();
+    await page.getByText("모집자 연락처 비공개",{exact:true}).filter({visible:true}).waitFor();
+    await role("모집자").click();
     await button("참가 확정").click();
     await role("초록별").click();
-    await page.getByText("총무 연락처 공개",{exact:true}).filter({visible:true}).waitFor();
+    await page.getByText("모집자 연락처 공개",{exact:true}).filter({visible:true}).waitFor();
     await button("참가 취소 요청").click();
-    await role("총무").click();
+    await role("모집자").click();
     await button("참가 취소 승인").click();
     await role("초록별").click();
-    await page.getByText("총무 연락처 비공개",{exact:true}).filter({visible:true}).waitFor();
+    await page.getByText("모집자 연락처 비공개",{exact:true}).filter({visible:true}).waitFor();
     await page.reload();
     await button("가상 경기 등록").waitFor();
     assert.deepEqual(writes.slice(prior).filter(write =>
@@ -661,8 +693,8 @@ try {
     console.log("PASS operator-only practice, isolated application, confirmation, contact visibility and cancellation");
 
     await page.goto(appOrigin+"/create");
-    await (await destination("총무 프로필 등록","/ops/host")).click();
-    await page.getByRole("heading",{name:"총무 프로필 등록"}).waitFor();
+    await (await destination("모집자 프로필 등록","/ops/host")).click();
+    await page.getByRole("heading",{name:"모집자 프로필 등록"}).waitFor();
     await page.getByText(/정원 100명 중 한 자리/).filter({visible:true}).waitFor();
     assert.equal(await page.locator("[name=invite]").count(),0);
     assert.equal(await page.locator("input:checked").count(),0);
@@ -676,7 +708,7 @@ try {
     // behalf of its original owner. The action must reject before any RPC.
     hostSignup.owner = fixture.creator_profile_id;
     await submit.click();
-    await page.getByText(/현재 계정은 총무로 등록할 수 없어요/).filter({visible:true}).waitFor();
+    await page.getByText(/현재 계정은 모집자로 등록할 수 없어요/).filter({visible:true}).waitFor();
     assert.deepEqual(hostSignup.calls,[]);
     hostSignup.owner = id;
     await submit.click();
@@ -695,7 +727,7 @@ try {
     await page.waitForURL(appOrigin+"/create");
     await page.goto(appOrigin+"/ops");
     await destination("실제 경기 등록하기","/create");
-    assert.equal(await link("총무 프로필 등록").count(),0);
+    assert.equal(await link("모집자 프로필 등록").count(),0);
     assert.equal(inviteChecks,checksBeforeOperator);
     assert.equal(signups,1);
     assert.equal(enrollments,1);

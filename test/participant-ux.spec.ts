@@ -99,7 +99,7 @@ test("review returns keyboard focus and keeps actions below the disclosure at 20
     await page.setViewportSize({ width, height });
     await expect(review).toBeVisible();
     await review.evaluate(el => { el.scrollTop = 0; });
-    const notice = await review.getByText(/총무가 수락하면 참석이 확정됩니다/).boundingBox();
+    const notice = await review.getByText(/모집자가 수락하면 참석이 확정됩니다/).boundingBox();
     expect((await submit.boundingBox())!.y).toBeGreaterThanOrEqual(notice!.y + notice!.height);
     expect(await review.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   }
