@@ -81,9 +81,29 @@ try {
   assert.deepEqual(before.visible, { [before.id]: true });
   await db.query("savepoint current_release");
   const upgrades = files.filter(f => f >= "20270102");
+  const releaseState = async () => (await db.query(`
+    select to_jsonb(c) as control,
+      (select jsonb_agg(t order by t.code) from footlink_private.checklist t) as checks,
+      (select jsonb_agg(h order by h.id) from footlink_private.stage_history h) as history
+    from footlink_private.control c
+  `)).rows;
+  let staged;
   for (const file of upgrades) {
     await db.query(read(file).replace(/^begin;\s*$/mi, "").replace(/commit;\s*$/i, ""));
+    if (file.endsWith("_personal_direct_launch.sql")) {
+      // Previous operators' attestations must survive but never prefill the four new answers.
+      await db.query(`
+        insert into footlink_private.checklist(code,checked_by,evidence)
+          select 'P'||lpad(i::text,2,'0'),auth.uid(),'격리 검증 기록' from generate_series(1,15) i
+          union all select code,auth.uid(),'격리 검증 기록' from unnest(array['M01','S01','S02']) code;
+        insert into footlink_private.stage_history(actor,decision,seats,pilot,evidence)
+          values(auth.uid(),'pause',5,false,'이전 기록');
+      `);
+      staged = await releaseState();
+    }
   }
+  assert.deepEqual(await releaseState(),staged);
+  assert.equal((await db.query("select count(*)::int as n from footlink_private.launch_checks")).rows[0].n,0);
   assert.deepEqual(await legacy(), [{ ...before, visible: {} }]);
   assert.equal((await db.query("select single_step from public.match_requests where id=$1", [before.id])).rows[0].single_step, false);
   assert.equal((await db.query("select count(*)::int as n from footlink_private.settlement_rows where refund_status='unknown'")).rows[0].n, 1);
@@ -95,6 +115,7 @@ try {
   await db.query("rollback to savepoint current_release");
   assert.deepEqual(await legacy(), [before]);
   assert.equal((await db.query("select to_regprocedure('public.apply_to_match(uuid,integer,integer,text)') as rpc")).rows[0].rpc, null);
+  assert.equal((await db.query("select to_regprocedure('public.launch_readiness()') as rpc")).rows[0].rpc,null);
   console.log("PASS legacy deadline preserved, unconfirmed contact removed, old confirmation supported, rollback to populated release", upgrades.length);
   const hasSchema = async () => (await db.query("select to_regnamespace('footlink_private') is not null as present")).rows[0].present;
   assert.equal(await hasSchema(), true);

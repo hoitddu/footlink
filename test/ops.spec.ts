@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { canOpen, gates, validEvidence, requiredChecks, staffingReady, validGroupCapacity } from "../src/lib/beta-safety";
+import { parseReadiness, isLaunchReady, readDecisions, freeLimitsOk } from "../src/lib/launch-checks";
 import { safeAction, unwrapAction } from "../src/lib/errors";
 
 const origin = "http://127.0.0.1:3100";
@@ -31,21 +32,59 @@ test("per-stage checks and current staffing are independent of operator evidence
   expect(staffingReady({verified_operators:2,open_critical:0})).toBe(true);
 });
 
-test("direct launch admits a solo operator only with all 18 checks and no urgent case", () => {
-  const required = requiredChecks(100, true);
-  expect(required).toHaveLength(18);
-  const checks = Object.fromEntries(required.map(code => [code, "확인"]));
-  expect(canOpen(checks, 100, true)).toBe(true);
-  for (const key of required) expect(canOpen({ ...checks, [key]: " " }, 100, true)).toBe(false);
-  expect(canOpen(checks, 30, true)).toBe(false);
-  expect(canOpen(checks, 101, true)).toBe(false);
-  expect(canOpen({ ...checks, G01: "확인", G02: "확인" }, 100)).toBe(false);
+test("direct launch requires four explicit decisions and all eight automatic checks", () => {
+  const manual = { account: true, game: true, contact: true, safety: true };
+  const automatic = { permissions: true, capacity: true, metrics: true, staff: true, incidents: true };
+  const web = { policy: true, budget: true, kakao: true };
+  const raw = { manual, automatic, checked_at: new Date().toISOString() };
+  expect(isLaunchReady(parseReadiness(raw, web))).toBe(true);
+  for (const key of Object.keys(manual)) {
+    expect(isLaunchReady(parseReadiness({ ...raw, manual: { ...manual, [key]: false } }, web))).toBe(false);
+  }
+  for (const key of Object.keys(automatic)) {
+    expect(isLaunchReady(parseReadiness({ ...raw, automatic: { ...automatic, [key]: false } }, web))).toBe(false);
+  }
+  for (const key of Object.keys(web)) {
+    expect(isLaunchReady(parseReadiness(raw, { ...web, [key]: false }))).toBe(false);
+  }
+  for (const value of [null, {}, { ...raw, automatic: {} }, { ...raw, checked_at: null },
+    { ...raw, checked_at: "yesterday" }, { ...raw, manual: { ...manual, game: "true" } }]) {
+    expect(parseReadiness(value, web)).toBeNull();
+  }
+  const legacy = Object.fromEntries(Object.keys(gates).map(code => [code, "이전 근거"]));
+  expect(canOpen(legacy, 100)).toBe(false);
   const solo = { verified_operators: 1, open_critical: 0 };
   expect(staffingReady(solo, true)).toBe(true);
   expect(staffingReady(solo, false)).toBe(false);
   expect(staffingReady({ ...solo, verified_operators: 0 }, true)).toBe(false);
   expect(staffingReady({ ...solo, open_critical: 1 }, true)).toBe(false);
   expect(staffingReady({ verified_operators: 1 }, true)).toBe(false);
+});
+
+test("unchecked decisions clear only on an explicit form and never accept duplicate values", () => {
+  const form = new FormData();
+  expect(readDecisions(form)).toBeNull();
+  form.set("checkForm", "v1");
+  form.set("automatic", "true");
+  expect(readDecisions(form)).toEqual({ p_account: false, p_game: false, p_contact: false, p_safety: false });
+  form.set("game", "false");
+  expect(readDecisions(form)).toBeNull();
+  form.set("game", "on");
+  form.append("game", "on");
+  expect(readDecisions(form)).toBeNull();
+});
+
+test("lookup limits allow stopped providers, reject unknown counts and sender credentials", () => {
+  const address = { ready: false, day: 0, month: 0 };
+  const search = { ready: true, day: 100, month: 1000 };
+  expect(freeLimitsOk({ address, search }, {})).toBe(true);
+  for (const invalid of [null, {}, { ...search, day: 101 }, { ...search, month: 1001 },
+    { ...search, day: -1 }, { ...search, day: "1" }, { ...search, month: 50 }]) {
+    expect(freeLimitsOk({ address, search: invalid }, {})).toBe(false);
+  }
+  for (const key of ["FOOTLINK_EMAIL_OPT_IN", "RESEND_API_KEY", "FOOTLINK_MAIL_MODE", "SUPABASE_SERVICE_ROLE_KEY"]) {
+    expect(freeLimitsOk({ address, search }, { [key]: "ready" })).toBe(false);
+  }
 });
 
 test("group links admit integer capacities up to 100", () => {
@@ -74,15 +113,14 @@ test("report blocks contact text and block requires explicit confirmation", asyn
   await expect(page.getByRole("status").filter({ hasText: "연습이 끝났어요" })).toBeVisible();
 });
 
-test("operator demo is read-only and exposes all launch checks by keyboard", async ({ page }) => {
+test("operator demo shows only the four read-only decisions", async ({ page }) => {
   await page.goto(origin + "/ops");
   await expect(page.getByText("미리보기 · 변경 불가").filter({ visible: true })).toBeVisible();
-  await page.getByText("출시 확인표 · 0 / 22").filter({ visible: true }).press("Enter");
-  await expect(page.locator("summary").filter({ hasText: "대기 ·", visible: true })).toHaveCount(22);
-  await page.getByText(/대기 · P01/).filter({ visible: true }).press("Enter");
-  await expect(page.getByRole("button", { name: "확인표 저장" })).toBeDisabled();
-  await page.getByText("초대 관리", { exact: true }).filter({ visible: true }).press("Enter");
-  await expect(page.getByRole("button", { name: "초대 열기" })).toBeDisabled();
+  const card = page.getByRole("region", { name: "출시 전 확인" });
+  await expect(card.getByRole("checkbox")).toHaveCount(4);
+  for (const item of await card.getByRole("checkbox").all()) await expect(item).toBeDisabled();
+  await expect(page.getByText(/필수 증빙|단계별 초대 기록/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "100명 초대 열기" })).toHaveCount(0);
   await expect(page.getByText("· 표본 부족").filter({ visible: true })).toBeVisible();
 });
 

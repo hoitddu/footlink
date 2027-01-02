@@ -114,7 +114,7 @@ const api = createServer((req, res) => {
     return reply(200, { minimum_days:90, past_matches:12, past_copies:7, excluded_matches:10, eligible_matches:2, eligible_copies:1 });
   }
   if (rpc === "group_invite_control" && operator) return groupOps.handle(req,reply);
-  if (operator && invitations === "direct" && ["beta_dashboard","direct_open","beta_control"].includes(rpc)) {
+  if (operator && invitations === "direct" && ["beta_dashboard","direct_open","beta_control","launch_readiness","save_launch_checks"].includes(rpc)) {
     return groupOps.direct(rpc,req,reply);
   }
   if (rpc === "beta_control" && operator && invitations) {
