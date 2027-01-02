@@ -133,7 +133,7 @@ export function AccountPanel({ owner, email, returnTo, providers, kakaoOnly }: {
     return (
       <section className="surface-card min-w-0 space-y-4 p-4 sm:p-6">
         <h2 className="text-xl font-extrabold">카카오로 로그인</h2>
-        <p className="text-sm leading-6 text-[#475569]">다른 기기에서도 같은 카카오계정으로 로그인하세요. 가입이 열려 있으면 초대 코드 없이 시작할 수 있어요.</p>
+        <p className="text-sm leading-6 text-[#475569]">기존 회원은 처음 이용한 카카오계정으로 로그인하면 내 경기를 다시 볼 수 있어요.</p>
         <SocialLogin providers={providers} returnTo={returnTo} />
       </section>
     );

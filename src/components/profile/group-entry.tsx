@@ -14,7 +14,7 @@ import { signalLaunch } from "@/lib/launch-events";
 import type { SocialProvider } from "@/lib/social-config";
 import type { SkillLevel } from "@/lib/types";
 
-import { type Invitation, finishGroupInvite, forgetInvite as forget, recoverGroupInvite } from "@/lib/invite-session";
+import { type Invitation, browseGroupInvite, finishGroupInvite, forgetInvite as forget, recoverGroupInvite } from "@/lib/invite-session";
 
 export function GroupEntry({providers}: {providers: SocialProvider[]}) {
   const [info, setInfo] = useState<InvitePreview | null>(null);
@@ -40,8 +40,14 @@ export function GroupEntry({providers}: {providers: SocialProvider[]}) {
       timeout = window.setTimeout(() => {
         active = false; current.current = null; forget(); setCopyUrl(""); setInfo({state:"error",reason:"invalid"});
       }, invite.until - Date.now());
-      const result = await checkGroupInvite(invite.token, invite.matchId).catch((): InviteCheck => ({state:"error",reason:"unavailable"}));
+      const result = await checkGroupInvite(invite.token, invite.matchId, invite.action).catch((): InviteCheck => ({state:"error",reason:"unavailable"}));
       if (!active) return;
+      if (result.state === "browse") {
+        try {
+          if (!browseGroupInvite(invite, result.href)) setInfo({state:"error",reason:"invalid"});
+        } catch { forget(); setInfo({state:"error",reason:"storage"}); }
+        return;
+      }
       if (result.state === "member") { finishGroupInvite(invite, result.href); return; }
       if (result.state === "existing") {
         clearTimeout(timeout);
@@ -125,7 +131,7 @@ export function GroupEntry({providers}: {providers: SocialProvider[]}) {
   if (info.state === "login") return <>
     <div>
       <p className="text-lg font-extrabold">초대가 확인됐어요</p>
-      <p className="mt-1 text-[#495871]">만 19세 이상이라면 별도 코드 없이 로그인하고 선수 정보를 등록하세요.</p>
+      <p className="mt-1 text-[#495871]">만 19세 이상이면 로그인 후 신청이나 모집을 이어갈 수 있어요.</p>
     </div>
     <div onSubmitCapture={() => signalLaunch("login")}>
       <SocialLogin providers={providers} returnTo="/join" fallbackUrl={copyUrl} />
@@ -134,12 +140,12 @@ export function GroupEntry({providers}: {providers: SocialProvider[]}) {
   if (info.state !== "signup") return null;
   return <form onSubmit={submit} className="space-y-5" onChange={() => setError("")}>
     <div>
-      <h2 className="text-xl font-extrabold">어떤 선수인가요?</h2>
-      <p className="mt-1 text-[#495871]">신청할 때 모집자가 볼 정보예요. 가입만으로 경기 참가가 확정되진 않아요.</p>
+      <h2 className="text-xl font-extrabold">처음 한 번만 알려주세요</h2>
+      <p className="mt-1 text-[#495871]">계속하면 풋링크에 가입돼요. {info.game ? "다음 화면에서 직접 참가를 신청해 주세요." : "다음 화면에서 모집할 경기를 작성해 주세요."}</p>
     </div>
     <PlayerFields nickname={nickname} setNickname={setNickname} ageBand={age} setAgeBand={setAge} skillLevel={skill} setSkillLevel={setSkill} />
     <MemberConsent />
     {error && <p role="alert" className="rounded-xl bg-[#fff0e9] p-3 text-[#923415]">{error}</p>}
-    <Button className="w-full" size="lg" disabled={busy}>{busy ? "가입 확인 중…" : info.game ? "가입하고 초대 경기 보기" : "가입하고 경기 찾기"}</Button>
+    <Button className="w-full" size="lg" disabled={busy}>{busy ? "확인 중…" : info.game ? "참여 내용 확인" : "모집 작성하기"}</Button>
   </form>;
 }

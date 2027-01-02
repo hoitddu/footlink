@@ -12,9 +12,7 @@ import { CalendarDays, Check, Map as MapIcon, MapPin, MessageCircleMore, Phone, 
 
 import { captureMatchInvite, clearPendingInvite, startMatchInvite, takeReviewIntent } from "@/lib/invite-session";
 import { inviteFailures } from "@/lib/group-entry";
-import { getSignupWindowAction } from "@/app/actions/open-signup";
-import { signupPath } from "@/lib/open-signup";
-import { getEnrollmentAction } from "@/app/actions/account";
+import { getActionAccess, type ActionAccess } from "@/app/actions/open-signup";
 import { EnrollmentGate } from "@/components/profile/enrollment-gate";
 import { feedQuery } from "@/components/feed/feed-query";
 import { FavoriteVenue } from "@/components/maps/favorite-venue";
@@ -160,7 +158,7 @@ function MatchDetailBody({
     useState(!hydratePersonalState);
   const [profileSheetOpen, setProfileSheetOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
-  const [inviteOpen, setInviteOpen] = useState(false);
+  const [entryAccess, setEntryAccess] = useState<ActionAccess | null>(null);
   const [checking, setChecking] = useState(false);
   const invitation = useRef<ReturnType<typeof captureMatchInvite>>(null);
   const hasProfile = !!initialState.currentProfileId;
@@ -194,7 +192,8 @@ function MatchDetailBody({
     if (checking) return;
     setChecking(true);
     try {
-      const status = await getEnrollmentAction();
+      const access = await getActionAccess("/match/" + matchId);
+      const { status } = access;
       // Membership is checked before the bearer. Existing players never
       // consume an invitation, even when the link is full or has expired.
       if (status.enrolled && !status.suspended) {
@@ -212,13 +211,8 @@ function MatchDetailBody({
         }
         return;
       }
-      if (!status.suspended && !status.operator && !status.recovery && !status.renew &&
-          await getSignupWindowAction() === "open") {
-        window.location.assign(signupPath("/match/" + matchId));
-        return;
-      }
-      countDiscovery("blocked");
-      setInviteOpen(true);
+      if (access.signup !== "open") countDiscovery("blocked");
+      setEntryAccess(access);
     } catch {
       setError("회원 상태를 확인하지 못했어요. 다시 시도해 주세요.");
     } finally {
@@ -233,7 +227,7 @@ function MatchDetailBody({
   const [joinSubmitPending, setJoinSubmitPending] = useState(false);
   const [error, setError] = useState("");
   const actionsRef = useRef<HTMLDivElement>(null);
-  const dialogOpen = inviteOpen || profileSheetOpen || reviewOpen || successSheetOpen;
+  const dialogOpen = !!entryAccess || profileSheetOpen || reviewOpen || successSheetOpen;
   const wasDialogOpen = useRef(false);
   useEffect(() => {
     // Enrollment, profile, review and confirmation can replace one another.
@@ -587,13 +581,13 @@ function MatchDetailBody({
         </aside>
       </div>
 
-      {inviteOpen && (
-        <Sheet open onOpenChange={setInviteOpen}>
+      {entryAccess && (
+        <Sheet open onOpenChange={open => { if (!open) setEntryAccess(null); }}>
           <SheetContent>
-            <SheetTitle className="text-lg font-bold">참여 자격 확인</SheetTitle>
-            <SheetDescription className="my-3 text-sm">만 19세 이상 회원은 로그인 후 신청할 수 있어요.</SheetDescription>
-            <EnrollmentGate>
-              <Button className="w-full" onClick={() => { setInviteOpen(false); void trackBeta("detail_open", matchId); reviewJoin(); }}>참여 정보 확인하기</Button>
+            <SheetTitle className="text-lg font-bold">경기 신청</SheetTitle>
+            <SheetDescription className="mt-1 mb-3 break-keep text-sm text-[#556277]">{match.title}</SheetDescription>
+            <EnrollmentGate initialAccess={entryAccess}>
+              <Button className="w-full" onClick={() => { setEntryAccess(null); void trackBeta("detail_open", matchId); reviewJoin(); }}>참여 정보 확인하기</Button>
             </EnrollmentGate>
           </SheetContent>
         </Sheet>

@@ -9,11 +9,11 @@ import { publicMailbox } from "@/lib/support-email";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "수원에서 같이 뛰어요 | 풋링크",
-  description: "단톡방에서 받은 링크로 로그인하고 수원 축구·풋살 경기를 만나보세요.",
+  description: "수원 축구·풋살 경기를 둘러보고 함께 뛰어 보세요.",
   referrer: "same-origin", robots: { index: false, follow: false },
   openGraph: {
     title: "풋링크에서 같이 뛰어요 ⚽",
-    description: "수원 축구·풋살 경기 초대장 · 간편 로그인으로 시작하세요.",
+    description: "수원 축구·풋살 경기 초대장 · 경기를 먼저 둘러보세요.",
     images: ["/og-share-v4.jpg"],
   },
 };
@@ -34,7 +34,7 @@ export default function Join() {
         </header>
         <section className="space-y-4 break-keep px-5 py-6 text-sm leading-6 sm:px-7">
           <Suspense fallback={<p role="status">초대를 확인하고 있어요.</p>}>
-            <GroupEntry providers={socialProviders()} />
+            <GroupEntry providers={socialProviders().filter(provider => provider === "kakao")} />
           </Suspense>
         </section>
       </article>

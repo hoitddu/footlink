@@ -57,4 +57,5 @@ run_suite backup-drill.mjs
 if [[ "${FOOTLINK_DB_UI:-0}" == 1 ]]; then
   FOOTLINK_PLAIN_SIGNUP=0 run_suite ui-participation.mjs
   FOOTLINK_PLAIN_SIGNUP=1 run_suite ui-participation.mjs
+  FOOTLINK_PLAIN_SIGNUP=create run_suite ui-participation.mjs
 fi

@@ -17,7 +17,7 @@
   padding: max(16px, env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right))
     env(safe-area-inset-bottom) max(var(--gutter), env(safe-area-inset-left));
 }
-.head, .head a, .location, .ticketHead, .ticketHead div, .aux, .aux > *, .entry footer a, .action {
+.head, .head a, .location, .ticketHead, .ticketHead div, .aux, .aux > *, .entry footer :is(a,button), .action {
   display: flex;
   align-items: center;
 }
@@ -155,7 +155,7 @@
   background: #60708a;
 }
 .entry footer { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 16px }
-.entry footer a { width: fit-content; color: #bdcbdf; font-size: .77rem; font-weight: 530; gap: 2px }
+.entry footer :is(a,button) { width: fit-content; color: #bdcbdf; font-size: .77rem; font-weight: 530; gap: 2px }
 .entry :is(.head, .aux, footer) :is(a,button):hover { color: var(--volt) }
 @media (prefers-reduced-motion: no-preference) {
   .action svg { transition: transform .2s ease }
@@ -210,7 +210,7 @@
   .entry .action { font-size: 1.02rem; padding-inline: 12px }
   .aux { justify-content: flex-start; margin-top: 12px; font-size: 1rem }
   .entry footer { grid-column: 2; grid-row: 4; align-self: end; max-width: 27vw }
-  .entry footer a { color: #ecf2fc; text-shadow: 0 1px 4px var(--night); font-size: .85rem }
+  .entry footer :is(a,button) { color: #ecf2fc; text-shadow: 0 1px 4px var(--night); font-size: .85rem }
 }
 @media (min-aspect-ratio: 11/10) and (max-aspect-ratio: 17/10) and (min-width: 580px) {
   .photograph::after {
@@ -237,5 +237,5 @@
   .ticketMain p { font-size: .78rem }
   .entry .action, .placeholder { min-height: 46px; padding: 8px 10px; font-size: .92rem }
   .aux { margin-top: 0 }
-  .entry footer a { font-size: .75rem }
+  .entry footer :is(a,button) { font-size: .75rem }
 }

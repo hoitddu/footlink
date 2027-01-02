@@ -31,6 +31,8 @@ const sessions = new Map();
 const failures = [];
 let visitor;
 const plain = process.env.FOOTLINK_PLAIN_SIGNUP === "1";
+const createOnly = process.env.FOOTLINK_PLAIN_SIGNUP === "create";
+const createReturn = "/signup?returnTo=%2Fcreate";
 const signupCalls = { group_signup: 0, open_signup: 0 };
 const read = async (db, sql, args=[]) => (await db.query(sql,args)).rows;
 const scalar = async (db,sql,args=[]) => Object.values((await read(db,sql,args))[0])[0];
@@ -157,13 +159,90 @@ async function pageFor(actor, bearer) {
 }
 
 const button = (page,name)=>page.getByRole("button",{name,exact:true});
+async function browse(page) {
+  await page.locator('main [aria-busy="false"]').first().waitFor();
+  await page.getByRole("link",{name:"로그인",exact:true}).waitFor();
+  assert.equal(await page.locator('a[href^="/signup"],form[action="/auth/start"]').count(),0);
+  assert.equal(await page.getByText("회원가입",{exact:true}).count(),0);
+  await page.locator('a[href="/home"]').first().waitFor();
+}
+async function loginForm(page,returnTo) {
+  const login=button(page,"카카오로 계속하기");
+  await login.waitFor();
+  const form=page.locator('form[action="/auth/start"]').filter({has:login});
+  assert.equal(await form.getAttribute("method"),"post");
+  assert.equal(await form.locator('input[name="provider"]').inputValue(),"kakao");
+  assert.equal(await form.locator('input[name="returnTo"]').inputValue(),returnTo);
+  assert.equal(await page.locator('input[name="invite"]:visible').count(),0);
+  assert.equal(await page.getByPlaceholder("앱에서 보일 이름").count(),0);
+  return login;
+}
+async function firstVisit(page,path) {
+  await page.getByRole("heading",{name:"처음 한 번만 알려주세요",exact:true}).waitFor();
+  const url=new URL(page.url());
+  assert.equal(url.origin,appOrigin);
+  assert.equal(url.pathname+url.search,path);
+  assert.equal(url.hash,"");
+}
+async function completeDetails(page,submit) {
+  assert.equal(await page.locator("input:checked").count(),0);
+  await page.getByPlaceholder("앱에서 보일 이름").fill("선수0");
+  await button(page,"30대").click();
+  await button(page,"초급").click();
+  const checks=await page.getByRole("checkbox").all();
+  assert.equal(checks.length,3);
+  for (const checkbox of checks) await checkbox.check();
+  await button(page,submit).click();
+}
+async function firstHost(root,uid) {
+  const page=await pageFor(null);
+  const starts=[];
+  page.on("request",request=>{
+    if (request.url()===appOrigin+"/auth/start") starts.push(request.method());
+  });
+  async function writes(n) {
+    assert.deepEqual(signupCalls,{group_signup:0,open_signup:n});
+    assert.deepEqual(await scalar(root,`select jsonb_build_array(
+      (select count(*) from footlink_private.members where user_id=$1),
+      (select count(*) from footlink_private.consent_receipts where user_id=$1 and adult and collection and sharing),
+      (select count(*) from public.profiles where auth_user_id=$1 and nickname='선수0'),
+      (select count(*) from public.matches),(select count(*) from public.match_requests),
+      footlink_private.reserved_invites())`,[uid]),[n,n,n,0,0,0]);
+  }
+  await page.goto(appOrigin+"/");
+  await browse(page);
+  await page.getByRole("link",{name:"용병 모집하기",exact:true}).click();
+  await page.waitForURL(appOrigin+"/create");
+  const login=await loginForm(page,createReturn);
+  assert.equal(page.url(),appOrigin+"/create");
+  assert.deepEqual(starts,[]);
+  await writes(0);
+  await login.click();
+  await firstVisit(page,createReturn);
+  assert.deepEqual(starts,["POST"]);
+  await writes(0);
+  await completeDetails(page,"모집 작성하기");
+  await page.waitForURL(appOrigin+"/create");
+  for (const reload of [false,true]) {
+    if (reload) await page.reload();
+    await page.getByLabel("경기 시작 시간 선택").waitFor();
+    await page.getByText("지난 모집 글 복사",{exact:true}).waitFor();
+    assert.equal(await button(page,"카카오로 계속하기").count(),0);
+    assert.equal(await page.getByPlaceholder("앱에서 보일 이름").count(),0);
+    assert.deepEqual(starts,["POST"]);
+    await writes(1);
+  }
+  await page.context().close();
+  assert.deepEqual(failures,[]);
+  console.log("PASS empty home to first recruitment, one simulated Kakao login, one consent and profile, no auto-publish or repeat on reload");
+}
 async function liveSession(root,{db,uid}) {
   const sid=randomUUID();
   await root.query("insert into auth.sessions values($1,$2,null)",[sid,uid]);
   await root.query("insert into auth.identities values($1,'kakao')",[uid]);
   await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({session_id:sid})]);
 }
-try {
+async function run() {
   const root = await fixture.open();
   visitor = await fixture.open();
   await visitor.query("set role anon");
@@ -179,7 +258,7 @@ try {
   for (const account of [host,op,newcomer]) await liveSession(root,account);
   sessions.set("Bearer "+socialAccess,{user:socialUser,db:newcomer.db});
   const players = [newcomer,...await Promise.all(Array.from({length:7},(_,i)=>fixture.member(root,"선수"+(i+1))))];
-  const game = await scalar(host.db,"select public.beta_publish($1)",[{ ...fixture.listing,
+  const game = createOnly ? null : await scalar(host.db,"select public.beta_publish($1)",[{ ...fixture.listing,
     total_slots:1,start_at:new Date(Date.now()+45*60000).toISOString() }]);
   await scalar(op.db,"select public.save_launch_checks(true,true,true,true)");
   await scalar(op.db,"select public.direct_open('격리 브라우저 검증')");
@@ -193,6 +272,7 @@ try {
   for(let i=0;i<100 && !ready && app.exitCode===null;i++) await wait(100);
   assert.ok(ready);
   browser=await chromium.launch({executablePath:process.env.LOCAL_CHROMIUM || undefined});
+  if (createOnly) return withSocialFixture(()=>firstHost(root,newcomer.uid));
   const matchUrl=appOrigin+"/match/"+game;
   // Use the actual button (including an operator's own match), then pass
   // the URL the organizer received to a separate signed-out browser.
@@ -240,24 +320,36 @@ try {
     [used,5-used,used,n,n,n,0,1]);
   }
   await withSocialFixture(async()=>{
+    const starts=[];
+    player.on("request",request=>{
+      if (request.url()===appOrigin+"/auth/start") starts.push(request.method());
+    });
     if (plain) {
       await player.goto(appOrigin+"/");
-      await player.getByRole("link",{name:"회원가입",exact:true}).click();
-      await player.waitForURL(appOrigin+"/signup");
-      await button(player,"카카오로 계속하기").waitFor();
+      await browse(player);
+      for (const path of ["/signup","/signup?returnTo=%2Fprofile"]) {
+        await player.goto(appOrigin+path);
+        await player.waitForURL(appOrigin+"/home");
+        assert.equal(await player.locator('form[action="/auth/start"]').count(),0);
+      }
+      for (const path of ["/profile","/account"]) {
+        await player.goto(appOrigin+path);
+        if (path==="/account") await loginForm(player,"/account");
+        else {
+          await player.getByText("경기를 신청하거나 모집할 때 프로필을 설정할 수 있어요.",{exact:true}).waitFor();
+          assert.equal(await button(player,"카카오로 계속하기").count(),0);
+        }
+        assert.equal(await player.locator('a[href^="/signup"], input[name="consent"]:visible').count(),0);
+        assert.equal(await player.getByPlaceholder("앱에서 보일 이름").count(),0);
+      }
       await player.goto(appOrigin+"/create");
-      const register=player.getByRole("link",{name:"초대 코드 없이 회원가입",exact:true});
-      await register.waitFor();
-      assert.equal(await register.getAttribute("href"),"/signup?returnTo=%2Fcreate");
+      await loginForm(player,createReturn);
+      assert.equal(player.url(),appOrigin+"/create");
       const code=player.locator('input[name="invite"]');
       assert.equal(await code.count(),1);
       assert.equal(await code.isVisible(),false);
-      await register.click();
-      await player.waitForURL(appOrigin+"/signup?returnTo=%2Fcreate");
-      await button(player,"카카오로 계속하기").waitFor();
-      assert.equal(await player.locator('input[name="invite"]').count(),0);
       await assertEnrollment(0);
-      console.log("PASS home and create offer signup without requiring an invitation code");
+      console.log("PASS public browsing without signup, old signup bookmark returns to listings, recruitment offers Kakao in place");
     }
     await player.goto(href);
     await player.waitForURL(matchUrl);
@@ -265,19 +357,22 @@ try {
     await player.reload();
     assert.equal(player.url(),matchUrl);
     await assertEnrollment(0);
+    await button(player,"참여 요청").waitFor();
+    assert.equal(await button(player,"카카오로 계속하기").count(),0);
+    assert.deepEqual(starts,[]);
     await button(player,"참여 요청").click();
-    await player.waitForURL(plain ? appOrigin+"/signup?returnTo="+encodeURIComponent("/match/"+game) : appOrigin+"/join");
-    await button(player,"카카오로 계속하기").click();
-    await player.getByRole("heading",{name:"어떤 선수인가요?"}).waitFor();
+    const next=plain ? "/signup?returnTo="+encodeURIComponent("/match/"+game) : "/join";
+    if (plain) await button(player.getByRole("dialog"),"카카오로 계속하기").waitFor();
+    else await player.waitForURL(appOrigin+next);
+    const login=await loginForm(player,next);
+    assert.equal(player.url(),plain ? matchUrl : appOrigin+"/join");
+    assert.deepEqual(starts,[]);
+    await login.click();
+    await firstVisit(player,next);
+    assert.equal(await player.locator('input[name="invite"]').count(),0);
+    assert.deepEqual(starts,["POST"]);
     await assertEnrollment(0);
-    assert.equal(await player.locator("input:checked").count(),0);
-    await player.getByPlaceholder("앱에서 보일 이름").fill("선수0");
-    await button(player,"30대").click();
-    await button(player,"초급").click();
-    const checks=await player.getByRole("checkbox").all();
-    assert.equal(checks.length,3);
-    for (const checkbox of checks) await checkbox.check();
-    await button(player,plain ? "가입하고 참여 내용 확인" : "가입하고 초대 경기 보기").click();
+    await completeDetails(player,"참여 내용 확인");
     await player.waitForURL(matchUrl);
     await review(player);
     await assertEnrollment(1);
@@ -293,7 +388,7 @@ try {
   await assertEnrollment(1);
   await returning.close();
   console.log(plain
-    ? "PASS signup from home and ordinary match URL, simulated Kakao PKCE, consent, same-game review, all five reservations preserved"
+    ? "PASS in-place Kakao from ordinary match, simulated PKCE, consent, same-game review, all five reservations preserved"
     : "PASS guest match link, simulated Kakao PKCE, one consent and membership, automatic same-game review, returning member with no extra seat");
   await button(player,"참여 요청 보내기").click();
   await player.getByText("참여 요청을 전송했어요").filter({visible:true}).first().waitFor();
@@ -389,7 +484,7 @@ try {
   assert.equal(await scalar(visitor,"select public.beta_invites_open()"),false);
   const signupPage = plain ? await pageFor(null) : null;
   if (signupPage) {
-    await signupPage.goto(appOrigin+"/signup");
+    await signupPage.goto(appOrigin+createReturn);
     await signupPage.getByText("지금은 신규 가입을 받지 않아요. 기존 회원은 계속 이용할 수 있어요.",{exact:true}).waitFor();
     await signupPage.getByRole("link",{name:"기존 회원 로그인",exact:true}).waitFor();
     assert.equal(await button(signupPage,"카카오로 계속하기").count(),0);
@@ -445,10 +540,8 @@ try {
         footlink_private.reserved_invites())`),[count,100-count]);
       assert.equal(await scalar(visitor,"select public.open_signup_status()"),state);
       await guest.goto(appOrigin+"/");
-      await guest.getByText(headline).waitFor();
-      assert.equal(await guest.getByRole("link",{name:"회원가입",exact:true}).count(),0);
-      await guest.getByRole("link",{name:"로그인",exact:true}).waitFor();
-      await guest.goto(appOrigin+"/signup");
+      await browse(guest);
+      await guest.goto(appOrigin+createReturn);
       await guest.getByText(headline+". "+details,{exact:true}).waitFor();
       await guest.getByRole("link",{name:"기존 회원 로그인",exact:true}).waitFor();
       assert.equal(await button(guest,"카카오로 계속하기").count(),0);
@@ -458,10 +551,13 @@ try {
     await checkLimit(100,"full","회원 정원 100명이 찼어요","기존 회원은 계속 이용할 수 있어요.");
     await guest.context().close();
     assert.deepEqual(signupCalls,{group_signup:0,open_signup:1});
-    console.log("PASS home and signup distinguish 95 members plus 5 reserved seats from 100 members, retaining existing login");
+    console.log("PASS public browsing, contextual distinction between reserved seats and 100 members, retaining existing login");
   }
   assert.deepEqual(failures,[]);
   console.log("PASS browser + isolated PostgreSQL: release, kickoff revocation, attendance dispute and verified correction");
+}
+try {
+  await run();
 } finally {
   if(failures.length) console.error(failures.slice(0,6));
   await browser?.close();

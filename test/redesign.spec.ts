@@ -134,7 +134,9 @@ test("visitor preview is keyboard accessible, local and readable with doubled te
   await page.goto(origin);
   await expect(page.getByRole("link", { name: "이 경기 보기" })).toBeVisible();
   await page.getByRole("button", { name: "첫 방문자 시안" }).press("Enter");
-  await expect(page.getByRole("link", { name: "용병 모집하기" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "용병 모집하기" })).toHaveAttribute("href", "/create");
+  await expect(page.locator('a[href^="/signup"],form[action="/auth/start"]')).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText(/가입|초대/);
   await page.addStyleTag({ content: "html { font-size: 200% !important }" });
   const host = page.getByRole("button", { name: "모집 방법 보기" });
   const guide = page.getByRole("dialog", { name: "예시 경기 둘러보기" });
@@ -149,7 +151,7 @@ test("visitor preview is keyboard accessible, local and readable with doubled te
   await expect(guide).toContainText("경기 조건 확인하기");
   await guide.getByRole("button", { name: "첫 화면으로 돌아가기" }).press("Enter");
   await expect(sample).toBeFocused();
-  await page.getByRole("button", { name: "회원 초대 안내" }).click();
+  await page.getByRole("button", { name: "이용 안내" }).click();
   await expect(page.getByRole("dialog")).toContainText("예시 화면에서는");
   await expect(page.getByRole("link", { name: "초대 코드 입력" })).toHaveCount(0);
   await page.keyboard.press("Escape");

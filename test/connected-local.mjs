@@ -73,7 +73,7 @@ const fixture = {
   contact_type: "phone", venue_confirmed: true, setting: "indoor", status: "open", ...privateFields,
 };
 const recovery = createRecoveryFixture(appOrigin,apiOrigin,fixture);
-const groupJoin = makeJoinFixture(appOrigin,apiOrigin,fixture.id);
+const groupJoin = makeJoinFixture(appOrigin,apiOrigin,fixture);
 const groupOps = createGroupOpsFixture(appOrigin, fixture.id, value => { reserved = value; });
 const api = createServer((req, res) => {
   const path = new URL(req.url, apiOrigin).pathname;
@@ -262,7 +262,7 @@ try {
   const link = name => page.getByRole("link", { name, exact:true });
   const dialog = name => page.getByRole("dialog", { name, exact:true });
   async function invitation() {
-    const title = "회원 초대 안내";
+    const title = "이용 안내";
     const checked = inviteChecks;
     const [result] = await Promise.all([
       page.waitForResponse(response => response.request().method() === "POST" &&
@@ -352,6 +352,9 @@ try {
     assert.equal(signups, 0);
     assert.equal(enrollments, 0);
   }
+  await destination("용병 모집하기", "/create");
+  assert.equal(await page.locator('a[href^="/signup"],form[action="/auth/start"]').count(), 0);
+  assert.doesNotMatch(await page.locator("main").innerText(), /신규 초대|회원가입|카카오로 계속하기/);
   await trialRound("경기 목록으로 돌아가기");
   await page.getByText("모집 중 0건").filter({visible:true}).waitFor();
   console.log("PASS local application, confirmation and cancellation from an empty connected feed");
@@ -365,6 +368,14 @@ try {
   await button(preview).waitFor();
   await page.getByText("사람이 부족하면 모집하고, 뛰고 싶으면 신청하세요.", {exact:true}).waitFor();
   await page.getByText("신청도 모집도 직접 체험해 보세요", {exact:true}).waitFor();
+  async function guestEntry() {
+    await destination("용병 모집하기", "/create");
+    await destination("로그인", "/account");
+    assert.equal(await page.locator('a[href^="/signup"],form[action="/auth/start"]').count(), 0);
+    assert.doesNotMatch(await page.locator("main").innerText(), /가입|초대|카카오로 계속하기/);
+  }
+  await destination("경기 찾기", "/home");
+  await guestEntry();
   await page.waitForLoadState("networkidle");
   const baseline = writes.length;
   await button(preview).click();
@@ -383,10 +394,10 @@ try {
   await trialRound("첫 화면으로 돌아가기");
   console.log("PASS local guest trial with invitations closed, no signups and no writes");
   await invitation();
-  await dialog("회원 초대 안내").getByText(/지금은 신규 초대를 받지 않아요/).waitFor();
+  await dialog("이용 안내").getByText(/지금은 신규 초대를 받지 않아요/).waitFor();
   assert.equal(await link("초대 코드 입력").count(), 0);
   await page.goto(appOrigin + "/create");
-  await page.getByText(/지금은 신규 초대를 받지 않아요/).first().waitFor();
+  await page.getByText("지금은 신규 가입을 받지 않아요. 기존 회원은 계속 이용할 수 있어요.", {exact:true}).first().waitFor();
   assert.equal(await page.getByLabel("초대 코드", { exact:true }).count(), 0);
   assert.equal(signups, 0);
   assert.equal(enrollments, 0);
@@ -411,7 +422,7 @@ try {
   assert.equal(ticket.match.title, fixture.title);
   await destination("이 경기 보기", "/match/" + fixture.id);
   await destination("전체 경기 보기", "/home");
-  assert.equal(await page.locator('a[href^="/create"]').count(), 0);
+  await guestEntry();
   const html = await page.content();
   for (const field of Object.values(privateFields)) {
     assert.ok(!JSON.stringify(ticket).includes(field), "entry API leaked a private field");
@@ -475,7 +486,7 @@ try {
   assert.equal(await link("운영자 도구 열기").count(), 0);
   invitesOpen = false;
   await button("초대 확인하고 계속하기").click();
-  await page.getByText(/지금은 신규 초대를 받지 않아요/).filter({visible:true}).waitFor();
+  await page.getByText("지금은 신규 가입을 받지 않아요. 기존 회원은 계속 이용할 수 있어요.", {exact:true}).filter({visible:true}).waitFor();
   assert.equal(signups, 0);
   assert.equal(enrollments, 0);
   invitesOpen = true;
@@ -491,7 +502,7 @@ try {
   console.log("PASS signed-out operator denial, consent, cookie round trip and invalid code denial");
   await entry("guest");
   await button(preview).waitFor();
-  assert.equal(await link("용병 모집하기").count(), 0);
+  await guestEntry();
   await venue(403);
   const pushUrl = appOrigin+"/api/web-push";
   assert.equal((await page.request.get(pushUrl)).status(),401);
@@ -567,7 +578,7 @@ try {
   await entry("suspended");
   await destination("계정 상태 확인", "/account");
   assert.equal(await link("용병 모집하기").count(), 0);
-  assert.equal(await button("회원 초대 안내").count(), 0);
+  assert.equal(await button("이용 안내").count(), 0);
   console.log("PASS suspended user has an account path and no invitation or create link");
 
   suspended = false;
