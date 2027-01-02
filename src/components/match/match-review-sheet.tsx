@@ -75,7 +75,7 @@ export function MatchReviewSheet(props: Review) {
               {creating ? (
                 <div><dt>모집 인원</dt><dd>{group.join(" · ")} 모집</dd></div>
               ) : selected !== undefined && (
-                <div><dt>신청 내용</dt><dd>{describe(selected)} · {selected === "team" ? "1팀" : "1명"}</dd></div>
+                <div><dt>참여 방식</dt><dd>{describe(selected)} 신청 · {selected === "team" ? "1팀" : "1명"}</dd></div>
               )}
               {creating && roles.length > 0 && (
                 <div><dt>모집 포지션</dt><dd>{roles.map(role =>
