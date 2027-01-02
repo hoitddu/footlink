@@ -6,6 +6,7 @@ import { once } from "node:events";
 import { spawn, execFileSync } from "node:child_process";
 import { setTimeout as wait } from "node:timers/promises";
 import { chromium } from "playwright";
+import { probe } from "../scripts/launch-watch.mjs";
 import { socialFixture, checkSocial, checkSocialBrowser } from "./social-connected.mjs";
 import { makeJoinFixture } from "./connected-join.mjs";
 import { createRecoveryFixture } from "./connected-recovery.mjs";
@@ -616,10 +617,38 @@ for (const ready of [false, true]) {
     assert.equal(response.status,200);
     const html=await response.text();
     assert.equal(html.includes("카카오로 계속하기"),ready);
-    if(ready) assert.ok(!html.includes("인증번호 받기"));
+    assert.ok(!html.includes("인증번호 받기"));
+    assert.ok(!html.includes("이메일로 다시 로그인"));
+    assert.equal(html.includes("카카오 로그인을 준비하고 있어요"),!ready);
+    assert.ok(html.includes('href="/privacy"'));
+    if (!ready) {
+      assert.ok(html.includes("경기 둘러보기"));
+      const start = await fetch(origin+"/auth/start", {
+        method:"POST",body:new URLSearchParams({provider:"kakao",returnTo:"/join"}),
+        headers:{origin},redirect:"manual",
+      });
+      assert.equal(start.status,303);
+      assert.equal(start.headers.get("location"),origin+"/join?social=failed#");
+      assert.equal(start.headers.getSetCookie().length,0);
+    }
     const notice=await (await fetch(origin+"/privacy")).text();
     assert.equal(notice.includes("가상 운영 담당"),ready);
     assert.ok(!notice.includes("Resend"));
+    // Feed real server-rendered HTML through the watch without any external requests.
+    const logs = [];
+    const failures = await probe(async url => {
+      switch (new URL(url).pathname) {
+        case "/account": return new Response(html);
+        case "/privacy": return new Response(notice);
+        case "/join": return fetch(origin+"/join");
+        case "/api/entry-ticket": return Response.json({access:"guest",invitesOpen:false,match:null,asOf:Date.now()});
+        default: throw Error("unexpected route");
+      }
+    }, {startup:true, log:(...args)=>logs.push(args.join(" "))});
+    assert.deepEqual(failures,[]);
+    assert.match(logs[0],ready ? /개인정보 안내 게시 · 카카오 버튼 있음/ : /개인정보 안내 준비 중 · 카카오 버튼 없음/);
+    assert.match(logs[1],/신규 초대 닫힘/);
+    assert.doesNotMatch(logs.join(" "),/example.invalid|가상 운영 담당/);
     console.log("PASS Kakao-only account and public notice with disclosure",ready ? "complete" : "incomplete");
   } finally {
     if (isolated.exitCode===null) {

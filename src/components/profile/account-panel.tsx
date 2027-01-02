@@ -114,6 +114,22 @@ export function AccountPanel({ owner, email, returnTo, providers, kakaoOnly }: {
   }
 
   if (kakaoOnly && !owner) {
+    if (!providers.includes("kakao")) {
+      return (
+        <section className="surface-card min-w-0 space-y-4 p-4 sm:p-6">
+          <h2 className="text-xl font-extrabold">카카오 로그인을 준비하고 있어요</h2>
+          <p className="text-sm leading-6 text-[#475569]">
+            지금은 경기 목록을 둘러볼 수 있어요. 초대를 받았다면 로그인이 열렸을 때 단톡방의 원래 링크를 다시 열어 주세요.
+          </p>
+          <Link className="block rounded-xl bg-[#244ff1] px-4 py-3 text-center font-bold text-white" href="/home" prefetch={false}>
+            경기 둘러보기
+          </Link>
+          <Link href="/privacy" className="inline-block py-2 text-sm font-bold text-[#244ff1] underline underline-offset-2">
+            개인정보 처리 안내
+          </Link>
+        </section>
+      );
+    }
     return (
       <section className="surface-card min-w-0 space-y-4 p-4 sm:p-6">
         <h2 className="text-xl font-extrabold">카카오로 로그인</h2>
