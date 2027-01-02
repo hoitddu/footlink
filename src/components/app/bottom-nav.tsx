@@ -36,7 +36,7 @@ export function BottomNav({ demo = false }: { demo?: boolean }) {
             <span><Icon size={22} strokeWidth={current === href ? 2.55 : 2} /></span>{label}
           </Link>
         ))}
-        <span className={styles.city}><MapPin size={17} />수원</span>
+        <span className={styles.city}><MapPin size={17} />경기 남부</span>
         <Link prefetch={false} href="/notifications" className={styles.bell} aria-label="알림 보기"
           aria-current={pathname === "/notifications" ? "page" : undefined}><Bell size={21} /></Link>
       </nav>

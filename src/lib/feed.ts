@@ -1,5 +1,6 @@
 import { getRegionLabel, REGION_OPTIONS } from "@/lib/constants";
 import { KST_DAY_MS, kstDateId, kstStartOfDay, kstWeekday, normalizeKstDate } from "@/lib/kst";
+import { assignedRoles, hasRoleSpace, hasVacancy } from "@/lib/recruitment";
 import type { FeedContext, FeedDataSource, FeedPreset, Match, MatchWithMeta } from "@/lib/types";
 import {
   formatRelativeStart,
@@ -14,7 +15,8 @@ function getReferenceCoords(source: FeedDataSource, context: FeedContext) {
     return { lat: context.lat, lng: context.lng };
   }
 
-  const fallback = source.regions.find((region) => region.slug === context.regionSlug) ?? source.regions[0];
+  const fallback = source.regions.find((region) => region.slug === context.regionSlug) ??
+    REGION_OPTIONS.find(region => region.slug === context.regionSlug) ?? REGION_OPTIONS[0];
   return { lat: fallback.lat, lng: fallback.lng };
 }
 
@@ -48,17 +50,40 @@ function getDateBounds(context: FeedContext, referenceNow: number) {
   return { start: today, endExclusive: today + 7 * KST_DAY_MS };
 }
 
+// Recommendations raise relevant games without removing the rest of the seven-day feed.
+// Calendar arithmetic is KST even when the server or phone is in another time zone.
+export function getTimeRecommendation(now: number) {
+  const today = kstStartOfDay(now);
+  const weekday = kstWeekday(now);
+  const hour = 3_600_000;
+  if ((weekday === 5 || weekday === 6) && now >= today + 18 * hour) {
+    const tomorrow = today + KST_DAY_MS;
+    return { label: "내일 오전", start: tomorrow + 6 * hour, end: tomorrow + 12 * hour };
+  }
+  if (weekday >= 1 && weekday <= 5) {
+    return { label: "오늘 저녁", start: today + 18 * hour, end: today + KST_DAY_MS };
+  }
+  return undefined;
+}
+
+export function inRecommendedTime(startAt: string, window: ReturnType<typeof getTimeRecommendation>) {
+  const start = Date.parse(startAt);
+  return Boolean(window && start >= window.start && start < window.end);
+}
+
 function isMatchVisible(
   match: Match,
   context: FeedContext,
   referenceNow: number,
   bounds: ReturnType<typeof getDateBounds>,
 ) {
-  if (match.status !== "open" || match.remaining_slots <= 0) {
+  if (match.status !== "open" || match.on_hold || !hasVacancy(match)) {
     return false;
   }
 
-  if (match.listing_type !== "mercenary") {
+  if (match.listing_type !== "mercenary" || match.mode !== "solo" ||
+      !REGION_OPTIONS.some(region => region.slug === match.region_slug) ||
+      (match.remaining_slots === 0 && !hasRoleSpace(match, "team"))) {
     return false;
   }
 
@@ -66,10 +91,25 @@ function isMatchVisible(
     return false;
   }
 
-  if (context.onlyLastSpot && match.remaining_slots !== 1) return false;
+  if (context.regionSlug && context.regionSlug !== match.region_slug) return false;
   if (context.skillLevel && match.skill_level !== context.skillLevel) return false;
   if (context.setting && match.setting !== context.setting) return false;
-  if (context.maxFee !== undefined && match.fee > context.maxFee) return false;
+  if (context.mode === "team") {
+    if (!hasRoleSpace(match, "team")) return false;
+  } else {
+    const playersOnly = context.mode === "solo" || context.groupSize === 2 || context.position ||
+      context.onlyLastSpot || context.maxFee !== undefined;
+    if (playersOnly && match.remaining_slots < (context.groupSize === 2 ? 2 : 1)) return false;
+    if (context.onlyLastSpot && match.remaining_slots !== 1) return false;
+    if (context.maxFee !== undefined && match.fee > context.maxFee) return false;
+    if (context.position) {
+      // Legacy listings have target labels, but no per-position seat counts.
+      const matchesRole = assignedRoles(match).length
+        ? hasRoleSpace(match, context.position)
+        : match.position_targets.some(role => role === context.position);
+      if (!matchesRole) return false;
+    }
+  }
 
   const startAt = Date.parse(match.start_at);
   if (!Number.isFinite(startAt) || startAt >= kstStartOfDay(referenceNow) + 7 * KST_DAY_MS) return false;
@@ -78,8 +118,17 @@ function isMatchVisible(
 }
 
 function getStatusMeta(match: Match, minutesUntilStart: number, referenceNow: number) {
-  if (match.status !== "open" || match.remaining_slots <= 0) {
+  if (match.status !== "open" || match.on_hold || !hasVacancy(match)) {
     return { label: "마감", tone: "calm" as const, urgencyLevel: "closed" as const };
+  }
+
+  if (match.remaining_slots === 0 && match.team_remaining) {
+    return {
+      label: "상대팀 모집",
+      tone: "team" as const,
+      urgencyLevel: minutesUntilStart <= 120 ? "starting_soon" as const :
+        kstDateId(Date.parse(match.start_at)) === kstDateId(referenceNow) ? "today" as const : "weekend" as const,
+    };
   }
 
   if (match.remaining_slots === 1) {
@@ -186,22 +235,30 @@ function getFeePriorityScore(fee: number, minFee: number, maxFee: number) {
   return Math.round(100 - normalized * 100);
 }
 
+// Fees are comparable only within the same unit (one person or one visiting team).
+function teamRate(match: Match, teamSearch: boolean) {
+  return teamSearch || match.remaining_slots === 0;
+}
+
 function getRecommendedScore(
   match: Match,
-  travelMinutes: number,
+  travelMinutes: number | undefined,
   minutesUntilStart: number,
   minFee: number,
   maxFee: number,
   contactAvailable: boolean,
+  recommendation: ReturnType<typeof getTimeRecommendation>,
+  teamSearch = false,
 ) {
   const timeScore = getTimePriorityScore(minutesUntilStart);
-  const closingScore = getClosingPriorityScore(match.remaining_slots);
-  const travelScore = hasVenueCoordinates(match) ? getTravelPriorityScore(travelMinutes) : 0;
-  const feeScore = getFeePriorityScore(match.fee, minFee, maxFee);
+  const team = teamRate(match, teamSearch);
+  const closingScore = getClosingPriorityScore(team ? 1 : match.remaining_slots);
+  const travelScore = travelMinutes !== undefined && hasVenueCoordinates(match) ? getTravelPriorityScore(travelMinutes) : 0;
+  const feeScore = getFeePriorityScore(team ? (match.team_fee ?? 0) : match.fee, minFee, maxFee);
 
-  let bonus = 0;
+  let bonus = inRecommendedTime(match.start_at, recommendation) ? 28 : 0;
 
-  if (match.remaining_slots === 1 && minutesUntilStart <= 180) {
+  if ((team || match.remaining_slots === 1) && minutesUntilStart <= 180) {
     bonus += 12;
   }
 
@@ -209,7 +266,7 @@ function getRecommendedScore(
     bonus += 4;
   }
 
-  if (hasVenueCoordinates(match) && travelMinutes >= 50) {
+  if (travelMinutes !== undefined && hasVenueCoordinates(match) && travelMinutes >= 50) {
     bonus -= 6;
   }
 
@@ -227,8 +284,10 @@ function compareDistance(left: MatchWithMeta, right: MatchWithMeta) {
   return known || (hasVenueCoordinates(left) ? left.distanceKm - right.distanceKm : 0);
 }
 
-function sortMatches(matchesWithMeta: MatchWithMeta[], preset: FeedPreset) {
+function sortMatches(matchesWithMeta: MatchWithMeta[], preset: FeedPreset, teamSearch: boolean) {
   const items = [...matchesWithMeta];
+  const bySlots = (left: MatchWithMeta, right: MatchWithMeta) =>
+    teamSearch ? 0 : Math.max(1, left.remaining_slots) - Math.max(1, right.remaining_slots);
 
   if (preset === "recommended") {
     return items.sort((left, right) => {
@@ -240,11 +299,7 @@ function sortMatches(matchesWithMeta: MatchWithMeta[], preset: FeedPreset) {
         return left.minutesUntilStart - right.minutesUntilStart;
       }
 
-      if (left.remaining_slots !== right.remaining_slots) {
-        return left.remaining_slots - right.remaining_slots;
-      }
-
-      return compareDistance(left, right);
+      return bySlots(left, right) || compareDistance(left, right);
     });
   }
 
@@ -257,15 +312,17 @@ function sortMatches(matchesWithMeta: MatchWithMeta[], preset: FeedPreset) {
         return left.minutesUntilStart - right.minutesUntilStart;
       }
 
-      return left.remaining_slots - right.remaining_slots;
+      return bySlots(left, right);
     });
   }
 
   if (preset === "fee") {
     return items.sort((left, right) => {
-      if (left.fee !== right.fee) {
-        return left.fee - right.fee;
-      }
+      const team = teamRate(left, teamSearch);
+      const byUnit = Number(team) - Number(teamRate(right, teamSearch));
+      if (byUnit) return byUnit;
+      const byFee = team ? (left.team_fee ?? 0) - (right.team_fee ?? 0) : left.fee - right.fee;
+      if (byFee) return byFee;
 
       if (left.minutesUntilStart !== right.minutesUntilStart) {
         return left.minutesUntilStart - right.minutesUntilStart;
@@ -277,9 +334,8 @@ function sortMatches(matchesWithMeta: MatchWithMeta[], preset: FeedPreset) {
 
   if (preset === "closing") {
     return items.sort((left, right) => {
-      if (left.remaining_slots !== right.remaining_slots) {
-        return left.remaining_slots - right.remaining_slots;
-      }
+      const slots = bySlots(left, right);
+      if (slots) return slots;
 
       if (left.minutesUntilStart !== right.minutesUntilStart) {
         return left.minutesUntilStart - right.minutesUntilStart;
@@ -294,11 +350,7 @@ function sortMatches(matchesWithMeta: MatchWithMeta[], preset: FeedPreset) {
       return left.minutesUntilStart - right.minutesUntilStart;
     }
 
-    if (left.remaining_slots !== right.remaining_slots) {
-      return left.remaining_slots - right.remaining_slots;
-    }
-
-    return compareDistance(left, right);
+    return bySlots(left, right) || compareDistance(left, right);
   });
 }
 
@@ -339,23 +391,33 @@ export function getFeedMatches(
       } satisfies MatchWithMeta;
     });
 
-  const feeValues = prepared.map((match) => match.fee);
-  const minFee = feeValues.length > 0 ? Math.min(...feeValues) : 0;
-  const maxFee = feeValues.length > 0 ? Math.max(...feeValues) : 0;
+  const teamSearch = context.mode === "team";
+  if (preset !== "recommended") return sortMatches(prepared, preset, teamSearch);
 
-  const scored = prepared.map((match) => ({
-    ...match,
-    recommendedScore: getRecommendedScore(
-      match,
-      getShortestTravelEstimate(match.distanceKm).minutes,
-      match.minutesUntilStart,
-      minFee,
-      maxFee,
-      match.contactAvailable,
-    ),
-  }));
+  const recommendation = getTimeRecommendation(referenceNow);
+  // Without a chosen city or GPS, a default city-centre distance must not bury other cities.
+  const useTravel = Boolean(context.regionSlug) || (context.lat != null && context.lng != null);
+  const playerRange = [Infinity, -Infinity];
+  const teamRange = [Infinity, -Infinity];
+  for (const match of prepared) {
+    const team = teamRate(match, teamSearch);
+    const range = team ? teamRange : playerRange;
+    const fee = team ? match.team_fee ?? 0 : match.fee;
+    range[0] = Math.min(range[0], fee);
+    range[1] = Math.max(range[1], fee);
+  }
+  const scored = prepared.map(match => {
+    const [minFee, maxFee] = teamRate(match, teamSearch) ? teamRange : playerRange;
+    return {
+      ...match,
+      recommendedScore: getRecommendedScore(
+        match, useTravel ? getShortestTravelEstimate(match.distanceKm).minutes : undefined, match.minutesUntilStart,
+        minFee, maxFee, match.contactAvailable, recommendation, teamSearch,
+      ),
+    };
+  });
 
-  return sortMatches(scored, preset);
+  return sortMatches(scored, preset, teamSearch);
 }
 
 export function getFeedSections(items: MatchWithMeta[], referenceNow = Date.now()) {
@@ -377,7 +439,8 @@ export function getMatchById(source: FeedDataSource, id: string, referenceNow = 
     return null;
   }
 
-  const region = source.regions.find((item) => item.slug === match.region_slug) ?? source.regions[0];
+  const region = source.regions.find((item) => item.slug === match.region_slug) ??
+    REGION_OPTIONS.find(item => item.slug === match.region_slug) ?? REGION_OPTIONS[0];
   const distanceKm = haversineDistance(region.lat, region.lng, match.lat, match.lng);
   const minutesUntilStart = Math.max(
     1,
@@ -402,6 +465,7 @@ export function getMatchById(source: FeedDataSource, id: string, referenceNow = 
       match.contact_type === "openchat" ||
         match.contact_type === "phone" ||
         Boolean(match.contact_link?.trim()),
+      getTimeRecommendation(referenceNow),
     ),
     organizer: source.profiles.find((profile) => profile.id === match.creator_profile_id),
     contactAvailable:

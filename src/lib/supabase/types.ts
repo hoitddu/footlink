@@ -6,6 +6,8 @@ import type {
   ListingType,
   MatchPosition,
   MatchStatus,
+  PositionSlots,
+  RequestRole,
   ParticipationStatus,
   RegionSlug,
   SkillLevel,
@@ -47,6 +49,10 @@ export interface MatchRow {
   settlement?: "onsite" | "advance";
   venue_rules?: string;
   position_targets: MatchPosition[] | null;
+  position_slots?: PositionSlots;
+  position_remaining?: PositionSlots;
+  team_fee?: number | null;
+  team_remaining?: boolean;
   title: string;
   region_slug: RegionSlug;
   address: string;
@@ -76,6 +82,7 @@ export interface MatchRequestRow {
   single_step?: boolean;
   shared_at?: string | null;
   cancellation_requested_at?: string | null;
+  request_role?: RequestRole | null;
   requested_count: number;
   message: string | null;
   entry_channel: ContactType;

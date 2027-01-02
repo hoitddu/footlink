@@ -1,18 +1,39 @@
 "use client";
 
-import { Share2 } from "lucide-react";
+import { ClipboardCopy, Share2 } from "lucide-react";
 import { useState } from "react";
 
-export function ShareMatch({ matchId, title }: { matchId: string; title: string }) {
+import type { Match } from "@/lib/types";
+import { publicMatchUrl, recruitmentCopy } from "@/lib/recruitment-copy";
+
+export function ShareMatch({ match }: { match: Match }) {
+  const { id: matchId, title } = match;
+  const [manualCopy, setManualCopy] = useState("");
   const [message, setMessage] = useState("");
   const [manualUrl, setManualUrl] = useState("");
   // A locally created demo listing is only available in the creator's browser.
   if (/^match-\d+-/.test(matchId)) return null;
 
+  async function copyPost() {
+    const text = recruitmentCopy(match, window.location.origin);
+    setManualUrl("");
+    setManualCopy("");
+    if (!text) {
+      setMessage("지금은 모집할 수 없는 경기예요.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setMessage("모집글을 복사했어요. 카카오톡에 붙여넣으세요.");
+    } catch {
+      setManualCopy(text);
+      setMessage("아래 모집글을 길게 눌러 복사하세요.");
+    }
+  }
+
   async function share() {
-    const destination = new URL(`/match/${encodeURIComponent(matchId)}`, window.location.origin);
-    if (process.env.NEXT_PUBLIC_FOOTLINK_AGGREGATES === "true") destination.searchParams.set("via","share");
-    const url = destination.href;
+    const url = publicMatchUrl(window.location.origin, matchId);
+    setManualCopy("");
     setMessage("");
     setManualUrl("");
     if (navigator.share) {
@@ -39,6 +60,12 @@ export function ShareMatch({ matchId, title }: { matchId: string; title: string 
         className="inline-flex min-h-11 items-center gap-2 rounded-xl px-1 text-sm font-bold text-[#2044d4] hover:underline">
         <Share2 size={16} aria-hidden="true" />경기 공유하기
       </button>
+      <button type="button" onClick={copyPost}
+        className="inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm font-bold text-[#2044d4] hover:underline">
+        <ClipboardCopy size={16} aria-hidden="true" />카톡 모집글 복사
+      </button>
+      {manualCopy && <textarea aria-label="카톡 모집글" readOnly rows={9} value={manualCopy}
+        className="w-full rounded-xl border p-3 text-sm" onFocus={event => event.currentTarget.select()} />}
       <p role="status" className="text-sm text-[#556277]">{message}</p>
       {manualUrl && <input readOnly aria-label="경기 링크" className="mt-2 min-h-11 w-full min-w-0 rounded-xl border px-2"
         value={manualUrl} onFocus={(event) => event.currentTarget.select()} />}

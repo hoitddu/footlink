@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: MatchPageProps): Promise<Meta
     try {
       assertDatabaseId(id);
       const { data, error } = await createPublicServerSupabaseClient().from("matches")
-        .select("title,start_at,sport_type,region_slug,status,listing_type,setting,futsal_format,skill_level,fee,total_slots,remaining_slots,venue_confirmed,on_hold")
+        .select("title,start_at,sport_type,region_slug,status,listing_type,setting,futsal_format,skill_level,fee,total_slots,remaining_slots,team_fee,team_remaining,venue_confirmed,on_hold")
         .eq("id", id).eq("status", "open").eq("on_hold", false)
         .abortSignal(AbortSignal.timeout(2500)).maybeSingle<PreviewFields>();
       if (!error && data) match = data;

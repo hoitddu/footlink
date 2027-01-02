@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
     return fail(403, "풋링크에서 다시 검색해 주세요.");
   }
   const input = await readInput(request).catch(() => null);
-  if (!input) return fail(400, "연락처 없이 구장명 또는 수원시 주소를 입력해 주세요.");
+  if (!input) return fail(400, "연락처 없이 구장명이나 시 이름으로 시작하는 지원 지역 주소를 입력해 주세요.");
   const config = providerConfig(input.kind);
   if (!config || getAppDataSource() !== "supabase") return fail(503, "지금은 검색을 사용할 수 없어요. 위치를 직접 입력해 주세요.");
   try {

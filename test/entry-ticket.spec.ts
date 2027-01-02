@@ -40,9 +40,9 @@ test("the landing ticket exposes only allowlisted public fields, even for enrich
   expect(nextTicket([enriched], now)).toStrictEqual(publicFields);
 });
 
-test("only open Suwon mercenary listings with available places qualify", () => {
+test("only open regional recruitment listings with available places qualify", () => {
   const excluded: Partial<Match>[] = [
-    { status: "matched" }, { status: "closed" }, { status: "cancelled" },
+    { on_hold: true }, { status: "matched" }, { status: "closed" }, { status: "cancelled" },
     { listing_type: "partial_join" }, { listing_type: "team_match" },
     { remaining_slots: 0 }, { remaining_slots: -1 },
     { region_slug: "seoul" as Match["region_slug"] },

@@ -49,6 +49,8 @@ export function FeedMap({ items, context, selected, onSelect, hasPosition }: {
   const place = games[0];
   const mapped = index < points.length;
   const query = feedQuery(context, true, place.id);
+  const mapRegion = items.every(match => match.region_slug === place.region_slug)
+    ? place.region_label : "전체 지역";
 
   function step(amount: number) {
     onSelect(groups[(index + amount + groups.length) % groups.length][0].id);
@@ -59,7 +61,7 @@ export function FeedMap({ items, context, selected, onSelect, hasPosition }: {
       <div className="surface-card space-y-3 rounded-[18px] p-3 sm:p-4">
         {points.length > 0 && (
           <NaverMap points={points} selectedId={mapped ? place.id : undefined} onSelect={onSelect}
-            className="h-[clamp(210px,36dvh,390px)]" label="수원 모집 경기 지도" />
+            className="h-[clamp(210px,36dvh,390px)]" label={`${mapRegion} 모집 경기 지도`} />
         )}
         <div className="flex flex-wrap items-center justify-between gap-1 text-sm font-bold text-muted">
           <p>경기장 <span className="tabular-nums text-accent">{index + 1}</span> / {groups.length}</p>
@@ -92,7 +94,7 @@ export function FeedMap({ items, context, selected, onSelect, hasPosition }: {
         <NaverDirections key={place.id} name={place.title} address={place.address} lat={place.lat} lng={place.lng} />
       </div>
       {games.map(match => (
-        <MatchCard key={match.id} match={match} showDate hasPosition={hasPosition}
+        <MatchCard key={match.id} match={match} teamSearch={context.mode === "team"} showDate hasPosition={hasPosition}
           detailHref={`/match/${match.id}?${query}`} />
       ))}
     </section>

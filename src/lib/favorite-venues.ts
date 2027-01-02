@@ -1,4 +1,4 @@
-import { isSuwonPlace } from "@/lib/listing-validation";
+import { venueRegion } from "@/lib/venue-regions";
 import { containsContact } from "@/lib/public-text";
 
 export type Venue = { name: string; address: string; lat: number; lng: number };
@@ -11,7 +11,7 @@ export function cleanVenue(input: unknown): Venue | null {
   if (typeof name !== "string" || !name.trim() || name.length > 120 ||
       typeof address !== "string" || typeof lat !== "number" || typeof lng !== "number" ||
       name.includes("\0") || address.includes("\0") || containsContact(name) || containsContact(address) ||
-      !isSuwonPlace({ address, lat, lng })) return null;
+      !venueRegion({ address, lat, lng })) return null;
   return { name: name.trim(), address: address.trim(), lat, lng };
 }
 

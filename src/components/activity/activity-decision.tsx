@@ -2,12 +2,13 @@ import { CalendarDays } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import type { DemoAppState } from "@/lib/types";
+import { hasVacancy, hasRoleSpace, canReopen, roleLabel } from "@/lib/recruitment";
 import { contactWindow } from "@/lib/lifecycle";
 import { formatStartAt } from "@/lib/utils";
 
 export type ActivityAction = {
   targetId: string;
-  kind: "withdraw" | "accept" | "confirm" | "reject" | "delete" | "dismiss" | "requestCancel" | "approveCancel" | "cancelGame";
+  kind: "withdraw" | "accept" | "confirm" | "reject" | "delete" | "dismiss" | "requestCancel" | "approveCancel" | "cancelGame" | "reopen";
 };
 
 // Scope the decision to the current viewer and the latest activity snapshot.
@@ -15,7 +16,7 @@ export type ActivityAction = {
 export function describeDecision(state: DemoAppState, action: ActivityAction, now = Date.now()) {
   const { kind, targetId } = action;
   const request = state.participationRequests.find((item) => item.id === targetId);
-  const matchId = kind === "delete" || kind === "cancelGame" ? targetId : request?.match_id;
+  const matchId = kind === "delete" || kind === "cancelGame" || kind === "reopen" ? targetId : request?.match_id;
   const match = state.matches.find((item) => item.id === matchId);
   if (!match || !state.currentProfileId) return null;
   const context = { matchId: match.id, name: match.title, startAt: match.start_at };
@@ -31,6 +32,15 @@ export function describeDecision(state: DemoAppState, action: ActivityAction, no
       title: "경기 전체를 취소할까요?",
       description: `확정 ${confirmed}명과 미확정 ${participants.length - confirmed}명의 신청이 모두 종료돼요. 취소 사실은 앱 알림에 표시돼요. 이미 받은 참가비가 있다면 직접 환불해야 해요. 이 작업은 되돌릴 수 없어요.`,
       label: "경기 전체 취소",
+    };
+  }
+  if (kind === "reopen") {
+    if (state.currentProfileId !== match.creator_profile_id || !canReopen(match, now)) return null;
+    return {
+      ...context,
+      title: "빈자리를 다시 모집할까요?",
+      description: "기존 경기 링크와 확정 명단은 그대로 유지돼요. 마감 때 종료된 신청은 자동으로 복구되지 않아요.",
+      label: "다시 모집하기",
     };
   }
   if (kind === "delete") {
@@ -61,11 +71,14 @@ export function describeDecision(state: DemoAppState, action: ActivityAction, no
         request.status !== "confirmed" || !request.cancellation_requested_at ||
         !["open", "matched"].includes(match.status)) return null;
     const name = state.profiles.find((item) => item.id === request.requester_profile_id)?.nickname ?? "참가자";
-    const reopen = match.status === "open" || match.remaining_slots === 0;
+    const reopen = match.status === "open" || !hasVacancy(match);
+    const returned = request.request_role === "team" ? "상대팀 1팀을 다시 모집해요." :
+      request.request_role ? roleLabel(request.request_role) + " 자리를 다시 모집해요." :
+      `모집 가능한 자리가 ${match.remaining_slots + request.requested_count}개로 늘어나요.`;
     return {
       ...context,
       title: `${name}님의 취소를 승인할까요?`,
-      description: `참가 확정이 취소돼요. ${reopen ? `모집 가능한 자리가 ${match.remaining_slots + request.requested_count}개로 늘어나요.` : "이미 마감한 모집은 다시 열리지 않아요."} 참가비는 자동 환불되지 않아요.`,
+      description: `참가 확정이 취소돼요. ${reopen ? returned : "직접 마감한 경기는 다시 모집하기를 눌러야 열려요."} 참가비는 자동 환불되지 않아요.`,
       label: "참가 취소 승인",
     };
   }
@@ -110,8 +123,10 @@ export function describeDecision(state: DemoAppState, action: ActivityAction, no
     };
   }
 
-  const remaining = match.remaining_slots - request.requested_count;
-  if (match.on_hold || remaining < 0 || request.requested_count < 1) return null;
+  const role = request.request_role;
+  const remaining = match.remaining_slots - (role === "team" ? 0 : request.requested_count);
+  const teamOpen = role !== "team" && match.team_remaining;
+  if (match.on_hold || !hasRoleSpace(match, role, request.requested_count) || request.requested_count < 1) return null;
   if (kind === "accept" && request.status === "pending" && request.single_step === false) {
     return {
       ...context,
@@ -126,8 +141,9 @@ export function describeDecision(state: DemoAppState, action: ActivityAction, no
     return {
       ...context,
       title: `${participant}의 참가를 확정할까요?`,
-      description: `확정하면 이 참가자에게 ${contact}가 공개돼요. 이미 복사한 연락처는 회수할 수 없어요. ` +
-        (remaining === 0 ? "모집이 마감되고 다른 미확정 신청은 모두 종료돼요." : `${remaining}자리가 남아요.`),
+      description: (role ? roleLabel(role) + " 신청입니다. " : "") + `확정하면 이 참가자에게 ${contact}가 공개돼요. 이미 복사한 연락처는 회수할 수 없어요. ` +
+        (remaining === 0 && !teamOpen ? "모집이 마감되고 다른 미확정 신청은 모두 종료돼요." :
+          [remaining > 0 && `${remaining}자리가 남아요.`, teamOpen && "상대팀 모집은 계속돼요."].filter(Boolean).join(" ")),
       label: "참가 확정하기",
     };
   }

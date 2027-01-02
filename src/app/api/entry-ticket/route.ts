@@ -12,10 +12,10 @@ const headers = { "Cache-Control": "private, no-store", Vary: "Cookie" };
 export async function GET() {
   if (isDemoDataSource()) return new NextResponse(null, { status: 404, headers });
   try {
-    let page = await getVisibleFeed({ regionSlug: "suwon" });
+    let page = await getVisibleFeed({});
     // Already sorted by kickoff. Continue only when the entire first group is blocked.
     while (!page.matches.length && page.nextCursor) {
-      page = await getVisibleFeed({ regionSlug: "suwon" },page.nextCursor);
+      page = await getVisibleFeed({},page.nextCursor);
     }
     const {matches,signedIn} = page;
     let access: EntryTicket["access"] = "guest";

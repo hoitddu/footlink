@@ -1,3 +1,4 @@
+import { regionForAddress, venueRegion } from "@/lib/venue-regions";
 import { containsContact } from "@/lib/public-text";
 
 export type Lookup = { kind: "search" | "address"; query: string };
@@ -11,7 +12,7 @@ export function parseLookup(value: unknown): Lookup | null {
   const query = value.query.normalize("NFKC").trim();
   if (query.length < 2 || query.length > 160 || containsContact(query) ||
       /[\p{Cc}<>@]/u.test(query)) return null;
-  if (value.kind === "address" && !/^(?:대한민국\s*)?(?:경기(?:도)?\s*)?수원(?:시|\s)/.test(query)) return null;
+  if (value.kind === "address" && !regionForAddress(query)) return null;
   return { kind: value.kind, query };
 }
 
@@ -47,7 +48,7 @@ export function parsePlaces(kind: Lookup["kind"], value: unknown) {
         !Number.isFinite(lng) || lng < 124 || lng > 132) throw new Error("Invalid location");
     return { id: kind + "-" + i, name, address, roadAddress, lat, lng,
       ...(local ? { link: originalLink(item.link), category: stringValue(item.category) } : {}) };
-  });
+  }).filter(place => venueRegion(place) !== null);
 }
 
 export class VenueError extends Error {
@@ -73,8 +74,8 @@ export async function lookupVenue(input: Lookup, config: {id: string; secret: st
     url.searchParams.set("start", "1");
     url.searchParams.set("format", "json");
   } else {
+    // The address includes the city, so omit the old fixed Suwon bias.
     url.searchParams.set("count", "5");
-    url.searchParams.set("coordinate", "127.0286,37.2636");
   }
   // API HUB and Maps use the same header names but issue independent credentials.
   const response = await request(url, {

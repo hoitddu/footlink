@@ -1,5 +1,7 @@
 "use client";
 
+import { vacancyLabel } from "@/lib/recruitment";
+
 import Image from "next/image";
 import Link from "next/link";
 import { countDiscovery } from "@/lib/beta-events";
@@ -44,15 +46,15 @@ function Schedule({ ticket, show }: { ticket: EntryTicket; show: (mode: Mode) =>
     {match ? (
       <TicketCard
         heading={<><Clock3 size={17} aria-hidden /><span><time dateTime={match.start_at}>{kickoffLabel(match.start_at, asOf)}</time> · {getSportLabel(match.sport_type ?? "futsal")}</span></>}
-        badge={match.remaining_slots + "자리 남음"} available
+        badge={vacancyLabel(match)} available
         title={match.title} detail={matchSummary(match)}
         action={<Link href={"/match/" + encodeURIComponent(match.id)} prefetch={false} className={styles.action}>이 경기 보기<ArrowRight aria-hidden /></Link>}
       />
     ) : (
       <TicketCard
-        heading={<><Ticket size={18} aria-hidden />수원 경기</>}
+        heading={<><Ticket size={18} aria-hidden />경기 남부</>}
         badge={member ? "모집 가능" : restricted ? "이용 제한" : "미리보기"}
-        title={member ? "수원에서 첫 경기를 열어보세요" : restricted ? "계정 상태를 확인해 주세요" : "신청도 모집도 직접 체험해 보세요"}
+        title={member ? "우리 지역에서 첫 경기를 열어보세요" : restricted ? "계정 상태를 확인해 주세요" : "신청도 모집도 직접 체험해 보세요"}
         detail={member ? "7일 내 모집 경기가 없어요. 예약한 구장을 등록해 보세요." : restricted ? "현재 참가 신청과 용병 모집이 제한돼요." : "7일 내 모집 중인 경기가 없어요. 예시 경기로 신청부터 확정까지 연습할 수 있어요."}
         action={member ? create : restricted ?
           <Link href="/account" prefetch={false} className={styles.action}>계정 상태 확인<ArrowRight aria-hidden /></Link> :
@@ -92,7 +94,7 @@ export function EntryFlow() {
             : <Link href="/activity" prefetch={false}><UserRound size={17} aria-hidden />내 활동</Link>}
         </header>
         <div className={styles.intro}>
-          <div className={styles.location}><MapPin size={16} strokeWidth={2.6} aria-hidden />수원시<i aria-hidden />축구 · 풋살{demo && <b>예시</b>}</div>
+          <div className={styles.location}><MapPin size={16} strokeWidth={2.6} aria-hidden />경기 남부<i aria-hidden />축구 · 풋살{demo && <b>예시</b>}</div>
           <h1>우리 팀<br /><em>빈자리 채우기</em></h1>
           <p>사람이 부족하면 모집하고, 뛰고 싶으면 신청하세요.</p>
         </div>
@@ -103,10 +105,10 @@ export function EntryFlow() {
         </div>
         <div className={styles.schedule} aria-live="polite" aria-busy={loading}>
           {typeof ticket !== "string" ? <Schedule ticket={ticket} show={setTour} /> : <>
-            <TicketCard heading={<><Ticket size={18} aria-hidden />수원 경기</>}
+            <TicketCard heading={<><Ticket size={18} aria-hidden />경기 남부</>}
               badge={loading ? "조회 중" : "연결 확인"}
               title={loading ? "다음 경기를 찾고 있어요" : "경기를 불러오지 못했어요"}
-              detail={loading ? "수원에서 7일 안에 열리는 경기를 확인해요." : "연결 상태를 확인하고 다시 시도해 주세요."}
+              detail={loading ? "경기 남부에서 7일 안에 열리는 경기를 확인해요." : "연결 상태를 확인하고 다시 시도해 주세요."}
               action={loading ? <div className={styles.placeholder} aria-hidden /> :
                 <button className={styles.action} onClick={retry}>다시 불러오기<RotateCw size={20} aria-hidden /></button>}
             />

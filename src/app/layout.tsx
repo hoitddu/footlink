@@ -12,7 +12,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL("https://footlink-gray.vercel.app"),
   title: "FootLink",
-  description: "수원에서 풋살·축구 경기를 찾고 용병을 모집하세요.",
+  description: "경기 남부에서 풋살·축구 경기를 찾고 용병을 모집하세요.",
   manifest: "/manifest.webmanifest",
   openGraph: {
     title: "FOOTLINK",

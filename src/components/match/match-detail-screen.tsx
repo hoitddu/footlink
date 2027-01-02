@@ -40,6 +40,7 @@ import {
   getContactDescription,
 } from "@/lib/contact";
 import { parseFeedContext } from "@/lib/context";
+import { assignedRoles, hasVacancy, hasRoleSpace, roleSummary, roleLabel, vacancyLabel } from "@/lib/recruitment";
 import { getMatchPositionLabel, getSkillLevelLabel } from "@/lib/constants";
 import { useDemoApp } from "@/lib/demo-state/provider";
 import {
@@ -61,7 +62,7 @@ import {
   cn,
   formatTimeRange,
 } from "@/lib/utils";
-import type { DemoAppState, Profile } from "@/lib/types";
+import type { DemoAppState, Profile, RequestRole } from "@/lib/types";
 
 const NaverMap = dynamic(() => import("@/components/maps/naver-map").then(module => module.NaverMap), {
   loading: () => <p role="status" className="py-6 text-center text-sm text-muted">경기장 지도를 불러오고 있어요.</p>,
@@ -141,7 +142,7 @@ function MatchDetailBody({
   searchParams: Record<string, string | undefined>;
   referenceNow: number;
   initialState: DemoAppState;
-  onSubmitParticipation: () => Promise<string>;
+  onSubmitParticipation: (role: RequestRole | null) => Promise<string>;
   profileCompletionEnabled?: boolean;
   demoReady?: boolean;
   hydratePersonalState?: boolean;
@@ -300,7 +301,7 @@ function MatchDetailBody({
     const now = Date.now();
     setClock(now);
     setError("");
-    if (match.on_hold || match.status !== "open" || match.remaining_slots <= 0 || Date.parse(match.start_at) <= now) {
+    if (match.on_hold || match.status !== "open" || !hasVacancy(match) || Date.parse(match.start_at) <= now) {
       setError("모집이 끝난 경기예요. 다른 경기를 확인해 주세요.");
       return;
     }
@@ -324,22 +325,27 @@ function MatchDetailBody({
     return () => window.clearTimeout(tick);
   }, [profileCompletionEnabled, personalizationReady, matchId]);
 
-  async function submitJoin() {
+  async function submitJoin(requestRole: RequestRole | null) {
     if (!match || !reviewOpen || joinLock.current || activeRequest || !resolvedProfile) return;
     const now = Date.now();
     setClock(now);
-    if (match.on_hold || match.status !== "open" || match.remaining_slots <= 0 || Date.parse(match.start_at) <= now) {
+    if (match.on_hold || match.status !== "open" || !hasVacancy(match) || Date.parse(match.start_at) <= now) {
       setReviewOpen(false);
       setError("모집이 끝난 경기예요. 다른 경기를 확인해 주세요.");
       return;
     }
 
+    if (!hasRoleSpace(match, requestRole)) {
+      setError("선택한 자리가 마감됐어요. 다른 자리를 확인해 주세요.");
+      setReviewOpen(false);
+      return;
+    }
     joinLock.current = true;
     setError("");
     setJoinSubmitPending(true);
 
     try {
-      const requestId = await onSubmitParticipation();
+      const requestId = await onSubmitParticipation(requestRole);
       const createdAt = new Date().toISOString();
       setState((currentState) => ({
         ...currentState,
@@ -351,6 +357,7 @@ function MatchDetailBody({
             host_profile_id: match.creator_profile_id,
             entry_channel: match.contact_type,
             requested_count: 1,
+            request_role: requestRole,
             message: "",
             status: "pending",
             single_step: true,
@@ -384,8 +391,8 @@ function MatchDetailBody({
   const startTime = Date.parse(match.start_at);
   const unsupported = match.listing_type !== "mercenary" || match.mode !== "solo";
   const hasStarted = startTime <= clock;
-  const isClosed = unsupported || match.on_hold || match.status !== "open" || match.remaining_slots <= 0 || hasStarted;
-  const spotLabel = match.on_hold ? "운영 확인 중" : isClosed ? "마감" : `${match.remaining_slots}자리 남음`;
+  const isClosed = unsupported || match.on_hold || match.status !== "open" || !hasVacancy(match) || hasStarted;
+  const spotLabel = match.on_hold ? "운영 확인 중" : isClosed ? "마감" : vacancyLabel(match);
   const successDateLabel = matchDay.format(startTime);
   const direct = !searchParams.region && !searchParams.sort && !searchParams.sport;
   const schedule = formatTimeRange(match.start_at, match.duration_minutes);
@@ -398,8 +405,13 @@ function MatchDetailBody({
   const actionCount = contactActions.length + 1;
   const compactActionButtons = actionCount === 3;
 
-  const feeLabel = match.fee === 0 ? "무료" : formatFee(match.fee);
-  const position = match.position_targets.map(getMatchPositionLabel).join(" · ") || "포지션 무관";
+  const forTeam = activeRequest ? activeRequest.request_role === "team" :
+    (match.total_slots === 0 || (match.team_remaining && (!match.remaining_slots || backContext.mode === "team")));
+  const fee = forTeam ? (match.team_fee ?? 0) : match.fee;
+  const feeLabel = fee === 0 ? "무료" : formatFee(fee);
+  const kind = match.team_fee == null ? "개인 용병 모집" : match.total_slots ? "개인 용병 · 상대팀 모집" : "상대팀 모집";
+  const position = assignedRoles(match).map(roleLabel).join(" · ") ||
+    match.position_targets.map(getMatchPositionLabel).join(" · ") || "포지션 무관";
   const summary = [formatSportType(match.sport_type ?? "futsal"), formatLabel, getSkillLevelLabel(match.skill_level)].filter(Boolean).join(" · ");
   return (
     <div className="space-y-3 text-[#101828] min-[960px]:space-y-5">
@@ -412,7 +424,7 @@ function MatchDetailBody({
               unsupported ? "현재는 개인 용병 모집만 지원해요." :
               hasStarted ? "이미 시작된 경기예요." :
                 isClosed ? "이 경기는 모집이 끝났어요." :
-                  !profileCompletionEnabled ? "미리보기용 예시 경기입니다." : "수원 · 개인 용병 모집"}
+                  !profileCompletionEnabled ? "미리보기용 예시 경기입니다." : match.region_label + " · " + kind}
           </p>
           {direct && <Link className="inline-flex min-h-11 items-center font-bold text-[#244ff1]" href="/home">경기 목록 보기</Link>}
         </div>
@@ -446,10 +458,15 @@ function MatchDetailBody({
                 </time>
               </div>
             </div>
+            {backContext.groupSize === 2 && !isClosed && (
+              <p className="px-4 pt-3 text-center text-sm font-semibold text-[#2044d4]">
+                {match.remaining_slots >= 2 ? "친구와 한 명씩 따로 신청해 주세요. 확정도 각각 진행돼요." : "현재 개인 자리가 두 자리 미만이에요."}
+              </p>
+            )}
             <dl className={cn(styles.tear, "grid grid-cols-3 divide-x divide-[#e4e8f0] py-4 text-center sm:py-5")}>
               {[
                 ["경기 시간", formatDurationMinutes(match.duration_minutes)],
-                ["모집 포지션", position],
+                match.total_slots === 0 ? ["모집 대상", "상대팀 1팀"] : ["모집 포지션", position],
                 ["연락 방식", getContactBadgeLabel(match.contact_type)],
               ].map(([label, value]) => (
                 <div key={label} className="space-y-1 px-1.5">
@@ -458,6 +475,13 @@ function MatchDetailBody({
                 </div>
               ))}
             </dl>
+            {(roleSummary(match) || match.team_fee != null) && (
+              <div className="space-y-1 border-t border-[#e4e8f0] px-5 py-4 text-sm font-semibold">
+                {match.total_slots > 0 && <p>개인 {isClosed ? "마감" : match.remaining_slots + "/" + match.total_slots + "자리 남음"} · 1인 {match.fee ? formatFee(match.fee) : "무료"}</p>}
+                {!isClosed && roleSummary(match) && <p className="text-[#556277]">{roleSummary(match)}</p>}
+                {match.team_fee != null && <p>상대팀 {!isClosed && match.team_remaining ? "1팀 모집" : "마감"} · 팀당 {match.team_fee ? formatFee(match.team_fee) : "무료"}</p>}
+              </div>
+            )}
           </section>
 
           <section className="surface-card space-y-4 rounded-[18px] p-5 sm:p-6">
@@ -466,7 +490,7 @@ function MatchDetailBody({
               <div className="min-w-0">
                 <h3 className="text-lg font-extrabold tracking-tight">경기장 안내</h3>
                 <p className="mt-1 text-[15px] leading-6 font-medium">{match.address || match.region_label}</p>
-                {mappable && match.distanceKm > 0 && (
+                {mappable && match.region_slug === "suwon" && match.distanceKm > 0 && (
                   <p className="mt-1 text-sm text-[#556277]">수원시청에서 직선 {formatDistanceValue(match.distanceKm)}</p>
                 )}
               </div>
@@ -491,7 +515,7 @@ function MatchDetailBody({
             {!isClosed && (
               <div className="space-y-1 border-t border-[#e4e8f0] pt-2 empty:hidden">
                 {profileCompletionEnabled && isHost && <HostGameLink matchId={match.id} />}
-                {!match.on_hold && <ShareMatch matchId={match.id} title={match.title} />}
+                {!match.on_hold && <ShareMatch match={match} />}
               </div>
             )}
           </section>
@@ -531,7 +555,7 @@ function MatchDetailBody({
           ) : null}
           <div className={cn("grid items-center gap-3 min-[960px]:gap-5", actionCount === 1 && styles.singleAction)}>
             <div className="flex flex-wrap items-center justify-between">
-              <p className="text-[13px] font-medium text-[#556277] min-[960px]:text-[15px]">1인 참가비</p>
+              <p className="text-[13px] font-medium text-[#556277] min-[960px]:text-[15px]">{forTeam ? "팀당 참가비" : "1인 참가비"}</p>
               <strong className="text-xl font-extrabold tracking-tight tabular-nums min-[960px]:text-2xl">{feeLabel}</strong>
             </div>
             <div ref={actionsRef} className={cn(
@@ -628,7 +652,7 @@ function MatchDetailBody({
                   {schedule}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span>참가비 {feeLabel}</span>
+                <span>{activeRequest?.request_role && roleLabel(activeRequest.request_role) + " · "}참가비 {feeLabel}</span>
               </div>
             </div>
 
@@ -693,9 +717,10 @@ function DemoMatchDetailScreen(props: {
       key={props.matchId + (hydrated ? "-ready" : "-initial")}
       initialState={state}
       demoReady={hydrated}
-      onSubmitParticipation={async () => {
+      onSubmitParticipation={async (requestRole) => {
         const request = actions.submitParticipation({
           matchId: props.matchId,
+          requestRole,
           requestedCount: 1,
           message: "",
         });
@@ -740,10 +765,11 @@ export function MatchDetailScreen({
         initialState={stateSnapshot}
         profileCompletionEnabled
         hydratePersonalState={hydratePersonalState}
-        onSubmitParticipation={async () => {
+        onSubmitParticipation={async (requestRole) => {
           const request = unwrapAction(await submitParticipationAction({
             matchId,
             termsVersion: stateSnapshot.matches.find((row) => row.id === matchId)?.terms_version,
+            requestRole,
             requestedCount: 1,
             message: "",
           }));

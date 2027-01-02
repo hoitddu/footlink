@@ -17,7 +17,7 @@ function CopyInvitation({ invitation, dismiss }: { invitation: NewInvitation; di
   const [status, setStatus] = useState("");
   const { link, url } = invitation;
   const message = [
-    "⚽ 수원에서 같이 공 차실 분, 풋링크에 초대합니다!",
+    "⚽ 경기 남부에서 같이 공 차실 분, 풋링크에 초대합니다!",
     "만 19세 이상이라면 아래 링크를 열고 간편 로그인으로 가입해 주세요.",
     "최대 " + link.capacity + "명 · " + shortDate(link.expiresAt) + "까지",
     link.matchId ? "가입 후 경기 화면에서 따로 참가 신청해 주세요. 자리는 모집자가 확정합니다." :

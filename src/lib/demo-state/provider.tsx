@@ -6,6 +6,7 @@ import { DEMO_STORAGE_KEY, createDemoSeed, normalizeDemoState } from "@/lib/demo
 import {
   acceptParticipation as acceptParticipationState,
   cancelMatch as cancelMatchState,
+  reopenMatch as reopenMatchState,
   requestCancellation as requestCancellationState,
   cancelEntireMatch as cancelEntireMatchState,
   sweepDemoLifecycle,
@@ -135,6 +136,11 @@ export function DemoAppProvider({
         },
         cancelEntireMatch(matchId) {
           const result = cancelEntireMatchState(latest.current, matchId);
+          commit(result.state);
+          return result.match;
+        },
+        reopenMatch(matchId) {
+          const result = reopenMatchState(latest.current, matchId);
           commit(result.state);
           return result.match;
         },

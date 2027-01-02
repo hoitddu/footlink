@@ -14,6 +14,7 @@ import type { SubmitParticipationInput } from "@/lib/types";
 
 type WorkflowRPC =
   | "apply_to_match"
+  | "apply_to_match_role"
   | "accept_match_request"
   | "confirm_match_request"
   | "withdraw_match_request"
@@ -69,7 +70,8 @@ export async function submitParticipationAction(input: SubmitParticipationInput)
     const error = validateParticipation(input);
     if (error) throw new Error(error);
     assertDatabaseId(input.matchId);
-    return transition("apply_to_match", {
+    return transition(input.requestRole ? "apply_to_match_role" : "apply_to_match", {
+      ...(input.requestRole ? { p_request_role: input.requestRole } : {}),
       p_terms_version: input.termsVersion ?? null, p_match_id: input.matchId, p_requested_count: input.requestedCount, p_message: input.message.trim() || null,
     });
   });

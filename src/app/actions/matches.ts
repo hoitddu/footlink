@@ -50,6 +50,8 @@ export async function createMatchAction(input: CreateMatchInput, edit?: EditTarg
         max_group_size: input.max_group_size,
         skill_level: input.skill_level,
         position_targets: input.position_targets,
+        position_slots: input.position_slots ?? {},
+        team_fee: input.team_fee ?? null,
         contact_type: input.contact_type,
         creator_profile_id: currentProfile.id,
         contact_link: normalizedContactValue,
@@ -136,6 +138,19 @@ export async function cancelMatchAction(matchId: string) {
   });
 }
 
+
+export async function reopenMatchAction(matchId: string) {
+  return safeAction(async () => {
+    assertDatabaseId(matchId);
+    const profile = await requireCurrentProfile();
+    const db = await createServerSupabaseClient();
+    const { error, data } = await db.rpc("reopen_match", { p_match_id: matchId });
+    if (error || data !== matchId) throw toUserFacingError(error, "남은 자리와 경기 상태를 다시 확인해 주세요.");
+    invalidateActivitySnapshotServerCache(profile.id);
+    for (const path of ["/home", "/activity", "/ops", "/match/" + matchId]) revalidatePath(path);
+    return { id: matchId };
+  });
+}
 
 export async function listingDraftsAction(ownerId: string, sourceId?: string, editing = false) {
   return safeAction(async () => {

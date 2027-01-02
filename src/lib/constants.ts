@@ -10,6 +10,12 @@ export const AGE_BANDS = [
 
 export const REGION_OPTIONS: RegionOption[] = [
   { slug: "suwon", label: "수원", area: "gyeonggi", lat: 37.2636, lng: 127.0286 },
+  { slug: "hwaseong", label: "화성(동탄)", area: "gyeonggi", lat: 37.1995, lng: 126.8315 },
+  { slug: "osan", label: "오산", area: "gyeonggi", lat: 37.1498, lng: 127.0772 },
+  { slug: "pyeongtaek", label: "평택", area: "gyeonggi", lat: 36.9921, lng: 127.1127 },
+  { slug: "anyang", label: "안양", area: "gyeonggi", lat: 37.3943, lng: 126.9568 },
+  { slug: "yongin", label: "용인", area: "gyeonggi", lat: 37.2411, lng: 127.1776 },
+  { slug: "ansan", label: "안산", area: "gyeonggi", lat: 37.3219, lng: 126.8309 },
 ];
 
 export const SPORT_OPTIONS: Array<{ value: SportType; label: string }> = [
@@ -69,7 +75,7 @@ export const TIME_WINDOW_LABELS: Record<FeedTimeWindow, string> = {
 export const RADIUS_OPTIONS = [
   { value: 3, label: "3km" },
   { value: 5, label: "5km" },
-  { value: 999, label: "수원 전체" },
+  { value: 999, label: "전체 지역" },
 ] as const;
 
 export const SKILL_LEVELS: SkillLevel[] = ["beginner", "low", "mid", "high"];

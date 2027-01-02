@@ -173,7 +173,7 @@ test("filling two spots expires surplus applications and undo restores one spot"
   }
 
   expect(state.matches[0].remaining_slots).toBe(2);
-  expect(cancelMatch(state, created.match.id).match.status).toBe("cancelled");
+  expect(cancelMatch(state, created.match.id).match.status).toBe("matched");
   state = confirmParticipation(state, ids[0]).state;
   expect(state.matches[0]).toMatchObject({ status: "open", remaining_slots: 1 });
   state = confirmParticipation(state, ids[1]).state;
@@ -205,6 +205,6 @@ test("withdrawal permits a fresh application, and host cancellation rejects pend
   expect(withdrawn.request.status).toBe("withdrawn");
   const retry = submitParticipation(withdrawn.state, input);
   const closed = cancelMatch(switchProfile(retry.state, seed.currentProfileId), created.match.id);
-  expect(closed.match.status).toBe("cancelled");
+  expect(closed.match.status).toBe("matched");
   expect(closed.state.participationRequests.find((item) => item.id === retry.request.id)?.status).toBe("rejected");
 });
