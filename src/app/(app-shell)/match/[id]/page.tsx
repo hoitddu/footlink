@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { brand } from "@/lib/brand";
 import { listingPreview, type PreviewFields } from "@/lib/listing-template";
 import { assertDatabaseId } from "@/lib/listing-validation";
 import { createPublicServerSupabaseClient } from "@/lib/supabase/server";
@@ -27,11 +28,10 @@ export async function generateMetadata({ params }: MatchPageProps): Promise<Meta
     } catch { /* Unavailable or invalid listings use a generic card. */ }
   }
   const summary = listingPreview(match, Date.now());
-  const images = ["/og-share-v4.jpg"];
   return {
     ...summary, robots: { index: false, follow: false },
-    openGraph: { ...summary, images, siteName: "FootLink", locale: "ko_KR" },
-    twitter: { ...summary, images, card: "summary_large_image" },
+    openGraph: { ...summary, images: [brand.share], siteName: "FootLink", locale: "ko_KR" },
+    twitter: { ...summary, images: [brand.social], card: "summary_large_image" },
   };
 }
 

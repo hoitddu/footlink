@@ -16,7 +16,7 @@ async function openTrial(page: Page) {
 test("one local trial changes seats only on approval, without credentials, web requests or persistence", async ({page}) => {
   await page.goto(origin, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "첫 방문자 시안" }).click();
-  await expect(page.getByText("사람이 부족하면 모집하고, 뛰고 싶으면 신청하세요.", { exact: true })).toBeVisible();
+  await expect(page.getByText("7일 내 모집 중인 경기가 없어요.", { exact: true })).toBeVisible();
   const before = await page.evaluate(() => [JSON.stringify(localStorage), JSON.stringify(sessionStorage)]);
   const traffic: string[] = [];
   page.on("request", request => {

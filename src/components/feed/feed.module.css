@@ -1,194 +1,258 @@
-.board {color:var(--foreground); letter-spacing:-.022em}
-.mobileBrand, .head, .sports, .controls, .filterHead, .filterHead h2, .controls label, .controls button, .applied, .filterHead button, .finalSpot, .fee, .venue p, .specs {
-  display:flex;align-items:center
+.board {
+  --gutter:15px;
+  --panel-radius:20px;
+  color:var(--foreground);
+  letter-spacing:-.034em;
 }
-.mobileBrand {gap:6px; min-height:48px; margin-right:-6px}
-.mobileBrand > a:first-child {min-height:44px; display:flex;align-items:center;}
-.region {position:relative; min-height:44px; display:inline-flex; align-items:center; gap:4px; font-size:14px; font-weight:720}
-.region select {cursor:pointer;position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px}
-.region:focus-within {outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
-.mobileBrand .region {margin-left:auto}
-.region svg {color:var(--accent)}
-.head .region {display:none}
-.categories {display:flex;gap:5px;margin-bottom:7px}
-.categories button {
-  min-height:44px;flex:auto;padding:5px 7px;border:1px solid #dfe4ef;border-radius:12px;background:white;
-  font-size:14px;font-weight:700;color:#475874;letter-spacing:-.03em
+.mobileBrand,.mobileBrand a,.region,.search,.viewSwitch,.allDates,.controls,.sports,.filterTrigger,.categories,
+.summary,.refresh,.evening,.sort,.applied,.kicker,.filterHead,.filterHead h2,.filterHead button,.finalSpot,.pricing {
+  display:flex;
+  align-items:center;
 }
-.categories button:hover {border-color:#8aa6ff}
-.categories button[aria-pressed=true] {background:#244ff1;color:#fff;border-color:#244ff1}
-.info {margin:2px 0 10px;font-size:13px;line-height:1.5;color:#42516e;font-weight:560;word-break:keep-all}
-.applyFilters {position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:8px;padding:12px 0;background:white;border-top:1px solid #edf0f6}
-.fields button {scroll-margin-bottom:95px}
-.head {margin:16px 0 12px;min-height:44px;flex-wrap:wrap}
-.head h1 {font-size:clamp(24px,6.6vw,30px);font-weight:850;line-height:1.24;letter-spacing:-.055em}
-.head > button {width:44px; height:44px;display:grid;place-items:center; color:var(--muted)}
-.head > button:hover {color:var(--accent)}
-.sports {margin-left:auto; border-radius:12px; background:#e6eaf2; padding:3px}
-.sports button {min-height:44px;min-width:clamp(45px,13vw,72px);font-size:14px;font-weight:700;color:#566274;border-radius:9px}
-.sports button[aria-pressed=true] {background:white;color:#14203b;box-shadow:0 1px 5px #1420351f;font-weight:800}
-.sports button:hover {color:var(--accent)}
-.demo {font-size:13px;font-weight:550;color:var(--muted); margin:-5px 0 12px}
-.layout {display:grid;grid-template-columns: minmax(0,1fr)}
-.picker {position:sticky;z-index:20;top:0;padding-top:3px;background:var(--background)}
-.dates {
-  display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:2px; padding:7px;
-  background:linear-gradient(116deg,#0e182b,#1a2946);color:white;border-radius:18px;
+.mobileBrand {
+  min-height:66px;
+  gap:4px;
+  margin:calc(0px - max(10px, env(safe-area-inset-top))) -16px 14px;
+  padding:max(10px, env(safe-area-inset-top)) 16px 10px;
+  background:white;
+  border-bottom:1px solid var(--border);
 }
-.dates button {
-  position:relative;min-width:0;border-radius:12px;display:flex;flex-direction:column;align-items:center;
-  justify-content:center;gap:4px;font-weight:600;font-size:13px;line-height:1.1;min-height:64px;transition:background-color .18s,transform .18s;
+.mobileBrand a {min-height:44px;justify-content:center}
+.mobileBrand a:first-child {margin-right:auto}
+.recruit {
+  position:relative;isolation:isolate;padding:0 15px;gap:5px;
+  font-size:15px;font-weight:700;color:white;white-space:nowrap;
 }
-.dates button:active {transform:scale(.96)}
-.dates button span {color:#bfccdf;font-size:12px}
-.dates button[data-weekday="6"] span {color:#8cbcff}
-.dates button[data-weekday="0"] span {color:#ffaba9}
-.dates button strong {font-size:17px;letter-spacing:-.028em;font-weight:780;font-variant-numeric:tabular-nums}
-.dates button i {position:absolute;bottom:6px;width:4px;height:4px;background:var(--volt);border-radius:50%}
-.dates button:first-child {gap:5px}
-.dates button:hover {background:#ffffff16}
-.dates button[aria-pressed=true] {color:#0d182f; background:var(--volt);font-weight:800}
-.dates button[aria-pressed=true] span {font-weight:750;color:#0d182f}
-.dates button[aria-pressed=true] i {background:#101828}
-.dates button:focus-visible {outline:2px solid white;outline-offset:1px}
-.controls {gap:5px;flex-wrap:wrap;padding:9px 0;line-height:1.2}
-.summary {display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;margin-right:auto;font-size:14px;font-weight:760}
-.viewSwitch {display:flex;align-items:center;border-radius:12px;background:#e6eaf2;padding:0 3px}
-.controls .viewSwitch button {min-height:44px;gap:5px;font-size:14px;font-weight:700;color:#475874;padding-inline:11px}
-.controls .viewSwitch button::before {background:transparent;border:0;border-radius:9px}
-.controls .viewSwitch button[aria-pressed=true] {color:white}
-.controls .viewSwitch button[aria-pressed=true]::before {background:#14203b}
-.viewSwitch button[aria-pressed=true] svg {color:var(--volt)}
-.controls .viewSwitch button:hover:not([aria-pressed=true]) {color:var(--accent)}
-.viewSwitch button:focus-visible {outline-offset:0;border-radius:10px}
-.controls b {color:#234ce8; font-weight:850}
-.evening,.sort,.filterTrigger {min-height:44px;gap:5px;font-size:13px;font-weight:670;color:#36445b;letter-spacing:-.025em}
-.sort label {position:relative;gap:3px;min-height:44px;padding-inline:5px 0;cursor:pointer}
-.sort label:focus-within {outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
-.sort select {cursor:pointer;position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px}
-.controls button {position:relative; isolation:isolate; padding:0 9px}
-.controls button::before {position:absolute;z-index:-1;inset:3px 0;content:"";background:white;border-radius:10px;border:1px solid #dfe4ef;}
-.controls button[aria-pressed=true],.controls button[data-active=true] {color:#163bc9}
-.controls button[aria-pressed=true]::before,.controls button[data-active=true]::before {background:#ebf0ff;border-color:#90a9ff}
-.controls button:hover::before {border-color:#8aa6ff}
-.applied {gap:6px; color:#2442ad; margin:-2px 0 9px;min-height:44px; font-size:14px;font-weight:680}
+.recruit::before {content:"";position:absolute;inset:3px 0;z-index:-1;background:var(--foreground);border-radius:99px}
+.demo {font-size:13px;font-weight:550;color:var(--muted);margin-bottom:10px}
+.layout {display:grid;grid-template-columns:minmax(0,1fr)}
+.panel,.rail {background:white;border:1px solid var(--border);border-radius:var(--panel-radius);box-shadow:0 3px 12px #06142f03}
+
+.hero {
+  position:relative;isolation:isolate;overflow:hidden;border-radius:var(--panel-radius);color:white;
+  background:linear-gradient(118deg,#1339d7,var(--accent) 54%,#285afa);
+  margin-bottom:14px;
+}
+.emptyMark {display:block;width:74px;height:46px;background:var(--accent)}
+.hero::before {
+  content:"";position:absolute;pointer-events:none;z-index:-1;
+  height:91%;width:65%;right:-19%;top:5%;
+  background:white;opacity:.13;transform:rotate(-22deg);
+}
+.hero::before,.emptyMark {
+  -webkit-mask:url(/motion/short.svg) center/contain no-repeat;
+  mask:url(/motion/short.svg) center/contain no-repeat;
+}
+.hero > a {display:block;padding:19px 21px;border-radius:inherit}
+.hero > a:focus-visible,.dots button:focus-visible {outline:2px solid white;outline-offset:-4px}
+.kicker {gap:7px;font-size:14px;font-weight:720;color:var(--volt)}
+.hero h2 {margin:7px 0 3px;font-size:21px;letter-spacing:-.045em;font-weight:780;line-height:1.33;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.hero p {color:#edf2ff;font-size:14px;font-weight:520}
+.hero p span {display:none}
+.hero strong {
+  display:inline-flex;margin-top:15px;background:var(--volt);color:var(--foreground);
+  font-size:13px;border-radius:7px;padding:4px 10px;font-weight:750;
+}
+.dots {position:absolute;bottom:11px;right:11px;display:flex}
+.dots button {width:30px;height:44px;display:grid;place-items:center;border-radius:14px}
+.dots button::after {content:"";background:#ffffff6e;border-radius:99px;width:7px;height:7px;transition:width .18s}
+.dots button[aria-pressed=true]::after {width:18px;background:white}
+
+.picker {
+  position:sticky;z-index:20;top:0;background:white;padding:9px var(--gutter) 4px;
+  border-radius:var(--panel-radius) var(--panel-radius) 0 0;border-bottom:1px solid var(--border);
+}
+.toolbar {display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center}
+.region,.sort {width:fit-content;max-width:100%;position:relative;min-height:44px;gap:4px}
+.region {font-size:19px;line-height:1.25;letter-spacing:-.055em;font-weight:780}
+.region svg,.sort svg {flex:none}
+.region select,.sort select {cursor:pointer;position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px}
+.region:focus-within,.sort:focus-within {outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+.search,.allDates,.viewSwitch,.sports button,.filterTrigger,.categories button,.evening,.refresh {
+  position:relative;isolation:isolate;justify-content:center;min-height:44px;gap:5px;
+  font-weight:620;letter-spacing:-.03em;font-size:14px;border-radius:99px;
+}
+.search,.refresh {width:44px}
+.viewSwitch {gap:0;margin-left:5px}
+.viewSwitch button {
+  display:flex;align-items:center;justify-content:center;gap:4px;min-height:44px;min-width:44px;
+  border-radius:99px;padding-inline:5px;
+}
+.viewSwitch button:first-child:not([aria-pressed=true]) {padding-left:11px}
+.viewSwitch button:last-child:not([aria-pressed=true]) {padding-right:11px}
+.viewSwitch button[aria-pressed=true] {color:var(--accent)}
+.viewSwitch button[aria-pressed=true] svg {background:var(--accent-soft);padding:6px;width:30px;height:30px;border-radius:99px}
+.viewSwitch::before,.sports button::before,.filterTrigger::before,.allDates::before {
+  content:"";position:absolute;inset:4px 0;z-index:-1;border:1px solid var(--border);border-radius:99px;
+}
+.searchBox {grid-area:2/1/3/-1;min-width:0;min-height:44px;padding:0 14px;margin:6px 0;border-radius:14px;background:var(--background);font-size:16px}
+.dates {display:contents}
+.allDates {grid-column:3;min-width:55px;padding:0 5px}
+.allDates::before {border-color:transparent}
+.allDates[aria-pressed=true],.search[aria-expanded=true],.evening[aria-pressed=true] {color:var(--accent);font-weight:750}
+.allDates[aria-pressed=true]::before {background:var(--accent-soft)}
+.days {grid-area:3/1/4/-1;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin:8px 0 11px}
+.days button {
+  position:relative;display:flex;width:min(100%,64px);justify-self:center;flex-direction:column;
+  justify-content:center;align-items:center;gap:1px;min-height:60px;line-height:1.35;
+  font-size:13px;font-weight:520;border-radius:12px;transition:background-color .18s;
+}
+.days button[data-weekday="6"] {color:var(--accent)}
+.days button[data-weekday="0"] {color:#cb2940}
+.days button strong {font-size:18px;letter-spacing:-.035em;font-weight:750;font-variant-numeric:tabular-nums}
+.days button i {position:absolute;bottom:4px;width:4px;height:4px;background:var(--accent);border-radius:50%}
+.days button[aria-pressed=true] {color:white;background:var(--accent);font-weight:660}
+.days button[aria-pressed=true] i {background:var(--volt)}
+.controls {justify-content:space-between;gap:4px}
+.sports {gap:6px}
+.sports button,.filterTrigger {min-width:54px;padding:0 13px;color:#485773}
+.sports button[aria-pressed=true] {color:white;font-weight:700}
+.sports button[aria-pressed=true]::before {background:var(--foreground);border-color:var(--foreground)}
+.filterTrigger {gap:7px}
+.filterTrigger[data-active=true] {color:var(--accent)}
+.filterTrigger[data-active=true]::before {border-color:var(--accent);background:var(--accent-soft)}
+.categories {margin-top:1px;gap:5px;justify-content:space-between}
+.categories button {flex:1;color:var(--muted);white-space:nowrap}
+.categories button:nth-child(3) {flex:1.7}
+.categories button[aria-pressed=true] {color:var(--accent);font-weight:800}
+.categories button[aria-pressed=true]::after {
+  content:"";position:absolute;bottom:-5px;left:6%;right:6%;height:3px;background:currentColor;border-radius:3px 3px 0 0;
+}
+
+.results {padding:4px var(--gutter) 7px}
+.summary {flex-wrap:wrap;gap:0 4px;font-weight:760;font-size:16px}
+.summary b {color:var(--accent);font-weight:800}
+.refresh {margin-right:auto;color:var(--muted)}
+.evening,.sort {font-size:13px;font-weight:600;color:var(--muted)}
+.evening {padding:0 8px;gap:4px}
+.sort {justify-content:flex-end}
+.info,.applied {margin:2px 0 8px;font-size:13px;line-height:1.5;color:#495a76;font-weight:540}
+.applied {gap:6px;color:var(--accent);min-height:44px;font-size:14px;font-weight:680}
 .rail {display:none}
-.fields fieldset {margin:18px 0; min-width:0}
-.fields legend {font-size:15px; font-weight:760;margin-bottom:10px}
+.applyFilters {position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:8px;padding:12px 0;background:white;border-top:1px solid var(--border)}
+.fields button {scroll-margin-bottom:95px}
+.fields fieldset {margin:18px 0;min-width:0}
+.fields legend {font-size:15px;font-weight:760;margin-bottom:10px}
 .fields fieldset div {display:flex;gap:6px;flex-wrap:wrap}
-.fields fieldset button {background:white; min-height:44px; border-radius:11px; padding:8px 10px; font-size:14px; font-weight:650; color:#475874;border:1px solid #dbe1ee;flex:auto}
-.fields fieldset button:hover {border-color:#90a9ff}
-.fields fieldset button[aria-pressed=true] {color:#133fd9; background:#f0f4ff;border-color:#244ff1}
-.finalSpot {font-size:14px; font-weight:650;gap:9px; min-height:44px; color:#36445b}
-.finalSpot span {border:1px solid #b6c1d8; border-radius:6px; display:grid;place-items:center;height:19px;width:19px}
+.fields fieldset button {
+  background:white;min-height:44px;border-radius:99px;padding:8px 10px;
+  font-size:14px;font-weight:620;color:#485773;border:1px solid var(--border);flex:auto;
+}
+.fields fieldset button[aria-pressed=true] {color:var(--accent);background:var(--accent-soft);border-color:var(--accent);font-weight:730}
+.finalSpot {font-size:14px;font-weight:650;gap:9px;min-height:44px;color:#36445b}
+.finalSpot span {border:1px solid #b6c1d8;border-radius:6px;display:grid;place-items:center;height:19px;width:19px}
 .finalSpot[aria-pressed=true] span {background:var(--accent);border-color:var(--accent);color:white}
-.gameLink {display:block;min-height:44px;scroll-margin-block:12rem 7rem;overflow-wrap:anywhere;border-radius:18px;transition:transform .18s}
-.gameLink:active {transform:scale(.99)}
-.game {
-  background:white;border:1px solid var(--border);box-shadow:var(--shadow);border-radius:18px;
-  padding:16px 17px;display:grid;grid-template-columns:minmax(0,1fr) auto;
-  grid-template-areas:"time slot" "venue venue" "specs fee";
-  gap:12px 6px; align-items:center;position:relative;transition:border-color .2s,box-shadow .2s;
+
+.gameLink {display:block;min-height:44px;scroll-margin-block:270px 100px;overflow-wrap:anywhere}
+.gameLink + .gameLink {border-top:1px solid var(--border)}
+.game {display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:16px 0;line-height:1.4}
+.game time {
+  display:flex;flex-direction:column;align-items:center;font-variant-numeric:tabular-nums;
+  font-weight:540;font-size:13px;letter-spacing:-.025em;color:var(--muted);gap:1px;
 }
+.game time small {font-size:12px;color:var(--accent);font-weight:660}
+.game time span {text-align:center}
+.game time strong {font-size:18px;color:var(--foreground);font-weight:790;letter-spacing:-.04em}
+.venue h2 {display:flex;justify-content:space-between;gap:7px;font-size:17px;font-weight:760;letter-spacing:-.04em}
+.venue svg {flex:none;margin-top:2px}
+.venue h2 svg {color:#7686a4;transition:transform .18s}
+.venue p,.pricing {display:flex;gap:4px;margin-top:4px;font-size:13px;font-weight:510;color:var(--muted)}
+.pricing {margin-top:9px;flex-wrap:wrap;gap:5px 7px}
+.pricing strong {color:var(--foreground);font-weight:750;white-space:nowrap}
+.pricing strong[data-free=true] {color:var(--accent)}
+.slot {border-radius:6px;padding:4px 7px;background:var(--accent-soft);color:#163ecc;font-size:12px;font-weight:730;line-height:1.25}
+.slot[data-last=true] {background:#eeffac;color:#263403}
+.slot[data-team=true] {background:#e1f8f3;color:#076250}
+.venue .roles {color:#076250;font-weight:620;margin-top:7px}
+
 @media(hover:hover) {
-  .gameLink:hover .game {border-color:#9ab3ff;box-shadow:0 6px 18px #1936ac0d}
-  .gameLink:hover .fee svg {color:var(--accent);transform:translate(2px,-2px)}
+  .days button:hover:not([aria-pressed=true]),.gameLink:hover {background:#f5f8ff}
+  .gameLink:hover h2,.gameLink:hover svg,.refresh:hover,.search:hover,.sort:hover,.evening:hover,.categories button:hover {color:var(--accent)}
+  .gameLink:hover h2 svg {transform:translate(2px,-2px)}
+  .sports button:hover::before,.filterTrigger:hover::before,.viewSwitch:hover::before,.fields fieldset button:hover {border-color:#90a9ff}
 }
-.game time {grid-area:time;display:flex; align-items:baseline; flex-wrap:wrap; font-variant-numeric:tabular-nums;font-weight:660;line-height:1.15;column-gap:4px;row-gap:5px; letter-spacing:-.025em}
-.game time small {font-size:13px; color:#556277;margin-right:3px}
-.game time strong {font-size:21px; color:#234ce8; font-weight:820}
-.game time span {font-size:14px;color:#4e5c73}
-.venue {grid-area:venue;min-width:0}
-.venue h2 {font-size:20px;letter-spacing:-.038em;font-weight:790;line-height:1.3}
-.venue p {align-items:flex-start; gap:4px;font-size:14px;font-weight:500;color:#58667f; margin-top:5px;line-height:1.4}
-.venue svg {margin-top:2px; flex:none}
-.slot {
-  grid-area:slot;justify-self:end;padding:5px 9px; border-radius:8px;background:#eaf0ff;
-  color:#2042c6;font-size:13px;line-height:1.3;font-weight:760
+@media(max-width:374px) {
+  .board {--gutter:10px}
+  .mobileBrand {gap:0}
+  .recruit {padding-inline:11px}
+  .hero > a {padding-inline:16px}
+  .region {font-size:16px;gap:2px}
+  .search,.refresh {width:37px}
+  .allDates {min-width:48px;padding:0 3px;gap:3px}
+  .viewSwitch {margin-left:2px}
+  .viewSwitch span {display:none}
+  .days {gap:1px}
+  .days button {font-size:12px}
+  .days button strong {font-size:16px}
+  .sports {gap:4px}
+  .sports button,.filterTrigger {min-width:46px;font-size:13px;padding-inline:10px;gap:4px}
+  .categories button {font-size:13px}
+  .summary {gap:1px;font-size:15px}
+  .evening,.sort {font-size:12px;gap:3px}
+  .evening {padding:0 5px}
+  .game {gap:7px;grid-template-columns:60px minmax(0,1fr)}
+  .venue h2 {font-size:16px}
 }
-.slot[data-team=true] {background:#e5f8f3; color:#076250}
-.roles {grid-column:1/-1;border-top:1px solid #e8ecf4;padding-top:10px;display:flex;flex-wrap:wrap;
-  align-items:center;gap:6px 14px;font-size:14px;color:#263b5b;font-weight:650;line-height:1.45}
-.roles strong {color:#076250}
-.slot[data-last=true] {color:#183202; background:#d5ff77}
-.specs {grid-area:specs; gap:6px; flex-wrap:wrap; color:#47566e;font-size:13px;font-weight:600; line-height:1.4}
-.specs span:first-child {color:#1d44c6;font-weight:780}
-.specs span[data-sport="soccer"] {color:#00695a}
-.fee {grid-area:fee;justify-self:end;max-width:140px;text-align:right;word-break:keep-all;gap:3px;font-size:16px;line-height:1.35;font-weight:800}
-.fee svg {color:#6b7891;transition:transform .2s}
-@media(max-width:559px) {
-  .summary {width:100%;justify-content:space-between}
-  .sort {margin-left:auto}
-  .controls {padding-bottom:5px}
+@media(min-width:360px) and (max-width:389px) {
+  .days {margin-inline:-6px;gap:1px}
 }
-@media(max-width:419px) {
-  .dates {grid-template-columns:repeat(4,minmax(44px,1fr));padding:5px;gap:3px}
-  .dates button {flex-direction:row;min-height:44px}
-  .dates button i {bottom:3px}
-}
-@media(max-width:369px) {
-  .categories {gap:3px}
-  .categories button {font-size:13px;padding:4px 6px}
-  .controls {gap:3px}
-  .summary {font-size:13px}
-  .controls button {font-size:12px; padding-inline:6px;gap:3px}
-  .sort label {padding-left:2px}
-  .head h1 {font-size:23px}
-  .game {padding:14px}
-  .dates {padding:6px 4px}
-  .dates button {font-size:12px}
-  .dates button strong {font-size:15px}
-  .game time strong {font-size:18px}
-  .game time span,.game time small,.slot {font-size:12px}
-  .fee {font-size:15px}
-  .specs {font-size:12px;gap:4px}
+@media(max-width:359px) {
+  .days {grid-template-columns:repeat(4,minmax(44px,1fr));margin:6px 0}
+  .days button {flex-direction:row;gap:5px;min-height:44px;width:100%}
+  .days button i {bottom:3px}
 }
 @media(min-width:600px) {
-  .dates {padding:10px}
-  .dates button {min-height:74px;gap:5px;font-size:15px}
-  .dates button strong {font-size:22px}
-  .dates button span {font-size:14px}
-  .controls {padding:12px 0;gap:10px}
-  .summary {font-size:17px}
-  .controls button,.sort {font-size:15px}
-  .controls button {padding-inline:13px}
-  .game {grid-template-columns:114px minmax(0,1fr) minmax(105px, max-content);grid-template-areas:"time venue slot" "time venue fee" "time specs fee";gap:6px 20px;padding:23px 22px}
-  .game time {align-self:stretch;justify-content:center;align-items:flex-start;flex-direction:column;border-right:1px dashed #d0d8e5;gap:4px;}
-  .game time small {font-size:14px}
-  .game time strong {font-size:28px}
-  .game time span {font-size:15px}
-  .venue h2 {font-size:21px}
-  .specs {font-size:14px;gap:8px}
-  .slot {font-size:14px}
-  .fee {font-size:18px;align-self:end}
+  .board {--gutter:24px;--panel-radius:24px}
+  .hero > a {padding:24px 28px}
+  .hero::before {width:52%;right:-6%;height:130%;top:-13%}
+  .hero h2 {font-size:26px}
+  .hero p,.kicker {font-size:16px}
+  .hero p span {display:inline}
+  .dots {right:22px;bottom:16px}
+  .picker {padding-top:14px}
+  .region {font-size:22px}
+  .days {margin:12px 0;gap:6px}
+  .days button {min-height:70px;font-size:14px;border-radius:15px}
+  .days button strong {font-size:21px}
+  .viewSwitch,.sports button,.filterTrigger,.categories button,.sort,.evening {font-size:15px}
+  .sports button,.filterTrigger {padding-inline:18px}
+  .categories {max-width:460px}
+  .results {padding-top:8px}
+  .summary {font-size:18px}
+  .evening {margin-right:12px}
+  .info {font-size:14px}
+  .game {grid-template-columns:88px minmax(0,1fr);gap:20px;padding:20px 0}
+  .game time {font-size:14px}
+  .game time strong {font-size:23px}
+  .game time small,.slot {font-size:14px}
+  .venue h2 {font-size:20px}
+  .venue p,.pricing {font-size:15px}
+  .pricing {gap:9px}
 }
 @media(min-width:960px) {
-  .mobileBrand, .controls .filterTrigger, .applied {display:none}
+  .mobileBrand,.controls .filterTrigger,.applied {display:none}
   .layout {grid-template-columns:276px minmax(0,1fr);gap:24px;align-items:start}
-  .head {margin:0 0 21px}
-  .head .region {display:inline-flex;padding:0 13px;border:1px solid var(--border);border-radius:12px;background:white;margin-left:8px}
-  .categories {gap:8px}
-  .categories button {font-size:15px}
-  .info {font-size:14px}
-  .head h1 {font-size:33px}
-  .head > button {width:44px}
-  .sports button {min-height:44px; min-width:80px;font-size:16px}
-  .demo {margin:-16px 0 20px; font-size:14px}
-  .rail {display:block;background:white;border:1px solid var(--border);border-radius:18px;padding:14px 19px;box-shadow:var(--shadow)}
+  .demo {font-size:14px}
+  .rail {display:block;padding:14px 19px}
   .filterHead {justify-content:space-between}
-  .filterHead h2 {gap:8px;font-size:18px;font-weight:800;letter-spacing:-.04em}
-  .filterHead button {gap:4px;min-height:44px;font-size:14px;font-weight:650;color:#274ed9}
+  .filterHead h2 {gap:8px;font-size:18px;font-weight:780;letter-spacing:-.04em}
+  .filterHead button {gap:4px;min-height:44px;font-size:14px;font-weight:650;color:var(--accent)}
   .filterHead button:disabled {color:#697790}
-  .fields fieldset {margin:0; padding:19px 0;border-top:1px solid #edf0f6}
+  .fields fieldset {margin:0;padding:19px 0;border-top:1px solid var(--border)}
   .fields legend {float:left;width:100%}
   .fields fieldset div {clear:left}
-  .fields fieldset button {padding:8px 6px;min-height:41px}
+  .fields fieldset button {padding:8px 6px}
   .fields fieldset:last-of-type button {font-size:13px}
-  .picker {padding:0;top:72px}
+  .picker {display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:16px;top:calc(var(--app-sticky-top) - 16px);padding-bottom:10px}
+  .toolbar {grid-column:1/-1}
+  .categories {width:100%;justify-self:end;margin:0}
+  .categories button[aria-pressed=true]::after {bottom:-11px}
+  .gameLink {scroll-margin-top:300px}
 }
 @media(min-width:960px) and (min-height:820px) {
   .rail {position:sticky;top:var(--app-sticky-top)}
 }
-@media(max-height:560px) {
+@media(max-height:640px) {
   .picker {position:static}
+  .gameLink {scroll-margin-top:12px}
 }

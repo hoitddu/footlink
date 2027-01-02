@@ -94,7 +94,7 @@ function NotificationsScreenBody({
   return (
     <div className="space-y-4">
       <ScreenHeader />
-      <div role="group" aria-label="알림 필터" className="grid grid-cols-2 gap-1 rounded-[18px] bg-[#e6ebf3] p-1 min-[960px]:w-[440px]">
+      <div role="group" aria-label="알림 필터" className="grid grid-cols-2 gap-1 rounded-2xl border border-border bg-white p-1 min-[960px]:w-[440px]">
         <ActivityFilterButton
           active={filter === "unread"}
           count={unreadNotificationIds.length}

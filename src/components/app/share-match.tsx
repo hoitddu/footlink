@@ -55,18 +55,18 @@ export function ShareMatch({ match }: { match: Match }) {
   }
 
   return (
-    <div>
+    <div className="flex flex-wrap gap-2">
       <button type="button" onClick={share} aria-label={`${title} 경기 공유하기`}
-        className="inline-flex min-h-11 items-center gap-2 rounded-xl px-1 text-sm font-bold text-[#2044d4] hover:underline">
+        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-accent-soft px-3 text-sm font-bold text-accent hover:underline">
         <Share2 size={16} aria-hidden="true" />경기 공유하기
       </button>
       <button type="button" onClick={copyPost}
-        className="inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm font-bold text-[#2044d4] hover:underline">
+        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-accent-soft px-3 text-sm font-bold text-accent hover:underline">
         <ClipboardCopy size={16} aria-hidden="true" />카톡 모집글 복사
       </button>
       {manualCopy && <textarea aria-label="카톡 모집글" readOnly rows={9} value={manualCopy}
         className="w-full rounded-xl border p-3 text-sm" onFocus={event => event.currentTarget.select()} />}
-      <p role="status" className="text-sm text-[#556277]">{message}</p>
+      <p role="status" className="w-full text-sm text-muted empty:hidden">{message}</p>
       {manualUrl && <input readOnly aria-label="경기 링크" className="mt-2 min-h-11 w-full min-w-0 rounded-xl border px-2"
         value={manualUrl} onFocus={(event) => event.currentTarget.select()} />}
     </div>

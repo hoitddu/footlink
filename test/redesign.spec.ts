@@ -74,7 +74,7 @@ test("small phones, landscape, tablets and desktop show all entry actions withou
       return [image.naturalWidth, image.naturalHeight];
     }));
   });
-  expect(assets).toEqual([[1200, 630], [192, 192], [512, 512]]);
+  expect(assets).toEqual([[1200, 600], [192, 192], [512, 512], [512, 512]]);
   for (const [width, height] of [[320,640], [390,844], [812,375], [768,1024], [1366,850]]) {
     await page.setViewportSize({ width, height });
     for (const name of ["이 경기 보기", "전체 경기 보기", "용병 모집하기"]) {

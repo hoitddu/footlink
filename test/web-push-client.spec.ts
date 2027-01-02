@@ -193,7 +193,7 @@ test("worker hides unrecognized payloads, has no fetch handler, opens only the l
   listeners.get("notificationclick")!(event);
   await Promise.all(pending);
   expect(events).toEqual([
-    ["풋링크",{body:"새 알림이 있어요. 풋링크에서 확인해 주세요.",icon:"/footlink-192-v4.png"}],
+    ["풋링크",{body:"새 알림이 있어요. 풋링크에서 확인해 주세요.",icon:"/motion/icon-192.png"}],
     "close","/notifications",
   ]);
 });

@@ -1,43 +1,39 @@
 import type { Metadata, Viewport } from "next";
 
+import { brand } from "@/lib/brand";
 import "@/app/globals.css";
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#101828",
+  themeColor: "#ffffff",
 };
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://footlink-gray.vercel.app"),
-  title: "FootLink",
-  description: "경기 남부에서 풋살·축구 경기를 찾고 용병을 모집하세요.",
+  title: brand.title,
+  description: brand.description,
   manifest: "/manifest.webmanifest",
   openGraph: {
-    title: "FOOTLINK",
-    images: [
-      {
-        // Versioned filename busts Facebook/Twitter/KakaoTalk crawler caches.
-        // Bump the version (og-share-v5.jpg, ...) whenever the image changes.
-        url: "/og-share-v4.jpg",
-        width: 1200,
-        height: 630,
-        alt: "FOOTLINK",
-      },
-    ],
+    title: "풋링크",
+    siteName: "FootLink",
+    locale: "ko_KR",
+    description: brand.description,
+    images: [brand.share],
   },
   twitter: {
     card: "summary_large_image",
-    title: "FOOTLINK",
-    images: ["/og-share-v4.jpg"],
+    title: brand.title,
+    description: brand.description,
+    images: [brand.social],
   },
   icons: {
     icon: [
-      { url: "/footlink-192-v4.png", sizes: "192x192", type: "image/png" },
-      { url: "/footlink-512-v4.png", sizes: "512x512", type: "image/png" },
+      { url: "/motion/favicon.png", sizes: "32x32", type: "image/png" },
+      { url: "/motion/favicon.svg", sizes: "any", type: "image/svg+xml" },
     ],
-    apple: [{ url: "/footlink-touch-v4.png", sizes: "180x180", type: "image/png" }],
+    apple: [{ url: "/motion/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
 };
 

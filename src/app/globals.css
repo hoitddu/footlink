@@ -1,24 +1,31 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Pretendard Variable";
+  font-weight: 100 900;
+  font-display: swap;
+  src: local("Pretendard Variable"), url("./fonts/PretendardVariable.woff2") format("woff2");
+}
+
 :root {
   --app-width: 680px;
   --app-sticky-top: 10px;
-  --background: #f4f6fa;
-  --foreground: #101828;
+  --background: #f3f6fb;
+  --foreground: #06142f;
   --card: #fff;
   --card-strong: #fff;
-  --muted: #556277;
-  --border: #e0e5ef;
-  --accent: #244ff1;
+  --muted: #52627a;
+  --border: #e3e8f0;
+  --accent: #1945f5;
   --accent-foreground: #fff;
-  --accent-soft: #eaf0ff;
+  --accent-soft: #edf2ff;
   --surface: white;
   --surface-strong: #f1f4fa;
   --surface-muted: #f6f8fc;
-  --volt: #c4fa35;
-  --shell-background: #0d162a;
+  --volt: #d1fc38;
+  --shell-background: #06142f;
   --shell-surface: #172337;
-  --shell-surface-strong: #101828;
+  --shell-surface-strong: #06142f;
   --shell-border: #ffffff1c;
   --shell-foreground: #fff;
   --shell-muted: #b9c6da;
@@ -56,7 +63,7 @@
     min-height: 100vh;
     font-family: var(--font-korean);
     color: var(--foreground);
-    letter-spacing: -.02em;
+    letter-spacing: -.032em;
     word-break: keep-all;
     overflow-wrap: anywhere;
     -webkit-tap-highlight-color: transparent;
@@ -64,7 +71,7 @@
   a, button:not(:disabled), select { cursor: pointer; }
   button, a { touch-action: manipulation; }
   :focus-visible {
-    outline: 3px solid #244ff1;
+    outline: 3px solid #1945f5;
     outline-offset: 2px;
   }
   :where(input, select, textarea, button) { font-family: inherit; }
@@ -79,13 +86,39 @@
   padding-top: max(10px, env(safe-area-inset-top));
 }
 .fl-wordmark {
-  display: inline-flex; align-items: center; gap: 7px; color: #0d162a;
-  white-space: nowrap; font-size: 22px; font-weight: 1000; line-height: 1;
+  display: inline-block;
+  width: clamp(118px, 37vw, 154px);
+  max-width: 100%;
+  aspect-ratio: 690 / 108;
+  background: url("/motion/wordmark-on-white.svg") center / contain no-repeat;
+  vertical-align: middle;
 }
-.fl-wordmark span { letter-spacing: -.052em; transform: skew(-12deg); }
-.fl-wordmark svg { color: #244ff1; width: 1.52em; height: auto; }
-.fl-wordmark[data-inverse="true"] { color: white; }
-.fl-wordmark[data-inverse="true"] svg { color: #c4fa35; }
+.fl-wordmark[data-inverse="true"] {background-image:url("/motion/wordmark.svg")}
+.fl-motion-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(115deg, #1439d9, var(--accent) 58%, #2957f5);
+  color: white;
+}
+.fl-motion-hero::before {
+  content:"";
+  position:absolute;
+  inset:-4% -18% 0 auto;
+  width:68%;
+  background:white;
+  mask: url("/motion/short.svg") center / contain no-repeat;
+  opacity:.09;
+  transform:rotate(-20deg);
+  pointer-events:none;
+  z-index:-1;
+}
+.fl-brand-bar {display:flex;align-items:center;gap:5px}
+.fl-brand-bar > :first-child {margin-right:auto;display:flex;align-items:center;min-height:44px}
+.fl-recruit {
+  display:inline-flex;align-items:center;gap:5px;padding-inline:14px;height:40px;
+  background:var(--foreground);color:white;border-radius:99px;font-size:15px;font-weight:750;
+}
 .fl-header {
   display:grid; grid-template-columns:44px minmax(0,1fr) 44px;
   align-items:center; gap:8px; min-height:52px;
@@ -103,10 +136,19 @@
   .fl-header {display:flex; gap:14px; min-height:48px; margin-bottom:24px}
   .fl-header h1 {text-align:left;font-size:30px;font-weight:850;letter-spacing:-.045em}
   .fl-header .fl-bell {display:none}
-  .fl-wordmark {font-size:24px}
+  .fl-wordmark {width:172px}
+  .fl-brand-bar {display:none}
 }
-@media (max-width:359px) {
-  .fl-wordmark {font-size:19px; gap:4px}
+@media(max-width:959px) {
+  .fl-header, .fl-brand-bar {
+    margin-inline:-16px;
+    margin-top:calc(-1 * max(10px, env(safe-area-inset-top)));
+    padding:calc(8px + env(safe-area-inset-top)) 10px 8px;
+    background:white;
+    border-bottom:1px solid var(--border);
+  }
+  .fl-brand-bar {padding:calc(11px + env(safe-area-inset-top)) 18px 11px}
+  .fl-header h1 {font-size:18px}
 }
 
 .safe-bottom {
@@ -132,7 +174,7 @@
   input[type="checkbox"], input[type="radio"] {accent-color: var(--accent)}
   summary {cursor:pointer}
   a,button,summary,input,select,textarea {scroll-margin-block:12px}
-  ::selection {background:#b6ceff; color:#101828}
+  ::selection {background:#b6ceff; color:#06142f}
 }
 .fl-sheet {animation: sheet-open .2s ease-out}
 @keyframes sheet-open {from {opacity:0; margin-bottom:-12px} to {opacity:1; margin-bottom:0}}
@@ -141,7 +183,7 @@
   .fl-sheet > [aria-hidden] {display:none}
 }
 .shell-card {
-  background: #101828;
+  background: #06142f;
   color: #f5faf7;
   border: 1px solid var(--shell-border);
 }
@@ -156,7 +198,7 @@
 .shell-chip-active {
   background: rgba(244, 247, 241, 0.98);
   border: 1px solid rgba(244, 247, 241, 0.85);
-  color: #101828;
+  color: #06142f;
   box-shadow: 0 10px 20px rgba(4, 10, 6, 0.24);
 }
 
@@ -208,8 +250,8 @@
   display: none;
 }
 
-.kinetic-gradient { background: #101828; }
-.lime-glow { box-shadow: 0 3px 10px #10182818; }
+.kinetic-gradient { background: #06142f; }
+.lime-glow { box-shadow: 0 3px 10px #06142f18; }
 
 @keyframes flash-toast {
   0% {

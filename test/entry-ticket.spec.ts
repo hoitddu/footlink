@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { kickoffLabel, matchSummary, nextTicket } from "@/lib/entry-ticket";
+import { kickoffLabel, matchSummary, nextTicket, ticketCounts } from "@/lib/entry-ticket";
 import type { Match } from "@/lib/types";
 
 const now = Date.parse("2027-01-01T19:30:00+09:00");
@@ -38,6 +38,17 @@ const game: Match = {
 test("the landing ticket exposes only allowlisted public fields, even for enriched feed rows", () => {
   const enriched = { ...game, organizer: { nickname: "private" }, distanceKm: 1.2 };
   expect(nextTicket([enriched], now)).toStrictEqual(publicFields);
+});
+
+test("home filter counts use only eligible listings and never include host, venue, contact or participant data", () => {
+  const items = [game, { ...game, remaining_slots: 0, team_remaining: true },
+    { ...game, remaining_slots: 0 }, { ...game, on_hold: true },
+    { ...game, start_at: "2027-01-07T15:00:00Z" }];
+  const row = { region_slug: "suwon", start_at: game.start_at, sport_type: "futsal" };
+  expect(ticketCounts(items, now)).toStrictEqual([
+    { ...row, remaining_slots: 2, team_remaining: false },
+    { ...row, remaining_slots: 0, team_remaining: true },
+  ]);
 });
 
 test("only open regional recruitment listings with available places qualify", () => {

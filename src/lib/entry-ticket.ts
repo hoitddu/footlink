@@ -12,8 +12,30 @@ export type EntryTicket = {
   access: "member" | "guest" | "suspended";
   match: TicketMatch | null;
   invitesOpen?: boolean;
+  counts?: ReturnType<typeof ticketCounts>;
+  hasMore?: boolean;
   asOf: number;
 };
+
+function eligible(match: Match, now: number, end: number) {
+  const at = Date.parse(match.start_at);
+  return at > now && at < end && match.status === "open" && !match.on_hold &&
+    REGION_OPTIONS.some(region => region.slug === match.region_slug) &&
+    match.listing_type === "mercenary" && hasVacancy(match);
+}
+
+// Project the same already-visible feed page for local date, sport and area filters.
+// Deliberately omit even the venue name and ID from these counts.
+export function ticketCounts(matches: readonly Match[], now: number) {
+  const end = kstStartOfDay(now) + 7 * KST_DAY_MS;
+  return matches.filter(match => match.mode === "solo" && eligible(match, now, end)).map(match => ({
+    region_slug: match.region_slug,
+    start_at: match.start_at,
+    sport_type: match.sport_type ?? "futsal",
+    remaining_slots: match.remaining_slots,
+    team_remaining: match.team_remaining === true,
+  }));
+}
 
 // The feed already enforces visibility and blocks. Never serialize the full rows
 // (including the host, coordinates and address) to the landing page.
@@ -23,9 +45,7 @@ export function nextTicket(matches: readonly Match[], now: number): TicketMatch 
   let time = end;
   for (const m of matches) {
     const at = Date.parse(m.start_at);
-    if (!(at > now && at < end) || m.status !== "open" || m.on_hold || !REGION_OPTIONS.some(region => region.slug === m.region_slug) ||
-        m.listing_type !== "mercenary" || !hasVacancy(m) ||
-        at > time || (at === time && first && m.id >= first.id)) continue;
+    if (!eligible(m, now, end) || at > time || (at === time && first && m.id >= first.id)) continue;
     time = at;
     first = m;
   }

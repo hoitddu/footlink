@@ -79,7 +79,7 @@ function CountField({ label, value, min, max, onChange }: {
           {value}명
         </output>
         <button type="button" aria-label={label + " 늘리기"} disabled={value >= max} onClick={() => onChange(value + 1)}
-          className="grid size-[44px] shrink-0 place-items-center rounded-xl bg-[#244ff1] text-white disabled:opacity-40">
+          className="grid size-[44px] shrink-0 place-items-center rounded-xl bg-accent text-white disabled:opacity-40">
           <Plus aria-hidden className="size-4" />
         </button>
       </div>
@@ -111,7 +111,7 @@ export function RecruitmentFields({ draft, update, sport }: FieldProps & { sport
           ))}
         </div>
         {draft.audience !== "players" && (
-          <p className="mt-2 text-sm leading-5 text-[#556277]">
+          <p className="mt-2 text-sm leading-5 text-muted">
             {draft.audience === "team" ? "상대팀 1팀을 모집해요." : "개인과 상대팀 1팀의 신청을 따로 받아요."} 팀 대표 한 명이 신청하면 돼요.
           </p>
         )}
@@ -142,7 +142,7 @@ export function RecruitmentFields({ draft, update, sport }: FieldProps & { sport
           ) : (
             <>
               {draft.legacyTargets.length > 0 && (
-                <p className="text-sm text-[#556277]">이전 글의 희망 포지션 · {draft.legacyTargets.map(roleLabel).join(" · ")}</p>
+                <p className="text-sm text-muted">이전 글의 희망 포지션 · {draft.legacyTargets.map(roleLabel).join(" · ")}</p>
               )}
               <CountField label="모집 인원" value={draft.count} min={1} max={9}
                 onChange={count => update({ count })} />
@@ -175,13 +175,13 @@ function FeeField({ label, value, onChange }: { label: string; value: string; on
             onChange={event => onChange(event.target.value)}
             className="h-[44px] min-w-0 flex-1 px-1 text-center text-[16px] font-bold tabular-nums" />
           <span className="text-[14px] font-bold">원</span>
-          <button type="button" className="grid size-[44px] shrink-0 place-items-center rounded-xl bg-[#244ff1] text-white disabled:opacity-40"
+          <button type="button" className="grid size-[44px] shrink-0 place-items-center rounded-xl bg-accent text-white disabled:opacity-40"
             aria-label={label + " 늘리기"} disabled={valid && amount + 1000 > MAX_LISTING_FEE} onClick={() => adjust(1000)}>
             <Plus aria-hidden className="size-4" />
           </button>
         </div>
       </div>
-      <p className="text-sm leading-5 text-[#556277]">
+      <p className="text-sm leading-5 text-muted">
         {valid ? (amount === 0 ? "무료" : formatFee(amount)) + " · 버튼으로 1,000원씩 조절할 수 있어요."
           : !value ? "무료를 선택하거나 금액을 직접 입력하세요." : "금액을 확인해 주세요. 원 단위 숫자로 입력할 수 있어요."}
       </p>

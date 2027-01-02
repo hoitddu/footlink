@@ -14,7 +14,7 @@ const sections = [
 export function SectionHeading({ index }: { index: number }) {
   return (
     <h2 id={sections[index].id + "-title"} className="flex items-center gap-2.5 text-lg font-extrabold tracking-tight sm:text-xl">
-      <span aria-hidden className="inline-flex items-center text-base font-extrabold text-[#244ff1] tabular-nums">
+      <span aria-hidden className="inline-flex items-center rounded-lg bg-accent-soft px-2 py-1 text-sm font-extrabold text-accent tabular-nums">
         {String(index + 1).padStart(2, "0")}
       </span>
       {sections[index].title}
@@ -56,12 +56,14 @@ export function SectionNavigation({ desktop = false, complete, current }: {
   return (
     <nav aria-label="모집 항목 바로가기" className={desktop
       ? "mb-4 hidden border-b border-[#e4e8f0] pb-4 min-[960px]:grid"
-      : "sticky top-0 z-20 grid grid-cols-[1.35fr_1fr_1fr_1fr] gap-1 bg-[#f4f6fa] py-2 min-[960px]:hidden"}>
+      : "sticky top-0 z-20 grid grid-cols-[1.35fr_1fr_1fr_1fr] gap-1 bg-background py-2 min-[960px]:hidden"}>
       {sections.map(({ id, title, name }, index) => (
         <a key={id} href={"#" + id} aria-current={current === index ? "location" : undefined}
           className={cn("flex min-h-11 min-w-0 items-center rounded-xl font-bold tracking-tight transition-colors",
             desktop ? "justify-start gap-2.5 px-2.5 text-sm" : "justify-center gap-1 text-[13px] min-[380px]:text-sm",
-            current === index ? "bg-[#e7edff] text-[#163fdb]" : "text-[#556277] hover:bg-[#e9edf4]")}>
+            !desktop && "rounded-none border-b-[3px]",
+            current === index ? (desktop ? "bg-accent-soft text-accent" : "border-accent text-accent")
+              : "border-border text-muted hover:bg-[#e9edf4]")}>
           {complete[index]
             ? <><Check aria-hidden size={14} strokeWidth={3} /><span className="sr-only">입력 완료</span></>
             : <span aria-hidden className="text-xs tabular-nums">{index + 1}</span>}

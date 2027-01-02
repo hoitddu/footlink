@@ -24,7 +24,6 @@ import { VenueIdentity } from "@/components/match/venue-identity";
 import { FavoriteVenue } from "@/components/maps/favorite-venue";
 import { trackBeta } from "@/lib/beta-events";
 import { FlashBanner } from "@/components/app/flash-banner";
-import { PitchArt } from "@/components/match/pitch-art";
 import styles from "@/components/match/match-layout.module.css";
 import { SectionHeading, SectionNavigation, useActiveSection } from "@/components/create/section-navigation";
 import { MatchReviewSheet } from "@/components/match/match-review-sheet";
@@ -104,7 +103,7 @@ const FUTSAL_FORMAT_OPTIONS: FutsalFormatOption[] = ["4vs4", "5vs5", "6vs6"];
 const WHEEL_ITEM_HEIGHT = 44;
 const DEFAULT_START_BUFFER_MINUTES = 30;
 const FORM_PANEL_CLASS = "surface-card min-w-0 scroll-mt-20 space-y-5 rounded-[18px] p-4 sm:space-y-6 sm:p-6 min-[960px]:scroll-mt-3";
-const FORM_LABEL_CLASS = "block text-[15px] font-bold text-[#101828]";
+const FORM_LABEL_CLASS = "block text-[15px] font-bold text-foreground";
 const MINUTE_MS = 60_000;
 const scheduleDay = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "short",
@@ -217,7 +216,7 @@ function DurationWheelColumn({
 
   return (
     <div className="relative flex-1">
-      <p className="mb-2 text-center text-sm font-bold text-[#556277]">
+      <p className="mb-2 text-center text-sm font-bold text-muted">
         {label}
       </p>
       <div
@@ -241,7 +240,7 @@ function DurationWheelColumn({
               aria-pressed={active}
               onClick={() => onChange(option)}
               className={`flex h-[44px] w-full snap-center rounded-xl items-center justify-center text-center text-[1rem] font-bold transition ${
-                active ? "bg-[#244ff1] text-white" : "text-[#556277]"
+                active ? "bg-accent text-white" : "text-muted"
               }`}
             >
               {formatValue(option)}
@@ -559,8 +558,8 @@ function CreateListingFormBody({
   const missingSection = !complete[0] ? "schedule" : !complete[1] ? "players" : !complete[2] ? "terms" : "contact";
 
   return (
-    <div className="text-[#101828]" onChange={() => setError("")}>
-      <p className="mt-1 mb-1.5 text-sm leading-5 text-[#556277] min-[960px]:mb-5">
+    <div className="text-foreground" onChange={() => setError("")}>
+      <p className="mt-1 mb-1.5 text-sm leading-5 text-muted min-[960px]:mb-5">
         {profileCompletionEnabled
           ? `오늘부터 7일 안에 ${SERVICE_CITIES}에서 열리는 경기를 올릴 수 있어요.`
           : "미리보기용 모집이에요. 실제 연락처는 입력하지 마세요."}
@@ -637,7 +636,7 @@ function CreateListingFormBody({
                 </ChoiceButton>
               </div>
               {validStart ? (
-                <p className="mt-2 text-sm font-semibold tabular-nums text-[#244ff1]">
+                <p className="mt-2 text-sm font-semibold tabular-nums text-accent">
                   {scheduleDay.format(new Date(validStart))} · {formatTimeRange(validStart, durationMinutes)}
                 </p>
               ) : null}
@@ -652,10 +651,10 @@ function CreateListingFormBody({
                 className={cn("flex min-h-14 w-full scroll-my-40 items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors hover:bg-[#edf1ff]",
                   selectedPlace ? "border-[#b9c9fc]" : "border-dashed border-[#93aaf9] bg-[#f3f6ff] text-[#2047d8]")}
               >
-                <MapPin aria-hidden="true" className="size-5 shrink-0 text-[#244ff1]" />
+                <MapPin aria-hidden="true" className="size-5 shrink-0 text-accent" />
                 <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                   <span className="block font-semibold">{selectedPlace?.name ?? "지도에서 경기장 찾기"}</span>
-                  {selectedPlace ? <span className="block text-sm text-[#556277]">{selectedPlace.address}</span> : null}
+                  {selectedPlace ? <span className="block text-sm text-muted">{selectedPlace.address}</span> : null}
                 </span>
                 <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0" />
               </button>
@@ -672,8 +671,8 @@ function CreateListingFormBody({
               </div>
             </fieldset>
             <label className={cn("flex min-h-12 items-center gap-3 rounded-xl px-3.5 py-3 text-[15px] font-semibold",
-              venueConfirmed ? "bg-[#eaf0ff] text-[#1b40cc]" : "bg-[#f4f6fa]", slot ? "cursor-pointer" : "text-[#556277]")}>
-              <input type="checkbox" className="size-5 shrink-0 scroll-my-40 accent-[#244ff1]"
+              venueConfirmed ? "bg-[#eaf0ff] text-[#1b40cc]" : "bg-[#f4f6fa]", slot ? "cursor-pointer" : "text-muted")}>
+              <input type="checkbox" className="size-5 shrink-0 scroll-my-40 accent-accent"
                 ref={booking} checked={venueConfirmed} disabled={!slot}
                 onChange={(event) => setConfirmedSlot(event.target.checked ? slot : "")} />
               <span>구장 예약을 확인했습니다
@@ -727,7 +726,7 @@ function CreateListingFormBody({
                   </ChoiceButton>
                 ))}
               </div>
-              <p className="mt-2 text-sm text-[#556277]">경기 전체의 평균 실력을 골라 주세요.</p>
+              <p className="mt-2 text-sm text-muted">경기 전체의 평균 실력을 골라 주세요.</p>
             </fieldset>
           </section>
 
@@ -746,7 +745,7 @@ function CreateListingFormBody({
                 </label>
               </>
             ) : feesReady ? (
-              <p className="text-sm text-[#556277]">무료 경기로 게시돼요.</p>
+              <p className="text-sm text-muted">무료 경기로 게시돼요.</p>
             ) : null}
             <label className="block space-y-2">
               <span className={FORM_LABEL_CLASS}>구장 이용 및 안전 수칙</span>
@@ -757,7 +756,7 @@ function CreateListingFormBody({
               <span className={FORM_LABEL_CLASS}>우천·취소 시 연락과 환불 기준</span>
               <Textarea className="min-h-24" rows={3} value={policy} maxLength={200}
                 onChange={(event) => setPolicy(event.target.value)} />
-              <span className="block text-sm leading-5 text-[#556277]">
+              <span className="block text-sm leading-5 text-muted">
                 공개되는 내용이에요. 구장 규정에 맞게 수정하고 연락처와 계좌번호는 빼 주세요.
               </span>
             </label>
@@ -795,13 +794,13 @@ function CreateListingFormBody({
                   className="scroll-my-40 pl-10"
                 />
               </div>
-              <p className="mt-2 flex items-start gap-1.5 text-sm leading-5 text-[#556277]">
+              <p className="mt-2 flex items-start gap-1.5 text-sm leading-5 text-muted">
                 <LockKeyhole aria-hidden className="mt-0.5 size-4 shrink-0" />참가가 확정된 선수와 팀 대표에게만 경기 시작 전까지 연락처가 보여요.
               </p>
             </fieldset>
 
             <label className="block space-y-2">
-              <span className={FORM_LABEL_CLASS}>메모 <span className="font-medium text-[#556277]">선택</span></span>
+              <span className={FORM_LABEL_CLASS}>메모 <span className="font-medium text-muted">선택</span></span>
               <Textarea
                 value={note}
                 maxLength={MAX_NOTE_LENGTH}
@@ -809,7 +808,7 @@ function CreateListingFormBody({
                 placeholder="검정 상의를 입고 경기 시작 10분 전에 와 주세요."
                 className="min-h-24 scroll-my-40"
               />
-              <span className="flex items-start justify-between gap-2 text-sm leading-5 text-[#556277]">
+              <span className="flex items-start justify-between gap-2 text-sm leading-5 text-muted">
                 공개 메모에는 연락처를 적지 마세요.
                 <span className="shrink-0 text-[13px] tabular-nums">{note.length} / {MAX_NOTE_LENGTH}</span>
               </span>
@@ -817,10 +816,9 @@ function CreateListingFormBody({
           </section>
         </div>
         <aside ref={summary} className={styles.dock} aria-label="모집 요약">
-          <div className={cn(styles.ink, "mb-3 hidden rounded-xl p-4 min-[960px]:block")}>
-            <PitchArt />
+          <div className="fl-motion-hero mb-3 hidden rounded-2xl p-4 min-[960px]:block">
             <div className="relative">
-              <p className="text-[13px] font-bold text-[#c4fa35]">
+              <p className="text-[13px] font-bold text-[#d1fc38]">
                 {[getSportLabel(sport), sport === "futsal" && futsalFormat, getSkillLevelLabel(level)].filter(Boolean).join(" · ")}
               </p>
               <p className="mt-2 line-clamp-2 text-xl font-extrabold tracking-tight wrap-anywhere">
@@ -845,11 +843,11 @@ function CreateListingFormBody({
           <div className={cn(styles.submit, "space-y-2")}>
             {!error && !createdId && !isSubmitting && clock != null && (
               missing ? (
-                <a href={"#" + missingSection} className="flex min-h-7 items-center justify-center gap-1 text-[13px] font-semibold text-[#556277] hover:text-[#244ff1]">
+                <a href={"#" + missingSection} className="flex min-h-7 items-center justify-center gap-1 text-[13px] font-semibold text-muted hover:text-accent">
                   {missing}<ChevronRight aria-hidden className="size-3.5" />
                 </a>
               ) : (
-                <p className="flex min-h-7 items-center justify-center gap-1.5 text-[13px] font-semibold text-[#244ff1]">
+                <p className="flex min-h-7 items-center justify-center gap-1.5 text-[13px] font-semibold text-accent">
                   <Check aria-hidden className="size-4" />게시 전 내용을 한 번 더 확인할 수 있어요.
                 </p>
               )
@@ -904,10 +902,10 @@ function CreateListingFormBody({
         <SheetContent>
           <div className="space-y-5">
             <div>
-              <SheetTitle className="text-[1.35rem] font-bold tracking-[-0.04em] text-[#101828]">
+              <SheetTitle className="text-[1.35rem] font-bold tracking-[-0.04em] text-foreground">
                 경기 시간을 직접 고르세요
               </SheetTitle>
-              <SheetDescription className="mt-2 text-sm leading-6 text-[#556277]">
+              <SheetDescription className="mt-2 text-sm leading-6 text-muted">
                 시간과 분을 선택하면 종료 시각을 확인할 수 있어요.
               </SheetDescription>
             </div>
@@ -932,13 +930,13 @@ function CreateListingFormBody({
             </div>
 
             <div className="rounded-xl bg-[#edf1ff] p-4">
-              <p className="text-[13px] font-bold text-[#101828]">
+              <p className="text-[13px] font-bold text-foreground">
                 총{" "}
                 {formatDurationMinutes(
                   durationPickerHours * 60 + durationPickerMinutes,
                 )}
               </p>
-              <p className="mt-1 text-base font-bold text-[#244ff1] tabular-nums">
+              <p className="mt-1 text-base font-bold text-accent tabular-nums">
                 {validStart ? formatTimeRange(
                   validStart,
                   durationPickerHours * 60 + durationPickerMinutes,
@@ -1076,7 +1074,7 @@ export function CreateListingForm({
   if (dataSource === "demo") return <DemoCreateListingForm {...source} />;
   if (currentProfile === undefined && failed) return <ProfileLoadError />;
   if (currentProfile === undefined && !ready) {
-    return <p role="status" className="p-4 text-sm text-[#556277]">프로필을 불러오고 있어요.</p>;
+    return <p role="status" className="p-4 text-sm text-muted">프로필을 불러오고 있어요.</p>;
   }
   // Completing a first profile updates the context in place. Keep the new
   // draft mounted through that save. Account switches reload the app shell.
