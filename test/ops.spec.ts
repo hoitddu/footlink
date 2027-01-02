@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { canOpen, gates, validEvidence, requiredChecks, staffingReady } from "../src/lib/beta-safety";
+import { canOpen, gates, validEvidence, requiredChecks, staffingReady, validGroupCapacity } from "../src/lib/beta-safety";
 import { safeAction, unwrapAction } from "../src/lib/errors";
 
 const origin = "http://127.0.0.1:3100";
@@ -29,6 +29,28 @@ test("per-stage checks and current staffing are independent of operator evidence
   expect(staffingReady({verified_operators:1,open_critical:0})).toBe(false);
   expect(staffingReady({verified_operators:2,open_critical:1})).toBe(false);
   expect(staffingReady({verified_operators:2,open_critical:0})).toBe(true);
+});
+
+test("direct launch admits a solo operator only with all 18 checks and no urgent case", () => {
+  const required = requiredChecks(100, true);
+  expect(required).toHaveLength(18);
+  const checks = Object.fromEntries(required.map(code => [code, "확인"]));
+  expect(canOpen(checks, 100, true)).toBe(true);
+  for (const key of required) expect(canOpen({ ...checks, [key]: " " }, 100, true)).toBe(false);
+  expect(canOpen(checks, 30, true)).toBe(false);
+  expect(canOpen(checks, 101, true)).toBe(false);
+  expect(canOpen({ ...checks, G01: "확인", G02: "확인" }, 100)).toBe(false);
+  const solo = { verified_operators: 1, open_critical: 0 };
+  expect(staffingReady(solo, true)).toBe(true);
+  expect(staffingReady(solo, false)).toBe(false);
+  expect(staffingReady({ ...solo, verified_operators: 0 }, true)).toBe(false);
+  expect(staffingReady({ ...solo, open_critical: 1 }, true)).toBe(false);
+  expect(staffingReady({ verified_operators: 1 }, true)).toBe(false);
+});
+
+test("group links admit integer capacities up to 100", () => {
+  for (const n of [1, 4, 30, 31, 99, 100]) expect(validGroupCapacity(n)).toBe(true);
+  for (const n of [NaN, Infinity, -1, 0, 1.2, 101]) expect(validGroupCapacity(n)).toBe(false);
 });
 
 test("only allowlisted server error codes reach the page", async () => {

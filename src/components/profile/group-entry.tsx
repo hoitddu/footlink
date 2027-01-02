@@ -67,7 +67,7 @@ export function GroupEntry({providers}: {providers: SocialProvider[]}) {
       if (result.state === "login") {
         setCopyUrl(location.origin + "/join#" + invite.token);
         signalLaunch("link");
-        if (["failed","email"].includes(new URLSearchParams(location.search).get("social") ?? "")) signalLaunch("login_error");
+        if (["failed","email","busy"].includes(new URLSearchParams(location.search).get("social") ?? "")) signalLaunch("login_error");
       } else if (result.state === "signup") {
         signalLaunch("form");
       } else {

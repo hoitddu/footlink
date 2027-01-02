@@ -92,7 +92,7 @@ export async function opsAction(form: FormData): Promise<Result> {
       if (result.error.message === "ERASURE_UNVERIFIED") return bad("실제 삭제를 확인한 뒤 완료할 수 있어요. 삭제 전에는 처리 중으로 남겨 주세요.");
       if (result.error.message === "SAFETY_REVIEW_PENDING") return bad("이 경기에 남은 중대 신고를 모두 처리한 뒤 제한을 해제하세요.");
       if (result.error.message === "SETTLEMENT_CHANGED") return bad("다른 담당자가 기록을 바꿨어요. 새로고침하고 실제 이체 내역과 다시 대조하세요.");
-      if (result.error.message === "BACKUP_REQUIRED") return bad("이메일 인증을 마친 운영자와 대체 담당자 계정이 모두 필요해요.");
+      if (result.error.message === "BACKUP_REQUIRED") return bad("단계별 초대에는 이메일 인증을 마친 운영자와 대체 담당자가 필요해요.");
       if (result.error.message === "GATE_INCOMPLETE") return bad("필수 확인 항목이나 미해결 중대 신고가 남아 있어요.");
       if (result.error.message === "SUPPLY_INCOMPLETE") return bad("모집자 5명, 3일 이상에 걸친 경기 10건, 한 모집자 비중 40% 이하가 필요해요.");
       if (result.error.message === "CAPACITY_IN_USE") return bad("등록 회원과 유효한 미사용 코드 수를 합한 값보다 낮게 설정할 수 없어요.");

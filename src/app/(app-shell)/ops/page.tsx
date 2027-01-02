@@ -18,7 +18,7 @@ import { GroupInvites } from "@/components/ops/group-invites";
 import { DirectLaunch } from "@/components/ops/direct-launch";
 import { LaunchMonitor } from "@/components/ops/launch-monitor";
 import { getAppDataSource } from "@/lib/app-config";
-import { canOpen, requiredChecks, staffingReady, decisions, gates, kinds, shortDate, states, type Dashboard } from "@/lib/beta-safety";
+import { DIRECT_CAPACITY, canOpen, requiredChecks, staffingReady, decisions, gates, kinds, shortDate, states, type Dashboard } from "@/lib/beta-safety";
 import { socialOrigin, socialProviders } from "@/lib/social-config";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
@@ -62,7 +62,7 @@ export default async function OpsPage() {
   const visibleChecks = Object.entries(gates).filter(([key]) => !direct || !["G01","G02"].includes(key));
   const socialReady = Boolean(socialOrigin() && socialProviders().length);
   const requiresGames = !direct && (control.pilot ? enrolled > 0 && !games.length : control.seats > 5 && stats.supply_ready !== true);
-  const ready = !demo && policyReady && staffingReady(model);
+  const ready = !demo && policyReady && staffingReady(model, direct);
   const eligible = ready && stage === control.seats && canOpen(checks, control.seats, direct) &&
     (!direct || (!control.pilot && socialReady));
   const canIssue = eligible && control.recruiting && !requiresGames && capacityUsed < control.seats &&
@@ -72,8 +72,8 @@ export default async function OpsPage() {
     if (control.pilot) return "초대 관리에서 목록 기반 초대로 전환한 뒤 대관·알림 절차를 다시 확인하세요.";
     if (!policyReady) return "공개 안내를 모두 게시해 주세요.";
     if (!socialReady) return "간편 로그인을 설정하고 가입 화면을 확인해 주세요.";
-    if (!staffingReady(model)) return "인증된 운영자 두 명과 미처리 중대 신고를 확인해 주세요.";
-    return enrolled < 30 ? "" : "이미 회원 한도에 도달했어요.";
+    if (!staffingReady(model, true)) return "인증된 운영자가 1명 이상이고 미처리 중대 신고가 없어야 해요.";
+    return enrolled < DIRECT_CAPACITY ? "" : "이미 회원 한도에 도달했어요.";
   }
   function groupBlockReason() {
     if (!policyReady) return "공개 안내를 모두 게시한 뒤 단톡방 링크를 만들 수 있어요.";
@@ -89,7 +89,7 @@ export default async function OpsPage() {
     if (!control.recruiting) return "초대 중지";
     if (requiresGames) return "초대 보류 · 경기 부족";
     if (!eligible) return "초대 보류 · 운영 조건 확인";
-    if (capacityUsed >= control.seats) return "초대 한도 도달";
+    if (capacityUsed >= control.seats) return reserved > 0 ? "남은 정원 예약 완료" : "초대 한도 도달";
     return canIssue ? "초대 진행 중" : "총무 등록 대기";
   }
   function canStart(cap: number) {
@@ -123,15 +123,16 @@ export default async function OpsPage() {
             <dd className="mt-1 text-[24px] font-extrabold leading-tight tabular-nums sm:text-[32px]">{cancellations.length}<span className="ml-0.5 text-[15px]">건</span></dd>
           </div>
           <div className="min-w-0">
-            <dt className="text-[14px] text-[#d7dfef]">초대 등록</dt>
-            <dd className="mt-1 text-[24px] font-extrabold leading-tight tabular-nums sm:text-[32px]">{enrolled}<span className="text-[15px] font-semibold"> / {control.seats}명</span></dd>
+            <dt className="text-[14px] text-[#d7dfef]">가입 회원</dt>
+            <dd className="mt-1 text-[24px] font-extrabold leading-tight tabular-nums sm:text-[32px]">{enrolled}<span className="text-[15px] font-semibold">{control.recruiting && ` / ${control.seats}`}명</span></dd>
           </div>
         </dl>
         {!demo && <p className="mt-3 text-sm leading-6 text-[#d7dfef]">
-          미사용 코드와 링크 예약 {reserved}명 · 잔여 {Math.max(0, control.seats - capacityUsed)}명
+          {control.recruiting && <>미사용 코드와 링크 예약 {reserved}명 · 미배정 {Math.max(0, control.seats - capacityUsed)}명</>}
           {!policyReady && (
             <span className="block text-[#ffdea0]">신규 초대 불가 · 아래 초대 준비에서 아직 게시하지 않은 안내 항목을 확인하세요.</span>
           )}
+          {direct && model.verified_operators === 1 && <span className="block text-[#ffdea0]">혼자 운영할 때는 신고에 대응할 수 없는 시간에 신규 초대를 중지하세요.</span>}
           {direct && !games.length && <span className="block text-[#ffdea0]">홍보 전에 총무를 초대하고 실제 경기와 대관 내역을 확인하세요.</span>}
         </p>}
       </section>
@@ -244,7 +245,7 @@ export default async function OpsPage() {
         <div className="min-w-0 space-y-4">
           {!demo && <AlertQueue scope="operator" />}
           {!demo && !direct && <DirectLaunch blocked={directBlockReason()}
-            missing={requiredChecks(30,true).filter(key => !checks[key]?.trim())} />}
+            missing={requiredChecks(DIRECT_CAPACITY,true).filter(key => !checks[key]?.trim())} />}
           {!demo && <LaunchReadiness model={model} />}
           <KpiReport stats={stats} />
           {!demo && <Suspense fallback={<p role="status" className={panel}>연락처 보관 현황 확인 중…</p>}><ContactRetention /></Suspense>}
@@ -270,14 +271,14 @@ export default async function OpsPage() {
           <details className={disclosure}>
             <ExpandRow icon={Ticket}>초대 관리</ExpandRow>
             <p className="rounded-xl bg-[#edf1ff] p-3 font-semibold text-[#17389f]">
-              {direct ? "바로 출시 · 30명 한도" : (control.pilot ? "경기별 소수 초대" : "목록 기반 초대") + " · " + (stage ? `${stage}인 단계` : "승인 전")}
+              {direct ? `바로 출시 · ${DIRECT_CAPACITY}명 한도` : (control.pilot ? "경기별 소수 초대" : "목록 기반 초대") + " · " + (stage ? `${stage}인 단계` : "승인 전")}
               {direct ? control.direct_at && " · " + shortDate(control.direct_at) : control.stage_at && " · " + shortDate(control.stage_at)}
             </p>
             <p className="pb-2 text-[#556277]">{direct ?
               "단톡방 링크나 개인 코드로 초대할 수 있어요. 중지하면 링크와 코드가 만료되며 다시 열 때는 출시 승인이 필요해요." :
-              "단계별 초대에서는 첫 5명은 P01~15·M01, 10명은 S01·S02·G01, 30명은 10명 시험과 G02 기록까지 필요해요. 별도 시험 모집 없이 시작하려면 바로 출시를 선택하세요."}</p>
+              "단계별 초대는 인증된 운영자 2명이 필요해요. 첫 5명은 P01~15·M01, 10명은 S01·S02·G01, 30명은 10명 시험과 G02 기록까지 필요해요. 별도 시험 모집 없이 시작하려면 바로 출시를 선택하세요."}</p>
             <p className="pb-2 text-[#556277]">
-              운영자와 대체 담당자 계정은 초대 코드를 사용할 수 없어요.
+              운영자 계정은 초대 코드나 단톡방 링크로 회원 가입을 할 수 없어요.
               {control.pilot && <> <strong>첫 코드는 운영을 맡지 않은 총무 한 명에게 보내세요.</strong> 총무가 경기를 등록하면 대관 내역과 빈자리를 확인한 뒤 단톡방 링크 또는 개인 코드를 보내세요. 참가 확정은 총무가 진행해요.</>}
             </p>
             {!control.recruiting && <details className="border-t border-[#e4e9f1] pb-3">
@@ -294,7 +295,7 @@ export default async function OpsPage() {
             {requiresGames && !demo && (
               <p className="rounded-xl bg-[#fff3df] p-3 text-[#743607]">
                 {control.pilot ? "해당 경기의 대관 내역을 대조하고 모집 상태와 남은 자리를 확인하세요." :
-                  "향후 7일간 모집자 5명 이상, 경기 10건 이상, 3일 이상 분산, 한 모집자 비중 40% 이하가 필요해요."}
+                  "단계별 초대에는 향후 7일간 모집자 5명 이상, 경기 10건 이상, 3일 이상 분산, 한 모집자 비중 40% 이하가 필요해요."}
                 조건을 충족할 때까지 참가자 코드 발급과 등록이 보류돼요.
               </p>
             )}

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getAppDataSource } from "@/lib/app-config";
+import { validGroupCapacity } from "@/lib/beta-safety";
 import { assertDatabaseId } from "@/lib/listing-validation";
 import { socialOrigin, socialProviders } from "@/lib/social-config";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -20,7 +21,7 @@ const reasons: Record<string, string> = {
   OPERATOR_REQUIRED: "운영자 권한을 확인해 주세요.",
   CAPACITY: "초대할 수 있는 인원이 바뀌었어요. 남은 인원을 확인해 주세요.",
   GATE_INCOMPLETE: "필수 확인표와 미처리 중대 신고를 확인해 주세요.",
-  BACKUP_REQUIRED: "이메일 인증을 마친 운영자와 대체 담당자가 필요해요.",
+  BACKUP_REQUIRED: "단계별 초대에는 이메일 인증을 마친 운영자와 대체 담당자가 필요해요.",
   SUPPLY_INCOMPLETE: "모집자와 경기 수가 부족해요. 초대 관리에서 조건을 확인해 주세요.",
   STAGE_INCOMPLETE: "초대 관리에서 현재 참여 한도와 승인 상태를 확인해 주세요.",
   PILOT_MATCH_REQUIRED: "총무가 등록한 경기 중 대관 확인을 마치고 빈자리가 있는 경기를 선택하세요.",
@@ -34,8 +35,8 @@ function readLink(row: GroupLink): GroupLink {
   if (matchId !== null) assertDatabaseId(matchId);
   if (typeof createdAt !== "string" || !Number.isFinite(Date.parse(createdAt)) ||
       typeof expiresAt !== "string" || !Number.isFinite(Date.parse(expiresAt)) ||
-      typeof revoked !== "boolean" || ![capacity, joined, remaining].every(Number.isSafeInteger) ||
-      capacity < 1 || capacity > 30 || joined < 0 || remaining < 0 || joined + remaining > capacity) {
+      typeof revoked !== "boolean" || !validGroupCapacity(capacity) ||
+      ![joined, remaining].every(Number.isSafeInteger) || joined < 0 || remaining < 0 || joined + remaining > capacity) {
     throw new Error("Invalid invite summary");
   }
   return { id, matchId, createdAt, expiresAt, revoked, capacity, joined, remaining };
@@ -69,7 +70,7 @@ export async function updateGroupLink(form: FormData): Promise<Result> {
   const days = Number(form.get("days"));
   const matchId = create && form.get("match") ? String(form.get("match")) : null;
   const id = create ? null : String(form.get("id"));
-  if (create && (!Number.isSafeInteger(limit) || limit < 1 || limit > 30 ||
+  if (create && (!validGroupCapacity(limit) ||
                  !Number.isSafeInteger(days) || days < 1 || days > 7)) {
     return bad("초대 인원과 사용 기간을 확인해 주세요.");
   }

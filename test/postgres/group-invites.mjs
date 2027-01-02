@@ -50,7 +50,7 @@ try {
   await assert.rejects(control(op.db,"list"),/OPERATOR_REQUIRED/);
   await claims(op.db,op.sid);
   await assert.rejects(create(1),/GATE_INCOMPLETE/);
-  for (const [limit,days] of [[null,1],[0,1],[31,1],[1,0],[1,null],[1,8]]) {
+  for (const [limit,days] of [[null,1],[0,1],[101,1],[1,0],[1,null],[1,8]]) {
     await assert.rejects(create(limit,days),/INVALID_ACTION/);
   }
   for (const token of [null,"","a","F".repeat(64),"0".repeat(64)]) {
@@ -59,6 +59,7 @@ try {
   for (let i=1;i<=15;i++) await stage("check","P"+String(i).padStart(2,"0"),"격리 검증");
   await stage("check","M01","격리 검증");
   await stage("start","5");
+  await assert.rejects(create(100),/CAPACITY/);
   await assert.rejects(create(1,3,randomUUID()),/PILOT_MATCH_REQUIRED/);
   const first = await create(3);
   assert.match(first.token,/^[0-9a-f]{64}$/);

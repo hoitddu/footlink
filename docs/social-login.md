@@ -18,6 +18,8 @@
 2. [Google 설정](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)은 선택 사항이다. 웹 애플리케이션용 OAuth 클라이언트와 기본 범위 `openid`, `userinfo.email`, `userinfo.profile`을 설정한다. Supabase Google 공급자에 클라이언트 ID와 보안 비밀을 입력한다. 외부 공개 전에 동의 화면의 대상과 게시 상태를 확인한다.
 3. 로그인 제공자가 전달하는 정보, 보관 및 삭제, 위탁과 국외 처리 내용을 공개 안내에 반영하고 확인한다. 공개 안내 5개가 모두 갖춰져야 버튼이 노출된다. 운영 서버에 `FOOTLINK_OAUTH_PROVIDERS=kakao` 또는 `google`, 두 곳 모두 준비되면 `kakao,google`을 설정하고 다시 배포한다. 공급자 비밀 키는 Supabase에만 입력한다. 유료 기능 활성화나 별도 문자 발송은 필요하지 않다. 공개 전 각 공급자의 실제 무료 한도를 확인한다.
 
+카카오만 사용하면 로그아웃 상태에서 카카오 버튼만 표시한다. 별도 이메일 로그인을 제공하려면 [메일 복구](auth-delivery.md) 검증 후 `FOOTLINK_EMAIL_LOGIN=ready`를 설정한다. 이메일 경기 알림 설정은 별도다. 로그인 요청 한도 초과 시에는 자동 재시도 없이 원래 초대 화면에서 다시 시도할 수 있다.
+
 ## 개방 전 확인과 중단
 
 - 본인 소유 계정으로 `/account`에서 취소와 재로그인을 확인한다. 카카오톡 안에서는 Google 로그인 대신 복사 버튼을 제공한다. 링크를 Safari나 Chrome에 붙여 넣고 **그 브라우저에서 다시 시작**한다.

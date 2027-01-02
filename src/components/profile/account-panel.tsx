@@ -60,7 +60,7 @@ function useResendTimer() {
   return { seconds, remaining, start };
 }
 
-export function AccountPanel({ owner, email, returnTo, providers }: { providers: SocialProvider[]; owner: string | null; email: string | null; returnTo: string }) {
+export function AccountPanel({ owner, email, returnTo, providers, kakaoOnly }: { kakaoOnly: boolean; providers: SocialProvider[]; owner: string | null; email: string | null; returnTo: string }) {
   const [address, setAddress] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
@@ -113,6 +113,16 @@ export function AccountPanel({ owner, email, returnTo, providers }: { providers:
     }
   }
 
+  if (kakaoOnly && !owner) {
+    return (
+      <section className="surface-card min-w-0 space-y-4 p-4 sm:p-6">
+        <h2 className="text-xl font-extrabold">카카오로 로그인</h2>
+        <p className="text-sm leading-6 text-[#475569]">다른 기기에서도 같은 카카오계정으로 로그인하세요. 처음 가입할 때는 단톡방에서 받은 초대 링크를 열어 주세요.</p>
+        <SocialLogin providers={providers} returnTo={returnTo} />
+      </section>
+    );
+  }
+
   return (
     <>
       <section className="surface-card min-w-0 space-y-4 p-4 sm:p-6">
@@ -122,7 +132,7 @@ export function AccountPanel({ owner, email, returnTo, providers }: { providers:
           {email ? "이메일 연결 완료" : owner ? "익명 계정에 이메일 연결" : "이메일로 다시 로그인"}
         </h2>
         {email ? (
-          <p className="wrap-anywhere rounded-xl bg-[#edf1ff] p-4 text-sm leading-6 text-[#263b73]">{email} 주소로 새 기기에서도 내 활동을 불러올 수 있어요.</p>
+          <p className="wrap-anywhere rounded-xl bg-[#edf1ff] p-4 text-sm leading-6 text-[#263b73]">{email}{kakaoOnly ? " · 새 기기에서도 같은 카카오계정으로 로그인하세요." : " 주소로 새 기기에서도 내 활동을 불러올 수 있어요."}</p>
         ) : (
           <p className="text-sm leading-6 text-[#556277]">
             {owner ? "인증을 마칠 때까지 이 브라우저에서 로그아웃하거나 쿠키를 지우지 마세요. 이미 사용한 초대 코드는 다시 쓸 수 없고 다른 계정과 기록을 합칠 수 없어요."

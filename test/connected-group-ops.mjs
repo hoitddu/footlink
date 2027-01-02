@@ -14,10 +14,10 @@ export function createGroupOpsFixture(origin, matchId, onReserved) {
       const { p_action: action } = params;
       if (action !== "list") calls.push(params);
       if (action === "create") {
-        if (link) return reply(400, { message: "CAPACITY" });
-        link = { id, matchId, capacity: 4, joined: 0, remaining: 4, revoked: false,
+        if (link && !link.revoked) return reply(400, { message: "CAPACITY" });
+        link = { id, matchId: params.p_match, capacity: params.p_limit, joined: 0, remaining: params.p_limit, revoked: false,
           createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 86400000).toISOString() };
-        onReserved(4);
+        onReserved(params.p_limit);
         return reply(200, { token, links: [link] });
       }
       if (action === "revoke" && params.p_id === id) {
@@ -80,10 +80,10 @@ export function createGroupOpsFixture(origin, matchId, onReserved) {
   function direct(rpc, req, reply) {
     if (rpc === "beta_dashboard") {
       return reply(200, {
-        verified_operators: 2, open_critical: 0,
-        control:{seats:active?30:10,stage:active?30:0,pilot:false,recruiting:active,direct_release:active},
+        verified_operators: 1, open_critical: 0,
+        control:{seats:active?100:10,stage:active?100:0,pilot:false,recruiting:active,direct_release:active},
         checks:Object.fromEntries(["M01","S01","S02",...Array.from({length:15},(_,i)=>"P"+String(i+1).padStart(2,"0"))].map(k=>[k,"모의 확인"])),
-        stats: { invited:0, reserved:0, supply_ready:false }, games:[], cases:[], cancellations:[], refunds:[],
+        stats: { invited:0, reserved:link?.remaining ?? 0, supply_ready:false }, games:[], cases:[], cancellations:[], refunds:[],
       });
     }
     let body = "";
@@ -97,6 +97,7 @@ export function createGroupOpsFixture(origin, matchId, onReserved) {
       }
       if (params.p_action === "pause") {
         active = false;
+        if (link) link = { ...link, remaining: 0, revoked: true };
         return reply(200,"ok");
       }
       reply(400,{message:"INVALID_ACTION"});
@@ -105,6 +106,8 @@ export function createGroupOpsFixture(origin, matchId, onReserved) {
 
   async function launch(page) {
     await page.goto(origin + "/ops");
+    await page.getByText("이메일 인증 계정 1개 · 최소 1개").filter({visible:true}).waitFor();
+    await page.getByText("필수 증빙 18 / 18").filter({visible:true}).waitFor();
     const approval = page.getByRole("button", { name:"바로 출시 승인하고 초대 열기" });
     const form = page.locator("form").filter({has:approval});
     await form.getByRole("checkbox").check();
@@ -115,8 +118,18 @@ export function createGroupOpsFixture(origin, matchId, onReserved) {
     await page.getByText("필수 증빙 18 / 18").filter({visible:true}).waitFor();
     const panel = page.getByRole("region", { name: "단톡방 초대 링크" });
     await panel.getByRole("button", { name:"단톡방 링크 만들기" }).waitFor();
-    assert.equal(await panel.locator("[name=limit] option").count(), 30);
+    assert.equal(await panel.locator("[name=limit] option").count(), 100);
+    assert.equal(await panel.locator("[name=limit]").inputValue(), "100");
     assert.equal(await panel.locator("[name=match]").inputValue(), "");
+    await panel.getByRole("checkbox").check();
+    await panel.getByRole("button", { name:"단톡방 링크 만들기" }).click();
+    const message = await panel.getByLabel("단톡방에 보낼 초대 문구").inputValue();
+    assert.match(message, /최대 100명/);
+    assert.deepEqual(calls.at(-1), { p_action:"create", p_limit:100, p_days:3, p_match:null, p_id:null });
+    await panel.getByRole("button", { name:"초대장 닫기" }).click();
+    await panel.getByText(/가입 0 \/ 100명 · 잔여 100명/).waitFor();
+    await panel.getByText(/남은 정원이 없어요/).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await page.getByText("모든 신규 초대 중지", { exact:true }).filter({visible:true}).click();
     const pause = page.getByRole("button", { name:"신규 초대 중지", exact:true });
     await page.locator("form").filter({has:pause}).getByRole("checkbox").check();
@@ -124,7 +137,7 @@ export function createGroupOpsFixture(origin, matchId, onReserved) {
     await approval.waitFor();
     assert.equal(decisions[1].p_action,"pause");
     assert.equal(await panel.locator("[name=limit]").count(),0);
-    console.log("PASS direct operator opening and pause, no legacy trial approvals, no fictitious games");
+    console.log("PASS solo operator launch, 100-seat group link and pause, no legacy trial approvals, no fictitious games");
   }
 
   return { handle, exercise, direct, launch };

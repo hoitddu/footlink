@@ -6,7 +6,7 @@ import { Copy, Link2 } from "lucide-react";
 import { updateGroupLink, type GroupLink, type NewInvitation } from "@/app/actions/group-admin";
 import { ExpandRow } from "@/components/beta/expand-row";
 import { Button } from "@/components/ui/button";
-import { shortDate, type Dashboard } from "@/lib/beta-safety";
+import { DIRECT_CAPACITY, shortDate, type Dashboard } from "@/lib/beta-safety";
 
 const field = "block w-full min-w-0 max-w-full rounded-xl border border-[#d3dae6] bg-white px-2 py-3 text-base font-medium";
 const warning = "rounded-xl bg-[#fff3df] p-3 text-[#743607]";
@@ -127,7 +127,7 @@ export function GroupInvites({ links, blocked, available, pilot, games }: Props)
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="min-w-0 space-y-1 font-bold">가입 한도
-                <select name="limit" className={field} defaultValue={Math.min(4, available)} key={available}>
+                <select name="limit" className={field} defaultValue={available === DIRECT_CAPACITY ? available : Math.min(4, available)} key={available}>
                   {Array.from({ length: available }, (_, i) => <option value={i + 1} key={i}>{i + 1}명</option>)}
                 </select>
               </label>
@@ -137,7 +137,7 @@ export function GroupInvites({ links, blocked, available, pilot, games }: Props)
                 </select>
               </label>
             </div>
-            <p className="text-[#556277]">가입 한도만큼 정원을 미리 확보해요. 경기와 연결하면 모집이 끝나거나 빈자리가 없을 때 가입이 보류돼요.</p>
+            <p className="text-[#556277]">지금 최대 {available}명까지 초대할 수 있어요. 가입 한도만큼 정원을 미리 확보해요. 경기와 연결하면 모집이 끝나거나 빈자리가 없을 때 가입이 보류돼요.</p>
             <label className={confirmation}><input name="confirmed" className={check} type="checkbox" required />공유할 단톡방과 인원을 확인했어요.</label>
             <Button type="submit" className="w-full">단톡방 링크 만들기</Button>
           </fieldset>
@@ -181,7 +181,7 @@ export function GroupInvites({ links, blocked, available, pilot, games }: Props)
             );
           })}
         </ul>}
-      {links && links.length >= 50 && <p className="text-[#556277]">사용 중인 링크를 먼저, 최대 50개까지 표시해요.</p>}
+      {links && links.length >= DIRECT_CAPACITY && <p className="text-[#556277]">사용 중인 링크를 먼저, 최대 {DIRECT_CAPACITY}개까지 표시해요.</p>}
     </section>
   );
 }

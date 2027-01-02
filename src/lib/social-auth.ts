@@ -20,7 +20,7 @@ export function destination(value: unknown) {
   return value === "/join" ? "/join" : accountReturn(value);
 }
 
-export function redirectBack(origin: string, path: string, failure?: "cancelled" | "failed" | "session" | "email") {
+export function redirectBack(origin: string, path: string, failure?: "cancelled" | "failed" | "session" | "email" | "busy") {
   const target = new URL(failure && path !== "/join" ? "/account" : path, origin);
   if (failure) {
     target.searchParams.set("social", failure);
