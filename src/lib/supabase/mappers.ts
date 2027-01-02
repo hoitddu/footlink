@@ -50,6 +50,7 @@ export function mapMatchRow(row: MatchRowLike): Match {
     on_hold: row.on_hold === true,
     venue_confirmed: row.venue_confirmed,
     venue_verified: row.venue_verified,
+    venue_self_verified: row.venue_self_verified === true,
     terms_version: row.terms_version,
     cancel_policy: row.cancel_policy,
     settlement: row.settlement,

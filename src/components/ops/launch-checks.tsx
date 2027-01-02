@@ -86,7 +86,7 @@ function Review({ readiness, live, children }: Props & { readiness: LaunchReadin
   const busy = pending || refreshing;
 
   return (
-    <section className={panel} aria-label="출시 전 확인">
+    <section id="launch-checks" className={panel} aria-label="출시 전 확인">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-[19px] font-extrabold tracking-tight">출시 전 확인</h2>
         <span role="status" className="rounded-full bg-[#edf1ff] px-3 py-1 font-bold text-[#17389f] tabular-nums">
@@ -147,7 +147,7 @@ function Review({ readiness, live, children }: Props & { readiness: LaunchReadin
         </p>
       </form>
       {live && <p className="rounded-xl bg-[#f4f6fa] px-3 py-2 text-[#34466c]">
-        예약을 대조한 뒤 모집자가 만든 초대 링크를 한 명에게만 보내세요. 운영자 본인 경기는 다른 운영자가 대조해야 해요. 두 기기에서 신청·확정·취소 후 남은 자리, 연락처 표시와 알림을 함께 확인하세요.
+        혼자 운영 중이라면 <a href="#venue-checks" className="font-bold text-[#1946cc] underline">구장 예약 대조</a>에서 본인 경기도 직접 확인할 수 있어요. 대조 후 경기 화면에서 초대 링크를 한 명에게만 보내세요. 두 기기에서 신청·확정·취소 후 남은 자리, 연락처 표시와 알림을 함께 확인하세요.
       </p>}
       {!dirty && !busy && children}
     </section>
@@ -159,7 +159,7 @@ export function LaunchChecks({ readiness, live, children, demo = false }: Props)
   const [pending, refresh] = useTransition();
   if (demo) {
     return (
-      <section className={panel} aria-label="출시 전 확인">
+      <section id="launch-checks" className={panel} aria-label="출시 전 확인">
         <h2 className="text-[19px] font-extrabold tracking-tight">출시 전 확인</h2>
         <p className="text-[#556277]">데모에서는 직접 확인할 네 항목을 미리 볼 수 있어요. 점검과 저장은 운영 화면에서 가능해요.</p>
         <ManualItems disabled />
@@ -168,7 +168,7 @@ export function LaunchChecks({ readiness, live, children, demo = false }: Props)
   }
   if (!readiness) {
     return (
-      <section className={panel} aria-label="출시 전 확인">
+      <section id="launch-checks" className={panel} aria-label="출시 전 확인">
         <h2 className="text-[19px] font-extrabold tracking-tight">출시 전 확인</h2>
         <p role="alert" className={warning}>점검 결과를 불러오지 못해 신규 초대를 보류해요. 다시 점검해 주세요.</p>
         <Button type="button" variant="secondary" className="w-full" disabled={pending} onClick={() => refresh(() => router.refresh())}>

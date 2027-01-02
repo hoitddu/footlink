@@ -64,6 +64,7 @@ export interface Match {
   on_hold?: boolean;
   venue_confirmed?: boolean;
   venue_verified?: boolean;
+  venue_self_verified?: boolean;
   terms_version?: number;
   setting?: "indoor" | "outdoor";
   cancel_policy?: string;

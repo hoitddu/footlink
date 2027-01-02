@@ -6,6 +6,8 @@ export type HostLinkAction = "status" | "create" | "rotate" | "revoke";
 type LinkSummary = { revision: string; capacity: number; joined: number; expiresAt: string; unreserved: number };
 export type HostLinkResult =
   | { status: "error"; message: string; canStop: boolean }
+  | { status: "operatorClosed" }
+  | { status: "review"; version: number; title: string; address: string; schedule: string }
   | { status: "revoked" }
   | { status: "inactive"; unreserved: number }
   | ({ status: "active" } & LinkSummary)
@@ -13,7 +15,8 @@ export type HostLinkResult =
 
 export const linkMessages = {
   forbidden: "경기를 등록한 모집자 계정으로 로그인해 주세요.",
-  unverified: "운영자의 대관 확인이 필요해요. 운영자가 직접 모집한 경기는 다른 운영자가 확인해야 해요.",
+  unverified: "운영자의 대관 확인이 필요해요. 확인이 끝나면 초대할 수 있어요.",
+  independent: "운영자의 대관 확인이 필요해요. 운영자가 여러 명이면 다른 운영자가 확인해야 해요.",
   unavailable: "오늘부터 7일 안에 열리는 수원 경기만 초대할 수 있어요. 모집 중인지, 남은 자리와 대관 상태도 확인해 주세요.",
   closed: "지금은 신규 회원 초대가 닫혀 있어요. 기존 회원에게는 경기 링크를 공유하세요.",
   full: "예약 가능한 신규 가입 인원이 0명이에요. 다른 초대가 만료되면 다시 확인해 주세요.",

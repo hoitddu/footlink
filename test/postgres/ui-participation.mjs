@@ -41,6 +41,8 @@ const rpc = {
   group_invite_info:["select public.group_invite_info($1)",["p_token"]],
   group_signup:["select public.group_signup($1,$2,$3,$4,$5,$6,$7,$8)",
     ["p_token","p_adult","p_consent_version","p_consent","p_sharing","p_nickname","p_age","p_skill"]],
+  solo_venue_review_available:["select public.solo_venue_review_available()",[]],
+  review_venue:["select public.review_venue($1,$2,$3)",["p_match_id","p_version","p_verified"]],
   match_invite_link:["select public.match_invite_link($1,$2,$3,$4)",["p_action","p_match","p_limit","p_revision"]],
   launch_signal:["select public.launch_signal($1)",["p_step"]],
   count_discovery:["select public.count_discovery($1)",["p_step"]],
@@ -196,6 +198,8 @@ try {
     await sender.goto(path);
     await button(sender,"초대 링크 공유").click();
     await sender.getByText(/운영자의 대관 확인이 필요해요/).waitFor();
+    assert.equal(await button(sender,"내 경기 대관 확인").count(),0);
+    if (owner===op) await sender.getByText(/다른 운영자가 확인해야 해요/).waitFor();
     assert.equal(await button(sender,"가입 링크 만들기").count(),0);
     await button(sender,"초대창 닫기").click();
     assert.equal(await scalar(reviewer.db,"select public.review_venue($1,1,true)",[id]),true);
@@ -329,6 +333,60 @@ try {
   await player.reload();
   await player.locator("#mine summary").filter({hasText:"출석",visible:true}).waitFor();
   assert.equal(await scalar(root,"select disputed from footlink_private.attendance"),false);
+  // In a one-operator launch the booking must still be checked deliberately.
+  // A visitor sees who did the check, never the host's private contact.
+  await scalar(op.db,"select public.beta_control('pause',null,null)");
+  const soloGame=await scalar(op.db,"select public.beta_publish($1)",[{
+    ...fixture.listing,title:"혼자 운영 구장",start_at:new Date(Date.now()+6*3600000).toISOString(),
+  }]);
+  const soloPath=appOrigin+"/match/"+soloGame;
+  const soloPage=await pageFor(op);
+  await soloPage.goto(soloPath);
+  await button(soloPage,"초대 링크 공유").click();
+  const checkBooking=button(soloPage,"내 경기 대관 확인");
+  await checkBooking.waitFor();
+  const dialog=soloPage.getByRole("dialog");
+  await dialog.getByText("혼자 운영 구장",{exact:true}).waitFor();
+  await dialog.getByText(fixture.listing.address,{exact:true}).waitFor();
+  assert.match(await dialog.innerText(),/\d{2}:\d{2} – (다음 날 )?\d{2}:\d{2}/);
+  assert.equal(await button(soloPage,"가입 링크 만들기").count(),0);
+  const ack=dialog.getByRole("checkbox");
+  assert.equal(await ack.isChecked(),false);
+  await checkBooking.click();
+  assert.equal(await scalar(root,"select venue_verified from public.matches where id=$1",[soloGame]),false);
+  await ack.check();
+  await checkBooking.click();
+  await dialog.getByText("내 경기의 대관 확인을 저장했어요.").waitFor();
+  const setup=dialog.getByRole("link",{name:"운영자 도구에서 초대 설정 확인"});
+  assert.equal(await setup.getAttribute("href"),"/ops#launch-checks");
+  assert.equal(await button(soloPage,"가입 링크 만들기").count(),0);
+  assert.equal(await scalar(visitor,"select public.beta_invites_open()"),false);
+  assert.equal(await scalar(op.db,"select public.direct_open('격리 브라우저 재개')"),true);
+  await button(soloPage,"다시 조회").click();
+  await button(soloPage,"가입 링크 만들기").waitFor();
+  assert.equal(await scalar(root,"select venue_verified and venue_self_verified from public.matches where id=$1",[soloGame]),true);
+  assert.equal(await scalar(root,"select count(*)::int from footlink_private.group_links where match_id=$1",[soloGame]),0);
+  assert.equal(await dialog.getByRole("combobox",{name:"신규 가입 인원"}).inputValue(),"5");
+  await button(soloPage,"가입 링크 만들기").click();
+  const url=await soloPage.getByLabel("경기 가입 링크",{exact:true}).inputValue();
+  assert.equal(url.split("#")[0],soloPath);
+  const token=url.split("#invite=")[1];
+  assert.match(token,/^[a-f0-9]{64}$/);
+  assert.equal((await scalar(visitor,"select public.group_invite_info($1)",[token])).status,"open");
+  const visitorPage=await pageFor(null,token);
+  await visitorPage.goto(url);
+  await visitorPage.waitForURL(soloPath);
+  await visitorPage.getByText(/모집자인 운영자가 직접 확인/).first().waitFor();
+  assert.equal(await visitorPage.getByText(/운영자가 예약 내역 대조/).count(),0);
+  assert.equal(await button(visitorPage,"내 경기 대관 확인").count(),0);
+  assert.equal(await button(visitorPage,"초대 링크 공유").count(),0);
+  assert.equal((await visitorPage.locator("body").innerText()).includes(fixture.listing.contact_link),false);
+  await visitorPage.context().close();
+  await soloPage.context().close();
+  assert.equal(await scalar(op.db,"select public.review_venue($1,1,false)",[soloGame]),true);
+  assert.equal((await scalar(visitor,"select public.group_invite_info($1)",[token])).status,"revoked");
+  console.log("PASS single operator manually checks date and venue in their game, issues a link, public self-check label, withdrawal stops signup");
+
   const secondOp=await fixture.member(root,"검토자");
   await liveSession(root,secondOp);
   await root.query("insert into footlink_private.operators(user_id) values($1)",[secondOp.uid]);
@@ -336,7 +394,7 @@ try {
   await assert.rejects(scalar(op.db,"select public.review_venue($1,1,true)",[opGame]),/REVIEW_UNAVAILABLE/);
   const opInvite=await issueFromMatch(op,secondOp,opGame);
   assert.equal((await scalar(visitor,"select public.group_invite_info($1)",[opInvite.token])).status,"open");
-  console.log("PASS operator host can issue from their own match only after another operator checks the venue");
+  console.log("PASS multiple operators require independent review before the owner can invite");
   assert.deepEqual(failures,[]);
   console.log("PASS browser + isolated PostgreSQL: release, kickoff revocation, attendance dispute and verified correction");
 } finally {

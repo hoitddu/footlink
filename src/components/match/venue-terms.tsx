@@ -2,13 +2,15 @@ import { CalendarDays, ShieldCheck, TriangleAlert } from "lucide-react";
 
 import type { Match } from "@/lib/types";
 
-export function VenueTerms({ match }: { match: Pick<Match, "venue_confirmed" | "venue_verified" | "setting" | "settlement" | "cancel_policy" | "venue_rules" | "fee"> }) {
+export function VenueTerms({ match }: { match: Pick<Match, "venue_confirmed" | "venue_verified" | "venue_self_verified" | "setting" | "settlement" | "cancel_policy" | "venue_rules" | "fee"> }) {
   if (!match.venue_confirmed) return null;
 
   return (
     <div className="space-y-3 border-t border-[#e4e8f0] pt-4 text-sm leading-6 wrap-anywhere">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
-        {match.venue_verified ? (
+        {match.venue_verified && match.venue_self_verified ? (
+          <><CalendarDays aria-hidden className="size-4" />모집자인 운영자가 직접 확인</>
+        ) : match.venue_verified ? (
           <><ShieldCheck aria-hidden className="size-4 text-[#244ff1]" />운영자가 예약 내역 대조</>
         ) : (
           <><CalendarDays aria-hidden className="size-4" />모집자가 예약 확인 · 운영자 대조 전</>

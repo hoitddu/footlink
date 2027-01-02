@@ -53,7 +53,7 @@ export const MATCH_DETAIL_SELECT = joinColumns([
   "max_group_size",
   "skill_level",
   "note",
-  "venue_verified", "terms_version", "total_slots", "venue_confirmed", "setting", "cancel_policy", "settlement", "venue_rules",
+  "venue_verified", "venue_self_verified", "terms_version", "total_slots", "venue_confirmed", "setting", "cancel_policy", "settlement", "venue_rules",
   "status",
 ]);
 
@@ -98,7 +98,7 @@ export const MATCH_CREATE_RETURN_SELECT = joinColumns([
   "max_group_size",
   "skill_level",
   "note",
-  "venue_verified", "terms_version", "total_slots", "venue_confirmed", "setting", "cancel_policy", "settlement", "venue_rules",
+  "venue_verified", "venue_self_verified", "terms_version", "total_slots", "venue_confirmed", "setting", "cancel_policy", "settlement", "venue_rules",
   "status",
 ]);
 
