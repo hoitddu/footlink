@@ -3,7 +3,7 @@ import { AlertPreference } from "@/components/delivery/alerts";
 import { SupportContact } from "@/components/beta/support-contact";
 import { Mail } from "lucide-react";
 
-import { socialProviders } from "@/lib/social-config";
+import { kakaoOnlyMode, socialProviders } from "@/lib/social-config";
 import { accountReturn } from "@/lib/account-return";
 import { getEnrollmentAction } from "@/app/actions/account";
 import { ScreenHeader } from "@/components/app/screen-header";
@@ -20,7 +20,7 @@ export default async function AccountPage({ searchParams }: {
   const returnTo = accountReturn((await searchParams).returnTo);
   const demo = isDemoDataSource();
   const providers = socialProviders();
-  const kakaoOnly = providers.length === 1 && providers[0] === "kakao" && process.env.FOOTLINK_EMAIL_LOGIN !== "ready";
+  const kakaoOnly = kakaoOnlyMode();
   const user = demo ? null : await getServerAuthUser();
   const status = user ? await getEnrollmentAction().catch(() => null) : null;
   const email = user?.email && user.email_confirmed_at && !user.is_anonymous ? user.email : null;

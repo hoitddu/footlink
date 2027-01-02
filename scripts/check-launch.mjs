@@ -28,6 +28,15 @@ if (["SUPABASE_SERVICE_ROLE_KEY", "RESEND_API_KEY", "FOOTLINK_MAIL_MODE"].some(c
   problems.push("웹 배포 환경에서 관리 권한과 별도 발송기 자격 증명 제거");
 }
 for (const name of incompletePolicy(env)) problems.push(policyLabels[name] + " · " + name);
+// A code-only launch does not require OAuth. Check the Kakao rollout explicitly.
+if (process.argv.includes("--kakao")) {
+  const providers = env.FOOTLINK_OAUTH_PROVIDERS?.split(",").map(item => item.trim()) ?? [];
+  if (!providers.includes("kakao")) problems.push("카카오 로그인 · FOOTLINK_OAUTH_PROVIDERS 확인");
+  const origin = env.FOOTLINK_OAUTH_ORIGIN ?? "https://footlink-gray.vercel.app";
+  if (!["https://footlink-gray.vercel.app", "https://footlink-gray.vercel.app/"].includes(origin)) {
+    problems.push("카카오 로그인 복귀 주소 · FOOTLINK_OAUTH_ORIGIN 확인");
+  }
+}
 for (const [flag, keys] of [
   ["NEXT_PUBLIC_NAVER_MAPS_ENABLED", ["NEXT_PUBLIC_NAVER_MAP_CLIENT_ID", "NAVER_MAP_CLIENT_SECRET"]],
   ["NEXT_PUBLIC_NAVER_SEARCH_ENABLED", ["NAVER_SEARCH_CLIENT_ID", "NAVER_SEARCH_CLIENT_SECRET"]],

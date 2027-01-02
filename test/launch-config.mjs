@@ -9,8 +9,8 @@ const sample = {
   FOOTLINK_PRIVACY_PROCESSORS:"테스트 전용 처리 위탁 표시",
   FOOTLINK_PRIVACY_TRANSFER:"테스트 전용 이전 처리 표시",
 };
-function run(env, status) {
-  const result = spawnSync(process.execPath, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON","scripts/check-launch.mjs"], {env,encoding:"utf8"});
+function run(env, status, ...flags) {
+  const result = spawnSync(process.execPath, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON","scripts/check-launch.mjs",...flags], {env,encoding:"utf8"});
   const output = result.stdout + result.stderr;
   assert.equal(result.status, status, output);
   assert.doesNotMatch(output, /synthetic|테스트 전용|private-fixture/);
@@ -24,4 +24,17 @@ test("launch environment never outputs policy values or secrets, refuses incompl
     {SUPABASE_SERVICE_ROLE_KEY:"private-fixture"},{NEXT_PUBLIC_NAVER_SEARCH_CLIENT_SECRET:"private-fixture"}]) {
     run({...sample,...patch},1);
   }
+});
+
+test("Kakao launch checks the live return origin, provider and disclosures without printing values", () => {
+  const ready = {...sample, FOOTLINK_OAUTH_PROVIDERS:"kakao", FOOTLINK_OAUTH_ORIGIN:"https://footlink-gray.vercel.app"};
+  run(ready, 0, "--kakao");
+  assert.match(run(sample, 1, "--kakao"), /FOOTLINK_OAUTH_PROVIDERS/);
+  assert.match(run({...ready, FOOTLINK_OAUTH_PROVIDERS:"other-kakao"}, 1, "--kakao"), /FOOTLINK_OAUTH_PROVIDERS/);
+  for (const origin of ["", "https://private-fixture.invalid", ready.FOOTLINK_OAUTH_ORIGIN+"/auth/callback"]) {
+    assert.match(run({...ready, FOOTLINK_OAUTH_ORIGIN:origin}, 1, "--kakao"), /FOOTLINK_OAUTH_ORIGIN/);
+  }
+  const missing = run({...ready, FOOTLINK_PRIVACY_OWNER:"", FOOTLINK_PRIVACY_RETENTION:""}, 1, "--kakao");
+  assert.match(missing, /FOOTLINK_PRIVACY_OWNER/);
+  assert.match(missing, /FOOTLINK_PRIVACY_RETENTION/);
 });

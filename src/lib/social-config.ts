@@ -18,8 +18,17 @@ export function socialOrigin() {
   }
 }
 
-export function socialProviders(): SocialProvider[] {
-  if (!socialOrigin() || !publicPolicy(process.env)) return [];
+function configuredProviders(): SocialProvider[] {
   const configured = process.env.FOOTLINK_OAUTH_PROVIDERS?.split(",").map(item => item.trim());
   return PROVIDERS.filter(provider => configured?.includes(provider));
+}
+
+// An incomplete notice or invalid redirect must not silently enable email login.
+export function kakaoOnlyMode() {
+  const selected = configuredProviders();
+  return selected.length === 1 && selected[0] === "kakao" && process.env.FOOTLINK_EMAIL_LOGIN !== "ready";
+}
+
+export function socialProviders(): SocialProvider[] {
+  return socialOrigin() && publicPolicy(process.env) ? configuredProviders() : [];
 }
