@@ -25,5 +25,6 @@ export const config = {
     "/ops/:path*",
     "/match/:path*",
     "/api/activity-snapshot/:path*",
+    "/api/web-push",
   ],
 };

@@ -35,6 +35,11 @@ let inviteChecks = 0;
 let enrolled = false;
 let suspended = false;
 let operator = false;
+// Enabled only during the operator-host block. All other fixtures retain
+// their own account, enrollment and profile handling.
+let hostSignup = null;
+const pushCalls = [];
+const pushPublicKey = "B"+"A".repeat(86);
 let pilot = false;
 let invitations = false;
 let reserved = 0;
@@ -95,9 +100,44 @@ const api = createServer((req, res) => {
     return reply(200, { user, access_token: "test-local-session", refresh_token: "test-local-replacement",
       token_type: "bearer", expires_in: 3600, expires_at: Math.trunc(Date.now()/1000)+3600 });
   }
+  if (hostSignup) {
+    if (path === "/auth/v1/user") return reply(200,{ ...user, id:hostSignup.owner });
+    if (path === "/rest/v1/profiles" && hostSignup.profile) return reply(200,[hostSignup.profile]);
+    if (rpc === "operator_host_signup") {
+      let body = "";
+      req.on("data", chunk => { body += chunk; });
+      req.on("end", () => {
+        const args = JSON.parse(body);
+        hostSignup.calls.push(args);
+        if (!operator || suspended || hostSignup.owner !== id) return reply(200,{status:"forbidden"});
+        if (hostSignup.status === "joined") {
+          enrolled = true;
+          hostSignup.profile = {
+            id:fixture.creator_profile_id, auth_user_id:id, nickname:args.p_nickname,
+            age:args.p_age, skill_level:args.p_skill, preferred_regions:["수원"],
+            preferred_mode:"solo", preferred_sport:"futsal",
+          };
+        }
+        reply(200,{status:hostSignup.status});
+      });
+      return;
+    }
+  }
   if (path === "/auth/v1/user") return reply(200, user);
   if (path === "/rest/v1/profiles") return reply(200, []);
   if (rpc === "beta_status") return reply(200, { operator, suspended, enrolled });
+  if (rpc === "push_settings") {
+    let body = "";
+    req.on("data", chunk => { body += chunk; });
+    req.on("end", () => {
+      const params = JSON.parse(body);
+      pushCalls.push(params);
+      if (params.p_action === "key") return reply(200,{publicKey:pushPublicKey});
+      if (params.p_action === "status") return reply(200,{subscribed:false});
+      reply(400,{});
+    });
+    return;
+  }
   if (rpc === "beta_reserve_venue") {
     let body = "";
     req.on("data", b => { body += b; });
@@ -410,8 +450,34 @@ try {
   await button(preview).waitFor();
   assert.equal(await link("용병 모집하기").count(), 0);
   await venue(403);
+  const pushUrl = appOrigin+"/api/web-push";
+  assert.equal((await page.request.get(pushUrl)).status(),401);
   enrolled = true;
   Object.assign(user,{is_anonymous:false,email:"local@example.invalid",email_confirmed_at:new Date().toISOString()});
+  {
+    // The endpoint is only a value in a loopback status lookup. No push
+    // subscription is created and no delivery request is sent.
+    const keys = {p256dh:"B"+"C".repeat(86),auth:"D".repeat(22)};
+    const subscription = {endpoint:"https://web.push.apple.com/local-test-device",keys};
+    const key = await page.request.get(pushUrl);
+    assert.equal(key.status(),200);
+    assert.match(key.headers()["cache-control"],/private.*no-store/);
+    assert.deepEqual(await key.json(),{publicKey:pushPublicKey});
+    const statusFor = (origin,device) => page.request.post(pushUrl,{
+      headers:{origin},data:{action:"status",subscription:device},
+    });
+    assert.equal((await statusFor("https://foreign.invalid",subscription)).status(),403);
+    assert.equal((await statusFor(appOrigin,{endpoint:"https://foreign.invalid/device",keys})).status(),400);
+    assert.equal((await statusFor(appOrigin,{...subscription,keys:{}})).status(),400);
+    const status = await statusFor(appOrigin,subscription);
+    assert.equal(status.status(),200);
+    assert.deepEqual(await status.json(),{ok:true,subscribed:false});
+    assert.deepEqual(pushCalls,[
+      {p_action:"key",p_endpoint:null,p_key:null,p_auth:null},
+      {p_action:"status",p_endpoint:subscription.endpoint,p_key:keys.p256dh,p_auth:keys.auth},
+    ]);
+    console.log("PASS push key and device status, anonymous denial, origin and subscription validation without sending");
+  }
   assert.deepEqual(reservations, []);
   const search = await venue(200);
   assert.equal(search.places[0].lat, 37.27);
@@ -508,6 +574,95 @@ try {
   await page.getByText(/첫 코드는 운영을 맡지 않은 총무 한 명에게 보내세요/).waitFor();
   console.log("PASS operator invitation guard, dedicated first host, existing membership and operator access");
   pilot = false;
+  {
+    const before = { invitesOpen, enrolled, operator, suspended };
+    invitesOpen = false;
+    hostSignup = { owner:id, profile:null, calls:[], status:"capacity" };
+    const submit = button("총무 등록하고 경기 만들기");
+    for (const denied of ["participant","suspended"]) {
+      operator = denied === "suspended";
+      suspended = denied === "suspended";
+      await page.goto(appOrigin+"/ops/host");
+      await page.getByText(/운영자로 로그인한 뒤 등록/).filter({visible:true}).waitFor();
+      assert.equal(await submit.count(),0);
+      await page.goto(appOrigin+"/ops/practice");
+      await page.getByText(/운영자만 볼 수 있어요/).filter({visible:true}).waitFor();
+      assert.equal(await button("가상 경기 등록").count(),0);
+    }
+    operator = true;
+    suspended = false;
+    await page.goto(appOrigin+"/ops");
+    await destination("총무 프로필 등록","/ops/host");
+    await (await destination("가상 경기 연습하기","/ops/practice")).click();
+    await button("가상 경기 등록").waitFor();
+    const prior = writes.length;
+    await button("가상 경기 등록").click();
+    const role = name => page.getByRole("group",{name:"가상 역할 선택"})
+      .getByRole("button",{name:new RegExp("^"+name)});
+    await role("초록별").click();
+    await button("참여 요청 보내기").click();
+    await page.getByText("총무 연락처 비공개",{exact:true}).filter({visible:true}).waitFor();
+    await role("총무").click();
+    await button("참가 확정").click();
+    await role("초록별").click();
+    await page.getByText("총무 연락처 공개",{exact:true}).filter({visible:true}).waitFor();
+    await button("참가 취소 요청").click();
+    await role("총무").click();
+    await button("참가 취소 승인").click();
+    await role("초록별").click();
+    await page.getByText("총무 연락처 비공개",{exact:true}).filter({visible:true}).waitFor();
+    await page.reload();
+    await button("가상 경기 등록").waitFor();
+    assert.deepEqual(writes.slice(prior).filter(write =>
+      /operator_host_signup|beta_publish|apply_to_match|confirm_match_request|cancel_match_request_confirmation|beta_enroll|beta_control|save_launch_checks|direct_open/.test(write)),[]);
+    assert.deepEqual(hostSignup.calls,[]);
+    assert.equal(enrolled,false);
+    console.log("PASS operator-only practice, isolated application, confirmation, contact visibility and cancellation");
+
+    await page.goto(appOrigin+"/create");
+    await (await destination("총무 프로필 등록","/ops/host")).click();
+    await page.getByRole("heading",{name:"총무 프로필 등록"}).waitFor();
+    await page.getByText(/정원 100명 중 한 자리/).filter({visible:true}).waitFor();
+    assert.equal(await page.locator("[name=invite]").count(),0);
+    assert.equal(await page.locator("input:checked").count(),0);
+    await page.getByPlaceholder("앱에서 보일 이름").filter({visible:true}).fill("  겸임총무  ");
+    await button("30대").click();
+    await button("중급").click();
+    await submit.click();
+    assert.deepEqual(hostSignup.calls,[]);
+    for (const name of ["adult","consent","sharing"]) await page.locator("[name="+name+"]").filter({visible:true}).check();
+    // A different authenticated operator must not submit a stale form on
+    // behalf of its original owner. The action must reject before any RPC.
+    hostSignup.owner = fixture.creator_profile_id;
+    await submit.click();
+    await page.getByText(/현재 계정은 총무로 등록할 수 없어요/).filter({visible:true}).waitFor();
+    assert.deepEqual(hostSignup.calls,[]);
+    hostSignup.owner = id;
+    await submit.click();
+    await page.getByText(/정원이 가득 찼어요/).filter({visible:true}).waitFor();
+    assert.equal(enrolled,false);
+    const expected = {p_adult:true,p_consent_version:"2027-01-01.v2",p_consent:true,p_sharing:true,
+      p_nickname:"겸임총무",p_age:30,p_skill:"mid"};
+    assert.deepEqual(hostSignup.calls,[expected]);
+    hostSignup.status = "joined";
+    await submit.click();
+    await page.waitForURL(appOrigin+"/create");
+    await page.getByLabel("경기 시작 시간 선택").waitFor();
+    assert.deepEqual(hostSignup.calls,[expected,expected]);
+    assert.equal(hostSignup.profile.auth_user_id,id);
+    await page.goto(appOrigin+"/ops/host");
+    await page.waitForURL(appOrigin+"/create");
+    await page.goto(appOrigin+"/ops");
+    await destination("실제 경기 등록하기","/create");
+    assert.equal(await link("총무 프로필 등록").count(),0);
+    assert.equal(inviteChecks,checksBeforeOperator);
+    assert.equal(signups,1);
+    assert.equal(enrollments,1);
+    assert.equal(invitesOpen,false);
+    hostSignup = null;
+    ({invitesOpen,enrolled,operator,suspended} = before);
+    console.log("PASS operator host opt-in, stale owner guard, capacity error, same-account profile and closed invitations");
+  }
   enrolled = true;
   await page.goto(appOrigin + "/ops");
   await page.getByText("초대 보류 · 경기 부족").filter({visible:true}).waitFor();

@@ -37,7 +37,7 @@ npm audit --audit-level=high
 npm audit --prefix test/postgres --audit-level=high
 npm run lint
 npm run test:worker
-node --test test/launch-config.mjs test/launch-watch.mjs
+node --test test/launch-config.mjs test/launch-watch.mjs test/push-worker.mjs
 npm run build
 node_modules/.bin/tsc --noEmit
 with_server demo

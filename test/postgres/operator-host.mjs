@@ -1,0 +1,146 @@
+// Disposable loopback cluster only. No provider sign-in or production data.
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import fixtures from "./fixtures.cjs";
+
+const { open, clients, listing, member } = fixtures;
+const value = async (db, expr, ...args) => (await db.query("select "+expr+" as result",args)).rows[0].result;
+const consent = [true,"2027-01-01.v2",true,true];
+const profile = ["  겸임 총무  ",30,"mid"];
+const signup = (db,flags=consent,fields=profile) =>
+  value(db,"public.operator_host_signup($1,$2,$3,$4,$5,$6,$7)",...flags,...fields);
+const dashboard = db => value(db,"public.beta_dashboard()");
+const blocked = (action,message) => assert.rejects(action,{code:"P0001",message});
+async function asUser(uid,sid) {
+  const db = await open();
+  await db.query("set role authenticated");
+  await value(db,"set_config('request.jwt.claim.sub',$1,false)",uid);
+  await value(db,"set_config('request.jwt.claims',$1,false)",JSON.stringify({session_id:sid}));
+  return db;
+}
+async function account(root,operator=true) {
+  const uid = randomUUID(), sid = randomUUID();
+  await root.query("insert into auth.users values($1,$2,now(),false)",[uid,uid+"@example.invalid"]);
+  await root.query("insert into auth.sessions values($1,$2,null)",[sid,uid]);
+  await root.query("insert into auth.identities values($1,'kakao')",[uid]);
+  if (operator) await root.query("insert into footlink_private.operators values($1)",[uid]);
+  return {uid,sid,db:await asUser(uid,sid)};
+}
+
+try {
+  const root = await open();
+  const op = await account(root), stranger = await account(root,false);
+  const untouched = () => value(root,`jsonb_build_array(
+    (select count(*) from footlink_private.members),(select count(*) from public.profiles),
+    (select count(*) from footlink_private.consent_receipts),
+    (select count(*) from footlink_private.invites),(select count(*) from footlink_private.group_links),
+    (select recruiting from footlink_private.control))`);
+  for (const role of ["anon","service_role"]) {
+    const db = await open();
+    await db.query("set role "+role);
+    await assert.rejects(signup(db),{code:"42501"});
+    await assert.rejects(value(db,"footlink_private.operator_host_signup($1,$2,$3,$4,$5,$6,$7)",
+      ...consent,...profile),{code:"42501"});
+  }
+  assert.deepEqual(await signup(stranger.db),{status:"forbidden"});
+  await root.query("update auth.sessions set not_after=now() where id=$1",[op.sid]);
+  assert.deepEqual(await signup(op.db),{status:"identity"});
+  await root.query("update auth.sessions set not_after=null where id=$1",[op.sid]);
+  await root.query("update auth.identities set provider='email' where user_id=$1",[op.uid]);
+  assert.deepEqual(await signup(op.db),{status:"identity"});
+  await root.query("update auth.identities set provider='kakao' where user_id=$1",[op.uid]);
+  for (const [i,denial] of [false,"old",false,null].entries()) {
+    assert.deepEqual(await signup(op.db,consent.with(i,denial)),{status:"consent"});
+  }
+  for (const [i,bad] of [[0," "],[0,"010-0000-0001"],[0,"https://example.invalid"],[1,18],[2,"other"]]) {
+    await blocked(signup(op.db,consent,profile.with(i,bad)),"INVALID_PROFILE");
+  }
+  await root.query(`create function public.fail_test_profile() returns trigger language plpgsql as $$
+    begin raise exception 'PROFILE_ROLLBACK'; end $$;
+    create trigger fail_test_profile before insert on public.profiles
+      for each row execute function public.fail_test_profile()`);
+  await blocked(signup(op.db),"PROFILE_ROLLBACK");
+  await root.query("drop trigger fail_test_profile on public.profiles; drop function public.fail_test_profile()");
+  assert.deepEqual(await untouched(),[0,0,0,0,0,false]);
+  const otherSession = await asUser(op.uid,op.sid);
+  assert.deepEqual((await Promise.all([signup(op.db),signup(otherSession)])).map(r=>r.status).sort(),["joined","member"]);
+  assert.deepEqual(await untouched(),[1,1,1,0,0,false]);
+  assert.deepEqual(await signup(op.db,consent,["수정 금지",40,"low"]),{status:"member"});
+  const hostProfile = (await root.query("select id,nickname from public.profiles where auth_user_id=$1",[op.uid])).rows[0];
+  assert.equal(hostProfile.nickname,"겸임 총무");
+  const status = await value(op.db,"public.beta_status()");
+  assert.ok(status.enrolled && status.operator && !status.suspended);
+  assert.equal(await value(root,`(select count(*)::int from footlink_private.audit
+    where actor=$1 and action='operator_host_signup')`,op.uid),1);
+  assert.deepEqual(await untouched(),[1,1,1,0,0,false]);
+  console.log("PASS operator-only opt-in, live identity, adult consent, atomic rollback, idempotent retries and closed invites");
+
+  const match = await value(op.db,"public.beta_publish($1)",listing);
+  await blocked(value(op.db,"public.review_venue($1,1,true)",match),"REVIEW_UNAVAILABLE");
+  await blocked(value(op.db,"public.apply_to_match($1,1)",match),"OWN_MATCH_REQUEST_FORBIDDEN");
+  assert.equal(await value(op.db,"public.save_launch_checks(true,true,true,true)"),true);
+  assert.equal(await value(op.db,"public.direct_open('격리 확인')"),true);
+  const create = count => value(op.db,"public.group_invite_control('create',$1,1,null,null)",count);
+  await blocked(create(100),"CAPACITY");
+  const batch = await create(99);
+  const reviewer = await account(root);
+  assert.deepEqual(await signup(reviewer.db),{status:"capacity"});
+  assert.equal((await value(reviewer.db,"public.group_signup($1,$2,$3,$4,$5,$6,$7,$8)",batch.token,...consent,...profile)).status,"forbidden");
+  assert.deepEqual(await untouched(),[1,1,1,99,1,true]);
+  await value(op.db,"public.beta_control('pause',null,null)");
+  const single = async () => value(op.db,"public.beta_control('invite',null,null)");
+  await value(op.db,"public.direct_open('재확인')");
+  const code = await single();
+  assert.equal(await value(reviewer.db,"public.beta_enroll($1,$2,$3,$4,$5)",code,...consent),false);
+  await value(op.db,"public.beta_control('pause',null,null)");
+  assert.equal(await value(reviewer.db,"public.review_venue($1,1,true)",match),true);
+  assert.equal(await value(root,"exists(select from footlink_private.pilot_games where id=$1)",match),false);
+  console.log("PASS operator can host before launch, no self-apply or self-verification, 99 reservable seats, no invite bypass");
+
+  const player = await member(root,"신청자");
+  const request = await value(player.db,"public.apply_to_match($1,1)",match);
+  const contacts = db => value(db,"public.beta_contacts(array[$1]::uuid[])",request);
+  assert.deepEqual(await contacts(player.db),{});
+  await value(op.db,"public.confirm_match_request($1)",request);
+  assert.deepEqual(await contacts(player.db),{[request]:listing.contact_link});
+  assert.deepEqual(await contacts(reviewer.db),{});
+  assert.deepEqual(await contacts(op.db),{});
+  const note = "독립 담당자 검토용 비공개 내용";
+  const ticket = await value(player.db,"public.beta_case('safety',$1,$2,$3)",match,hostProfile.id,note);
+  assert.deepEqual(await contacts(player.db),{});
+  const ownerView = await dashboard(op.db);
+  assert.equal(ownerView.open_critical,1);
+  assert.equal(ownerView.cases.length,0);
+  assert.ok(!JSON.stringify(ownerView).includes(note));
+  assert.equal((await dashboard(reviewer.db)).cases[0].note,note);
+  const moderate = (db,id,action) => value(db,"public.beta_moderate($1,$2,'검토 완료')",id,action);
+  for (const action of ["hold","resolve","release","restore"]) {
+    await blocked(moderate(op.db,ticket,action),"INVALID_CASE");
+  }
+  await assert.rejects(value(op.db,"footlink_private.moderate_before_operator_host($1,'resolve','우회 시도')",ticket),{code:"42501"});
+  await assert.rejects(value(op.db,"footlink_private.dashboard_before_operator_host()"),{code:"42501"});
+  await moderate(reviewer.db,ticket,"resolve");
+  await moderate(reviewer.db,ticket,"release");
+  assert.deepEqual(await contacts(player.db),{[request]:listing.contact_link});
+  const mine = await value(op.db,"public.beta_case('access',null,null,'내 정보 확인')");
+  await blocked(moderate(op.db,mine,"resolve"),"INVALID_CASE");
+  await moderate(reviewer.db,mine,"resolve");
+  console.log("PASS independent moderation, restricted report notes and protected contact disclosure");
+
+  const otherMatch = await value(player.db,"public.beta_publish($1)",{...listing,title:"다른 총무 경기"});
+  const otherRequest = await value(op.db,"public.apply_to_match($1,1)",otherMatch);
+  await value(player.db,"public.confirm_match_request($1)",otherRequest);
+  await value(op.db,"public.request_match_cancellation($1)",otherRequest);
+  assert.equal((await dashboard(op.db)).cancellations.length,0);
+  assert.equal((await dashboard(reviewer.db)).cancellations[0].id,otherRequest);
+  await blocked(value(op.db,"public.cancel_match_request_confirmation($1)",otherRequest),"HOST_FORBIDDEN");
+  await blocked(value(op.db,"public.beta_resolve_refund($1,'refunded',1)",otherRequest),"NOT_HOST_OR_NOT_DUE");
+  await value(player.db,"public.cancel_match_request_confirmation($1)",otherRequest);
+  await root.query("update footlink_private.members set suspended=true where user_id=$1",[op.uid]);
+  assert.deepEqual(await signup(op.db),{status:"forbidden"});
+  await blocked(value(op.db,"public.beta_publish($1)",listing),"INVITE_REQUIRED");
+  await blocked(dashboard(op.db),"OPERATOR_REQUIRED");
+  console.log("PASS operator cannot approve own cancellation or refund and cannot bypass suspension");
+} finally {
+  await Promise.all(clients.map(db=>db.end()));
+}
